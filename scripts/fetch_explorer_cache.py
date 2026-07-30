@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 """
 Pre-fetch Lichess Explorer data for Queen's Gambit and Modern Defense.
