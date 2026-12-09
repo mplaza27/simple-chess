@@ -210,9 +210,9 @@ static MODERN_THEORY: FamilyTheory = FamilyTheory {
         "Prematurely opening the center before finishing basic piece development.",
     ],
     key_traps_or_tactics: &[
-        "Long diagonal discovered attacks: once the center opens with ...c5 or ...e5, the g7-bishop exerts intense pressure on White's queenside (b2 pawn and a1 rook).",
+        "Long diagonal pressure: once the d4 pawn is exchanged after ...c5, the g7-bishop looks along the long diagonal toward White's queenside (b2 pawn and a1 rook).",
         "Tactical shots with ...Qa5 pinning White's c3-knight against an uncastled king on e1.",
-        "Queenside expansion with ...a6 and ...b5 harassing White's c3-knight to undermine White's defense of the e4-pawn.",
+        "Queenside expansion with ...a6, ...b5 and ...b4 harassing White's c3-knight to undermine White's defense of the e4-pawn.",
     ],
     when_to_choose_it: "Choose the Modern Defense if you prefer deep strategic maneuvering, asymmetric positions, psychological flexibility, and counter-punching rather than memorizing rigid move orders.",
 };
@@ -311,7 +311,7 @@ static ITALIAN_THEORY: FamilyTheory = FamilyTheory {
     ],
     plans_for_opponent: &[
         "Counter-attack White's e4 pawn with ...Nf6 (Two Knights Defense) or maintain central balance with ...Bc5.",
-        "Neutralize White's c4 bishop by trading it with ...Be6; keep your own bishop safe with ...Ba7.",
+        "Neutralize White's c4 bishop by trading it with ...Be6; keep your own bishop safe with ...a6 and ...Ba7.",
         "Achieve the central counter-break ...d5 to contest the center on equal terms.",
         "Maneuver knights to e7 and g6 to support kingside defense and central control.",
     ],
@@ -413,7 +413,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4"],
         annotation: Annotation {
-            explanation: "White stakes a claim in the center, controls e5 and c5, and opens diagonals for the queen and dark-squared bishop.",
+            explanation: "White stakes a claim in the center, controls e5 and c5, and opens the diagonal for the dark-squared bishop.",
             alternative: Some("1.e4 is the main alternative, leading to open and tactical positions."),
         },
     },
@@ -511,7 +511,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6", "Bh4"],
         annotation: Annotation {
-            explanation: "White retreats while keeping the pin along the h4-d8 diagonal to retain tension.",
+            explanation: "White retreats while keeping the bishop on the h4-d8 diagonal, where it still eyes the f6 knight.",
             alternative: Some("7.Bxf6 gives up the bishop pair but simplifies the pawn struggle."),
         },
     },
@@ -535,7 +535,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6", "Bh4", "b6", "Bd3", "Bb7"],
         annotation: Annotation {
-            explanation: "Black places the bishop on the long diagonal, exerting pressure on e4 and preparing the ...c5 counter-strike.",
+            explanation: "Black places the bishop on the long diagonal, where it backs up d5 and looks toward e4 once the d5 pawn moves, and prepares the ...c5 counter-strike.",
             alternative: Some("8...dxc4 9.Bxc4 c5 is another standard plan."),
         },
     },
@@ -594,7 +594,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "cxd5", "exd5", "Bg5", "c6", "e3", "Be7", "Bd3"],
         annotation: Annotation {
             explanation: "White places the bishop on its most aggressive diagonal, pointing directly at Black's kingside.",
-            alternative: Some("7.Qc2 also forms a battery against h7."),
+            alternative: Some("7.Qc2 prepares Bd3 and a battery against h7."),
         },
     },
     LineAnnotation {
@@ -636,7 +636,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3"],
         annotation: Annotation {
             explanation: "White applies pressure to d5 and controls the key e4 square.",
-            alternative: Some("4.e3 defends c4 solidly and enters the Slow Slav."),
+            alternative: Some("4.e3 prepares to recapture on c4 with the bishop and enters the Slow Slav."),
         },
     },
     LineAnnotation {
@@ -660,7 +660,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3", "dxc4", "a4", "Bf5"],
         annotation: Annotation {
             explanation: "Black activates the light-squared bishop to f5 before the e-pawn moves to e6.",
-            alternative: Some("5...Bg4 develops the bishop to the other side, pinning the f3 knight."),
+            alternative: Some("5...Bg4 develops the bishop to the other side, attacking the f3 knight."),
         },
     },
     LineAnnotation {
@@ -668,7 +668,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3", "dxc4", "a4", "Bf5", "e3"],
         annotation: Annotation {
             explanation: "White prepares to recapture on c4 with the bishop while cementing control over d4.",
-            alternative: Some("6.Ne5 attacks the f5 bishop and prepares to regain the c4 pawn with Nxc4."),
+            alternative: Some("6.Ne5 prepares to regain the c4 pawn with Nxc4."),
         },
     },
 
@@ -686,7 +686,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5", "cxd5"],
         annotation: Annotation {
             explanation: "White captures on d5 to clarify Black's central pawn structure.",
-            alternative: Some("4.Nf3 transposes into complex central tension."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -701,7 +701,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5", "cxd5", "exd5", "Nf3"],
         annotation: Annotation {
-            explanation: "White develops the knight to increase pressure on d5 and control e5.",
+            explanation: "White develops the knight to support d4 and control e5.",
             alternative: None,
         },
     },
@@ -717,7 +717,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5", "cxd5", "exd5", "Nf3", "Nc6", "g3"],
         annotation: Annotation {
-            explanation: "White prepares to fianchetto the bishop on g2 to put pressure on Black's d5 pawn.",
+            explanation: "White prepares to fianchetto the bishop on g2, aiming it along the long diagonal toward d5.",
             alternative: Some("6.e3 is quieter and puts less pressure on d5."),
         },
     },
@@ -819,7 +819,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3"],
         annotation: Annotation {
-            explanation: "White develops toward the center and threatens to play e4 next move.",
+            explanation: "White develops toward the center and prepares to play e4 next move.",
             alternative: Some("3.g3 prepares the Fianchetto Variation."),
         },
     },
@@ -827,7 +827,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7"],
         annotation: Annotation {
-            explanation: "Black places the bishop on the great diagonal (a1-h8), exerting long-range pressure across the board.",
+            explanation: "Black places the bishop on the long a1-h8 diagonal; its pressure on the center grows as the pieces and pawns in front of it move.",
             alternative: Some("3...d5 enters the Grünfeld Defense."),
         },
     },
@@ -893,7 +893,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Nf3", "O-O", "Be2", "e5", "O-O", "Nc6"],
         annotation: Annotation {
-            explanation: "Black exerts maximum direct pressure on White's d4 pawn, forcing White's central pawn forward.",
+            explanation: "Black adds the knight to the pressure on White's d4 pawn.",
             alternative: Some("7...Nbd7 (Old Main Line) or 7...exd4 are other key choices."),
         },
     },
@@ -1053,7 +1053,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Be2", "O-O", "Bg5"],
         annotation: Annotation {
-            explanation: "The Averbakh Variation: the bishop pins the f6 knight, so the usual ...e5 can be met by dxe5 dxe5 Qxd8 and the queens come off.",
+            explanation: "The Averbakh Variation: the bishop attacks the f6 knight. If Black plays the usual ...e5, White can answer dxe5 dxe5 Qxd8 and the queens come off.",
             alternative: Some("6.Nf3 leads to the Classical Variation."),
         },
     },
@@ -1090,7 +1090,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "g6", "d4", "Bg7"],
         annotation: Annotation {
             explanation: "Black develops the bishop along the long diagonal, applying pressure against White's d4 pawn.",
-            alternative: Some("2...d6 transposes into the Pirc Defense."),
+            alternative: Some("2...d6 can transpose into the Pirc Defense."),
         },
     },
 
@@ -1391,7 +1391,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "pirc",
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "f4", "Bg7"],
         annotation: Annotation {
-            explanation: "Black completes the fianchetto, targeting White's center.",
+            explanation: "Black completes the fianchetto and prepares to castle.",
             alternative: Some("4...c5 challenges d4 immediately."),
         },
     },
@@ -1467,7 +1467,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "pirc",
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "Bg5"],
         annotation: Annotation {
-            explanation: "The Byrne Variation: White develops the bishop actively to pin or provoke Black's f6 knight and kingside pawns.",
+            explanation: "The Byrne Variation: White develops the bishop actively, attacking Black's f6 knight and preparing Qd2 and queenside castling.",
             alternative: Some("4.Nf3 or 4.Be3."),
         },
     },
@@ -1594,7 +1594,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5"],
         annotation: Annotation {
             explanation: "Black blocks the bishop's diagonal to f7 with the central pawn sacrifice.",
-            alternative: Some("4...Bc5 allows the famous Traxler Counter-Attack."),
+            alternative: Some("4...Bc5 enters the Traxler Counter-Attack."),
         },
     },
     LineAnnotation {
@@ -1815,7 +1815,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
         moves: &["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3", "dxc4", "a4", "Bf5", "e3"],
         after_book: AfterBook {
             position_character: "Open/semi-open center where White has space and pawn structure control, while Black's bishop is active outside the pawn chain.",
-            plan_summary: "Recapture Bxc4, control e4 with Qe2 or Ne5, and restrict Black's counterplay.",
+            plan_summary: "Recapture Bxc4 and prepare e3-e4 to claim the center.",
             advice: &[
                 AdviceItem {
                     kind: AdviceKind::Break,
@@ -1881,7 +1881,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
-                    text: "After ...f5, use ...Rf7 and ...Bf8 to defend c7 and d6.",
+                    text: "After ...f5, once the knights have left the 7th rank and e7, use ...Rf7 and ...Bf8 to defend c7 and d6.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Trade,
@@ -2400,6 +2400,11 @@ mod tests {
             "Use Rf7 followed by",
             "blocks the d-pawn",
             "retreating to a7",
+            "attacks the f5 bishop",
+            "pin or",
+            "forms a battery against h7",
+            "transposes into complex central tension",
+            "allows the famous Traxler",
         ];
 
         // Check all family overviews
