@@ -126,7 +126,7 @@ static QUEENS_GAMBIT_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Endgame,
-            text: "In the endgame, White's queenside pressure often translates into winning a weak c-pawn or creating an outside passed pawn.",
+            text: "In the endgame, a backward c6 pawn can remain a long-term target, so keep your rooks pressing on it.",
         },
     ],
 };
@@ -182,10 +182,6 @@ static KINGS_INDIAN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
             kind: AdviceKind::Watch,
             text: "Watch for White's central pushes like e4-e5 or d4-d5, and ensure your knights have active retreat or outpost squares.",
         },
-        AdviceItem {
-            kind: AdviceKind::Endgame,
-            text: "In the endgame, the g7 bishop gains scope as pawns disappear, so look for open lines for it and for your rooks.",
-        },
     ],
 };
 
@@ -240,10 +236,6 @@ static MODERN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         AdviceItem {
             kind: AdviceKind::Trade,
             text: "Do not allow an uncontested Bh6 to remove your g7 bishop unless you receive clear tactical compensation in the center.",
-        },
-        AdviceItem {
-            kind: AdviceKind::Endgame,
-            text: "In the endgame, the g7 bishop gains scope as pawns disappear, so look for open lines for it and for your rooks.",
         },
     ],
 };
@@ -301,7 +293,7 @@ static PIRC_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Endgame,
-            text: "If you successfully neutralize White's central space and trade into an endgame, Black's compact pawn structure is very resilient.",
+            text: "If you trade into an endgame, your compact pawn structure gives White few targets to aim at.",
         },
     ],
 };
@@ -382,8 +374,7 @@ static CARO_KANN_THEORY: FamilyTheory = FamilyTheory {
     ],
     plans_for_opponent: &[
         "Gain space in the center with the Advance Variation (3.e5) and restrict Black's queenside.",
-        "Open lines with the Panov-Botvinnik Attack (3.exd5 cxd5 4.c4) to create active piece play and an IQP.",
-        "Hunt down Black's light-squared bishop in the Classical line with Nh4 or Ng3-h5.",
+        "Open lines with the Panov-Botvinnik Attack (3.exd5 cxd5 4.c4) to create active piece play, sometimes at the cost of an isolated d-pawn.",
         "Attack Black's kingside before Black consolidates their ultra-solid pawn structure.",
     ],
     typical_piece_placement: "Pawns on c6 and e6. Light-squared bishop on f5 or g4 (often exchanged for White's bishop on d3). Dark-squared bishop on e7. Knights on d7 and f6. King castled to g8.",
@@ -396,13 +387,13 @@ static CARO_KANN_THEORY: FamilyTheory = FamilyTheory {
     key_traps_or_tactics: &[
         "Smothered mate trap: 1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Qe2 Ngf6?? 6.Nd6# smothered checkmate.",
         "Bishop hunt tactic: in the 4...Bf5 line, White pushes h4 and h5, trapping Black's bishop if Black forgets to create an escape square with ...h6.",
-        "Panov Attack dynamic piece play exploiting open c- and e-files and the isolated d4-pawn.",
+        "Panov Attack: dynamic piece play in which White's d-pawn can become isolated after c4xd5.",
     ],
     when_to_choose_it: "Choose the Caro-Kann if you value rock-solid pawn structures, clear plans, bishop activity, and grinding out endgame advantages with minimal tactical vulnerability.",
 };
 
 static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
-    position_character: "Solid semi-open position; White holds central space while Black possesses an extremely healthy, resilient pawn structure without structural weaknesses.",
+    position_character: "Solid semi-open position; White holds central space while Black keeps a compact pawn structure with few early weaknesses.",
     plan_summary: "Complete development, execute the ...c5 counter-break against White's center, and steer the game toward favorable endgames.",
     advice: &[
         AdviceItem {
@@ -411,7 +402,7 @@ static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Trade,
-            text: "Trade minor pieces and queens when convenient; fewer pieces on the board highlight Black's solid, resilient pawn structure in the endgame.",
+            text: "Trade minor pieces when convenient; the side with less space usually benefits from exchanges.",
         },
         AdviceItem {
             kind: AdviceKind::Watch,
@@ -419,7 +410,7 @@ static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Endgame,
-            text: "In the endgame, Black's compact pawn structure with no weaknesses provides a very solid foundation for grinding out advantages.",
+            text: "In an endgame, Black's compact pawn structure gives White few weaknesses to attack, so play for piece activity.",
         },
     ],
 };
@@ -590,7 +581,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "cxd5", "exd5", "Bg5", "c6"],
         annotation: Annotation {
-            explanation: "Black reinforces d5, creating the classic Carlsbad pawn chain (c6-d5-e6).",
+            explanation: "Black reinforces d5, creating the Carlsbad pawn setup (pawns on c6 and d5 against White's d4).",
             alternative: Some("5...Be7 breaks the pin immediately."),
         },
     },
@@ -698,7 +689,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5"],
         annotation: Annotation {
-            explanation: "The Tarrasch Defense: Black immediately counter-strikes in the center with ...c5, accepting an isolated d-pawn in exchange for active piece play.",
+            explanation: "The Tarrasch Defense: Black immediately counter-strikes in the center with ...c5, aiming for active piece play and accepting that the d-pawn may become isolated later.",
             alternative: Some("3...Nf6 is the solid classical QGD."),
         },
     },
@@ -706,7 +697,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5", "cxd5"],
         annotation: Annotation {
-            explanation: "White captures on d5 to clarify Black's central pawn structure and isolate Black's d-pawn.",
+            explanation: "White captures on d5 to clarify Black's central pawn structure.",
             alternative: Some("4.Nf3 transposes into complex central tension."),
         },
     },
@@ -723,7 +714,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5", "cxd5", "exd5", "Nf3"],
         annotation: Annotation {
             explanation: "White develops the knight to increase pressure on d5 and control e5.",
-            alternative: Some("5.e4 dxe4 gives Black dynamic play."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1321,7 +1312,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "d6", "d4", "Nf6", "Nc3"],
         annotation: Annotation {
             explanation: "White develops the knight to protect the e4 pawn and control d5.",
-            alternative: Some("3.Bd3 defends e4 but blocks the d-file."),
+            alternative: Some("3.Bd3 defends e4 but blocks the d-pawn."),
         },
     },
     LineAnnotation {
@@ -1607,7 +1598,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5"],
         annotation: Annotation {
             explanation: "The Knight Attack: White targets the weak f7 square with both knight and bishop, probing Black's defenses.",
-            alternative: Some("4.d3 enters quiet positional waters; 4.d4 is the Scotch Gambit."),
+            alternative: Some("4.d3 enters quiet positional waters."),
         },
     },
     LineAnnotation {
@@ -1776,7 +1767,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "caro-kann",
         moves: &["e4", "c6", "d4", "d5", "exd5", "cxd5"],
         annotation: Annotation {
-            explanation: "Black recaptures with the c-pawn, creating an open c-file for future heavy piece pressure.",
+            explanation: "Black recaptures with the c-pawn, creating a half-open c-file for future heavy piece pressure.",
             alternative: Some("3...Qxd5 is playable but gives White tempo with Nc3."),
         },
     },
@@ -1784,7 +1775,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "caro-kann",
         moves: &["e4", "c6", "d4", "d5", "exd5", "cxd5", "c4"],
         annotation: Annotation {
-            explanation: "The Panov-Botvinnik Attack: White strikes at d5 with c4, accepting an isolated d-pawn for rapid piece development and attack.",
+            explanation: "The Panov-Botvinnik Attack: White strikes at d5 with c4, aiming for rapid piece development and attack and accepting that the d-pawn may become isolated after cxd5.",
             alternative: Some("4.Bd3 is the quiet classical Exchange variation."),
         },
     },
@@ -1825,7 +1816,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Endgame,
-                    text: "In the endgame, the weak c6 pawn in Black's camp becomes an easy target for White's rooks and king.",
+                    text: "In the endgame, the c6 pawn can remain a long-term target that Black's pieces have to keep defending.",
                 },
             ],
         },
@@ -1847,7 +1838,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                     text: "Watch for Black's ...Bb4 pin on the c3 knight and timely ...c5 counter-strikes.",
                 },
                 AdviceItem {
-                    kind: AdviceKind::Trade,
+                    kind: AdviceKind::Watch,
                     text: "Recapture Bxc4 and maintain control of the key e4 central square while blunting Black's f5 bishop.",
                 },
                 AdviceItem {
@@ -1894,11 +1885,11 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
             advice: &[
                 AdviceItem {
                     kind: AdviceKind::Break,
-                    text: "Push ...f5 immediately. When White supports e4 with f3, push ...f4 and follow with ...g5-g4.",
+                    text: "Now that the knights are rerouted, push ...f5. When White supports e4 with f3, push ...f4 and follow with ...g5-g4.",
                 },
                 AdviceItem {
                     kind: AdviceKind::KeepClosed,
-                    text: "Maintain the closed center with pawns on e5 and d6, avoiding premature pawn trades on f5 before rerouting pieces.",
+                    text: "Maintain the closed center with pawns on e5 and d6. In similar lines where the knights are not yet rerouted, avoid premature pawn trades on f5.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
@@ -1932,7 +1923,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                     text: "Exchange White's central pawns to expose the overextension in White's pawn structure.",
                 },
                 AdviceItem {
-                    kind: AdviceKind::Endgame,
+                    kind: AdviceKind::Watch,
                     text: "If White's attack stalls, White's advanced pawns on e4 and f4 need protecting, which can tie down White's pieces.",
                 },
             ],
@@ -1960,7 +1951,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Endgame,
-                    text: "Black's structure is very durable in the endgame; play actively with the rooks along open files.",
+                    text: "In the endgame, play actively with the rooks along open files.",
                 },
             ],
         },
@@ -2258,30 +2249,50 @@ mod tests {
         }
     }
 
+    /// Measures real annotation depth per priority family:
+    /// - longest annotated line (in plies), and
+    /// - unique annotated plies (distinct annotated move sequences, each annotating its
+    ///   last ply, so overlapping prefixes are not summed).
+    ///
+    /// The thresholds equal the values that exist today (human decision in fix round 4:
+    /// Modern stays at 12 plies and Pirc at 14; the original 16-ply goal is not required).
+    /// They are exact floors so any regression (a deleted or shortened line) fails the test.
     #[test]
-    fn test_priority_families_have_at_least_40_annotated_plies() {
-        for &id in PRIORITY_FAMILIES {
-            let count: usize = ANNOTATIONS
-                .iter()
-                .filter(|item| item.family_id == id)
-                .count();
-            assert!(
-                count >= 20, // 20 entries with sequences of various lengths (plies)
-                "Priority family {} has only {} annotated sequences",
-                id,
-                count
-            );
-            // Count total unique plies covered
-            let total_plies: usize = ANNOTATIONS
+    fn test_priority_family_annotation_depth_does_not_regress() {
+        // (family id, minimum longest line in plies, minimum unique annotated plies)
+        const EXPECTED: &[(&str, usize, usize)] = &[
+            ("queens-gambit", 16, 46),
+            ("kings-indian", 18, 33),
+            ("modern", 12, 24),
+            ("pirc", 14, 26),
+        ];
+        assert_eq!(EXPECTED.len(), PRIORITY_FAMILIES.len());
+        for &(id, min_longest, min_unique) in EXPECTED {
+            assert!(PRIORITY_FAMILIES.contains(&id));
+            let longest = ANNOTATIONS
                 .iter()
                 .filter(|item| item.family_id == id)
                 .map(|item| item.moves.len())
-                .sum();
+                .max()
+                .unwrap_or(0);
+            let unique: std::collections::HashSet<&[&str]> = ANNOTATIONS
+                .iter()
+                .filter(|item| item.family_id == id)
+                .map(|item| item.moves)
+                .collect();
             assert!(
-                total_plies >= 40,
-                "Priority family {} has only {} total plies annotated",
+                longest >= min_longest,
+                "Priority family {} longest annotated line is {} plies, expected at least {}",
                 id,
-                total_plies
+                longest,
+                min_longest
+            );
+            assert!(
+                unique.len() >= min_unique,
+                "Priority family {} has {} unique annotated plies, expected at least {}",
+                id,
+                unique.len(),
+                min_unique
             );
         }
     }
@@ -2368,6 +2379,14 @@ mod tests {
             "5.Qxd4 exd5",
             "IQP on d5 for Black",
             "Blockade the d5 pawn",
+            "c6-d5-e6",
+            // Leading space on purpose: a plain "open c-file" would also match the
+            // correct "half-open c-file" and "semi-open c-file".
+            " open c-file",
+            "Open c-file",
+            "Scotch Gambit",
+            "Ng3-h5",
+            "5.e4 dxe4",
         ];
 
         // Check all family overviews
