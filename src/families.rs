@@ -1,5 +1,15 @@
 use shakmaty::Color;
-use crate::setup::GroupKey;
+
+/// Which featured opening pack is selected.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum GroupKey {
+    QueensGambit,
+    ModernDefense,
+    ItalianGame,
+    CaroKann,
+    PircDefense,
+    KingsIndian,
+}
 
 /// Category of chess opening families.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -11,11 +21,13 @@ pub enum Category {
 }
 
 /// A structured chess opening family/pack.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Family {
     pub key: GroupKey,
     pub name: &'static str,
+    pub lines_summary: &'static str,
     pub blurb: &'static str,
+    pub description: &'static str,
     pub player_color: Color,
     pub category: Category,
     pub priority: bool,
@@ -27,7 +39,9 @@ pub fn families() -> Vec<Family> {
         Family {
             key: GroupKey::QueensGambit,
             name: "Queen's Gambit",
-            blurb: "White's premier classical response to 1...d5.",
+            lines_summary: "QGD · QGA · Slav · Semi-Slav",
+            blurb: "Exchange · Tarrasch · and more",
+            description: "★ Queen's Gambit Pack — randomly selects from all Queen's Gambit, Slav, and Semi-Slav variations. A different line is chosen each time you click Start.",
             player_color: Color::White,
             category: Category::WhiteRepertoire,
             priority: true,
@@ -35,31 +49,19 @@ pub fn families() -> Vec<Family> {
         Family {
             key: GroupKey::ModernDefense,
             name: "Modern Defense",
-            blurb: "Versatile hypermodern defense with ...g6 and ...Bg7.",
+            lines_summary: "Modern Defense ...g6",
+            blurb: "vs 1.e4 · vs 1.d4 · and more",
+            description: "★ Modern Defense Pack — randomly selects from all Modern Defense (...g6) lines. White plays realistic weighted-random responses.",
             player_color: Color::Black,
             category: Category::Versatile,
             priority: true,
         },
         Family {
-            key: GroupKey::ItalianGame,
-            name: "Italian Game",
-            blurb: "Classic e4 opening fighting for the center.",
-            player_color: Color::White,
-            category: Category::WhiteRepertoire,
-            priority: false,
-        },
-        Family {
-            key: GroupKey::CaroKann,
-            name: "Caro-Kann Defense",
-            blurb: "Solid, resilient defense for Black against 1.e4.",
-            player_color: Color::Black,
-            category: Category::VsE4,
-            priority: false,
-        },
-        Family {
             key: GroupKey::PircDefense,
             name: "Pirc Defense",
-            blurb: "Dynamic counterattacking defense with ...d6, ...Nf6 and ...g6.",
+            lines_summary: "Pirc Defense ...d6",
+            blurb: "Dynamic defense vs 1.e4",
+            description: "★ Pirc Defense Pack — randomly selects from all Pirc Defense (...d6, ...Nf6, ...g6) lines. White plays realistic weighted-random responses.",
             player_color: Color::Black,
             category: Category::VsE4,
             priority: true,
@@ -67,12 +69,47 @@ pub fn families() -> Vec<Family> {
         Family {
             key: GroupKey::KingsIndian,
             name: "King's Indian Defense",
-            blurb: "Aggressive hypermodern weapon for Black against 1.d4.",
+            lines_summary: "Classical · Sämisch · Four Pawns",
+            blurb: "Aggressive hypermodern defense vs 1.d4",
+            description: "★ King's Indian Defense Pack — randomly selects from all King's Indian Defense lines. White plays realistic weighted-random responses.",
             player_color: Color::Black,
             category: Category::VsD4,
             priority: true,
         },
+        Family {
+            key: GroupKey::ItalianGame,
+            name: "Italian Game",
+            lines_summary: "Giuoco Piano · Evans Gambit",
+            blurb: "Two Knights · and more",
+            description: "★ Italian Game Pack — randomly selects from all Italian Game variations (Giuoco Piano, Evans Gambit, Two Knights). A different line is chosen each game.",
+            player_color: Color::White,
+            category: Category::WhiteRepertoire,
+            priority: false,
+        },
+        Family {
+            key: GroupKey::CaroKann,
+            name: "Caro-Kann Defense",
+            lines_summary: "Advance · Classical · Exchange",
+            blurb: "Panov · and more",
+            description: "★ Caro-Kann Defense Pack — randomly selects from all Caro-Kann Defense lines (Advance, Classical, Exchange). White plays realistic weighted-random responses.",
+            player_color: Color::Black,
+            category: Category::VsE4,
+            priority: false,
+        },
     ]
+}
+
+/// Finds the opening family definition for a group key.
+pub fn family_for_group(key: GroupKey) -> Family {
+    families()
+        .into_iter()
+        .find(|f| f.key == key)
+        .expect("Every GroupKey must have an associated Family")
+}
+
+/// Returns the player color for a given opening group key.
+pub fn color_for_group(key: &GroupKey) -> Color {
+    family_for_group(*key).player_color
 }
 
 /// Filters the opening families by category.
@@ -93,6 +130,29 @@ mod tests {
         let mut keys = HashSet::new();
         for family in families() {
             assert!(keys.insert(family.key), "Duplicate family key found!");
+        }
+    }
+
+    #[test]
+    fn test_every_group_key_in_families() {
+        let all_keys = [
+            GroupKey::QueensGambit,
+            GroupKey::ModernDefense,
+            GroupKey::ItalianGame,
+            GroupKey::CaroKann,
+            GroupKey::PircDefense,
+            GroupKey::KingsIndian,
+        ];
+        let fam = families();
+        for key in all_keys {
+            assert!(fam.iter().any(|f| f.key == key), "Missing family for {:?}", key);
+        }
+    }
+
+    #[test]
+    fn test_color_for_group_matches_family() {
+        for family in families() {
+            assert_eq!(family.player_color, color_for_group(&family.key));
         }
     }
 

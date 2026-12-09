@@ -20,6 +20,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shakmaty::Color;
 
+pub use crate::families::{color_for_group, GroupKey};
+use crate::families::{families, family_for_group};
 use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
 
 #[cfg(target_arch = "wasm32")]
@@ -69,17 +71,6 @@ const CURATED_OPENINGS: &[CuratedOpening] = &[
 
 // ── Opening Group types ─────────────────────────────────────────────────────
 
-/// Which featured opening pack is selected.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum GroupKey {
-    QueensGambit,
-    ModernDefense,
-    ItalianGame,
-    CaroKann,
-    PircDefense,
-    KingsIndian,
-}
-
 /// What is currently selected.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SelectedEntry {
@@ -101,47 +92,35 @@ enum RequestStatus {
 }
 
 /// Returns true if an entry belongs to the Queen's Gambit family.
-pub(crate) fn is_queens_gambit(e: &OpeningEntry) -> bool {
+pub fn is_queens_gambit(e: &OpeningEntry) -> bool {
     e.name.starts_with("Queen's Gambit")
         || e.name.starts_with("Slav Defense")
         || e.name.starts_with("Semi-Slav Defense")
 }
 
 /// Returns true if an entry belongs to the Modern Defense family.
-pub(crate) fn is_modern_defense(e: &OpeningEntry) -> bool {
+pub fn is_modern_defense(e: &OpeningEntry) -> bool {
     e.name.starts_with("Modern Defense")
 }
 
 /// Returns true if an entry belongs to the Pirc Defense family.
-pub(crate) fn is_pirc_defense(e: &OpeningEntry) -> bool {
+pub fn is_pirc_defense(e: &OpeningEntry) -> bool {
     e.name.starts_with("Pirc Defense")
 }
 
 /// Returns true if an entry belongs to the King's Indian Defense family.
-pub(crate) fn is_kings_indian(e: &OpeningEntry) -> bool {
+pub fn is_kings_indian(e: &OpeningEntry) -> bool {
     e.name.starts_with("King's Indian Defense")
 }
 
 /// Returns true if an entry belongs to the Italian Game family.
-pub(crate) fn is_italian_game(e: &OpeningEntry) -> bool {
+pub fn is_italian_game(e: &OpeningEntry) -> bool {
     e.name.starts_with("Italian Game")
 }
 
 /// Returns true if an entry belongs to the Caro-Kann Defense family.
-pub(crate) fn is_caro_kann(e: &OpeningEntry) -> bool {
+pub fn is_caro_kann(e: &OpeningEntry) -> bool {
     e.name.starts_with("Caro-Kann Defense")
-}
-
-/// Returns the player color for a given opening group.
-pub(crate) fn color_for_group(key: &GroupKey) -> Color {
-    match key {
-        GroupKey::QueensGambit => Color::White,
-        GroupKey::ModernDefense => Color::Black,
-        GroupKey::ItalianGame => Color::White,
-        GroupKey::CaroKann => Color::Black,
-        GroupKey::PircDefense => Color::Black,
-        GroupKey::KingsIndian => Color::Black,
-    }
 }
 
 /// Random index in [0, n). WASM uses Math.random(); native returns 0.
@@ -339,175 +318,40 @@ pub fn SetupScreen(
                     "★ Featured Opening Packs"
                 </span>
                 <div style="display:flex; gap:0.75rem; flex-wrap:wrap; justify-content:center;">
-
-                    // Queen's Gambit pack
-                    <div
-                        style=move || featured_card_style(
-                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::QueensGambit))
-                        )
-                        on:click=move |_| {
-                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::QueensGambit)));
-                            request_status.set(RequestStatus::Idle);
-                            show_custom.set(false);
+                    {families().into_iter().map(|family| {
+                        let key = family.key;
+                        let is_selected = move || selected_entry.get() == Some(SelectedEntry::Group(key));
+                        let badge_text = match family.player_color {
+                            Color::White => "Play as ♔ White",
+                            Color::Black => "Play as ♚ Black",
+                        };
+                        view! {
+                            <div
+                                style=move || featured_card_style(is_selected())
+                                on:click=move |_| {
+                                    selected_entry.set(Some(SelectedEntry::Group(key)));
+                                    request_status.set(RequestStatus::Idle);
+                                    show_custom.set(false);
+                                }
+                            >
+                                <span style=format!("color:{ACCENT}; font-size:0.9rem; \
+                                                     font-weight:bold; letter-spacing:0.05em;")>
+                                    {format!("★ {}", family.name)}
+                                </span>
+                                <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
+                                                     margin-top:0.2rem;")>
+                                    {family.lines_summary}
+                                </span>
+                                <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
+                                    {family.blurb}
+                                </span>
+                                <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
+                                                     margin-top:0.3rem;")>
+                                    {badge_text}
+                                </span>
+                            </div>
                         }
-                    >
-                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                             font-weight:bold; letter-spacing:0.05em;")>
-                            "★ Queen's Gambit"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                             margin-top:0.2rem;")>
-                            "QGD · QGA · Slav · Semi-Slav"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                            "Exchange · Tarrasch · and more"
-                        </span>
-                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                             margin-top:0.3rem;")>
-                            "Play as ♔ White"
-                        </span>
-                    </div>
-
-                    // Modern Defense pack
-                    <div
-                        style=move || featured_card_style(
-                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::ModernDefense))
-                        )
-                        on:click=move |_| {
-                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::ModernDefense)));
-                            request_status.set(RequestStatus::Idle);
-                            show_custom.set(false);
-                        }
-                    >
-                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                             font-weight:bold; letter-spacing:0.05em;")>
-                            "★ Modern Defense"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                             margin-top:0.2rem;")>
-                            "Modern Defense ...g6"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                            "vs 1.e4 · vs 1.d4"
-                        </span>
-                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                             margin-top:0.3rem;")>
-                            "Play as ♚ Black"
-                        </span>
-                    </div>
-
-                    // Pirc Defense pack
-                    <div
-                        style=move || featured_card_style(
-                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::PircDefense))
-                        )
-                        on:click=move |_| {
-                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::PircDefense)));
-                            request_status.set(RequestStatus::Idle);
-                            show_custom.set(false);
-                        }
-                    >
-                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                             font-weight:bold; letter-spacing:0.05em;")>
-                            "★ Pirc Defense"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                             margin-top:0.2rem;")>
-                            "Pirc Defense ...d6"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                            "Dynamic defense vs 1.e4"
-                        </span>
-                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                             margin-top:0.3rem;")>
-                            "Play as ♚ Black"
-                        </span>
-                    </div>
-
-                    // King's Indian Defense pack
-                    <div
-                        style=move || featured_card_style(
-                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::KingsIndian))
-                        )
-                        on:click=move |_| {
-                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::KingsIndian)));
-                            request_status.set(RequestStatus::Idle);
-                            show_custom.set(false);
-                        }
-                    >
-                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                             font-weight:bold; letter-spacing:0.05em;")>
-                            "★ King's Indian"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                             margin-top:0.2rem;")>
-                            "Classical · Sämisch"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                            "Four Pawns vs 1.d4"
-                        </span>
-                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                             margin-top:0.3rem;")>
-                            "Play as ♚ Black"
-                        </span>
-                    </div>
-
-                    // Italian Game pack
-                    <div
-                        style=move || featured_card_style(
-                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::ItalianGame))
-                        )
-                        on:click=move |_| {
-                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::ItalianGame)));
-                            request_status.set(RequestStatus::Idle);
-                            show_custom.set(false);
-                        }
-                    >
-                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                             font-weight:bold; letter-spacing:0.05em;")>
-                            "★ Italian Game"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                             margin-top:0.2rem;")>
-                            "Giuoco Piano · Evans Gambit"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                            "Two Knights · and more"
-                        </span>
-                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                             margin-top:0.3rem;")>
-                            "Play as ♔ White"
-                        </span>
-                    </div>
-
-                    // Caro-Kann Defense pack
-                    <div
-                        style=move || featured_card_style(
-                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::CaroKann))
-                        )
-                        on:click=move |_| {
-                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::CaroKann)));
-                            request_status.set(RequestStatus::Idle);
-                            show_custom.set(false);
-                        }
-                    >
-                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                             font-weight:bold; letter-spacing:0.05em;")>
-                            "★ Caro-Kann Defense"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                             margin-top:0.2rem;")>
-                            "Advance · Classical · Exchange"
-                        </span>
-                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                            "Panov · and more"
-                        </span>
-                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                             margin-top:0.3rem;")>
-                            "Play as ♚ Black"
-                        </span>
-                    </div>
-
+                    }).collect_view()}
                 </div>
             </div>
 
@@ -661,32 +505,7 @@ pub fn SetupScreen(
                             }.into_any()
                         }
                         Some(SelectedEntry::Group(ref key)) => {
-                            let desc = match key {
-                                GroupKey::QueensGambit =>
-                                    "★ Queen's Gambit Pack — randomly selects from all \
-                                     Queen's Gambit, Slav, and Semi-Slav variations. \
-                                     A different line is chosen each time you click Start.",
-                                GroupKey::ModernDefense =>
-                                    "★ Modern Defense Pack — randomly selects from all \
-                                     Modern Defense (...g6) lines. \
-                                     White plays realistic weighted-random responses.",
-                                GroupKey::ItalianGame =>
-                                    "★ Italian Game Pack — randomly selects from all \
-                                     Italian Game variations (Giuoco Piano, Evans Gambit, \
-                                     Two Knights). A different line is chosen each game.",
-                                GroupKey::CaroKann =>
-                                    "★ Caro-Kann Defense Pack — randomly selects from all \
-                                     Caro-Kann Defense lines (Advance, Classical, Exchange). \
-                                     White plays realistic weighted-random responses.",
-                                GroupKey::PircDefense =>
-                                    "★ Pirc Defense Pack — randomly selects from all \
-                                     Pirc Defense (...d6, ...Nf6, ...g6) lines. \
-                                     White plays realistic weighted-random responses.",
-                                GroupKey::KingsIndian =>
-                                    "★ King's Indian Defense Pack — randomly selects from all \
-                                     King's Indian Defense lines. \
-                                     White plays realistic weighted-random responses.",
-                            };
+                            let family = family_for_group(*key);
                             view! {
                                 <div style=format!(
                                     "border:1px solid {BORDER}; background:{PANEL}; \
@@ -694,7 +513,7 @@ pub fn SetupScreen(
                                      color:{ACCENT}; word-break:break-word; \
                                      font-style:italic;"
                                 )>
-                                    {desc}
+                                    {family.description}
                                 </div>
                             }.into_any()
                         }

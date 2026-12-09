@@ -11,7 +11,9 @@ test.describe('Initial state', () => {
     await expect(page.getByText('Opening Trainer')).toBeVisible();
     await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
     await expect(page.getByText("★ Queen's Gambit")).toBeVisible();
-    await expect(page.getByText('★ Modern / Pirc Defense')).toBeVisible();
+    await expect(page.getByText('★ Modern Defense')).toBeVisible();
+    await expect(page.getByText('★ Pirc Defense')).toBeVisible();
+    await expect(page.getByText("★ King's Indian Defense")).toBeVisible();
     await expect(page.getByText('★ Italian Game')).toBeVisible();
     await expect(page.getByText('★ Caro-Kann Defense')).toBeVisible();
     await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeVisible();
@@ -43,9 +45,19 @@ test.describe('Color badges', () => {
     await expect(page.getByText('Play as ♔ White').first()).toBeVisible();
   });
 
-  test("Modern / Pirc Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+  test("Modern Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
     await gotoSetup(page);
     await expect(page.getByText('Play as ♚ Black').first()).toBeVisible();
+  });
+
+  test("Pirc Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+    await gotoSetup(page);
+    await expect(page.getByText('Play as ♚ Black').nth(1)).toBeVisible();
+  });
+
+  test("King's Indian Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+    await gotoSetup(page);
+    await expect(page.getByText('Play as ♚ Black').nth(2)).toBeVisible();
   });
 
   test("Italian Game card shows 'Play as ♔ White' badge", async ({ page }) => {
@@ -55,11 +67,11 @@ test.describe('Color badges', () => {
     await expect(whiteBadges).toHaveCount(2);
   });
 
-  test("Caro-Kann Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+  test("Black repertoire cards show 'Play as ♚ Black' badge", async ({ page }) => {
     await gotoSetup(page);
-    // There are two "Play as Black" badges (MD and Caro-Kann)
+    // There are four "Play as Black" badges (MD, Pirc, KID, and Caro-Kann)
     const blackBadges = page.getByText('Play as ♚ Black');
-    await expect(blackBadges).toHaveCount(2);
+    await expect(blackBadges).toHaveCount(4);
   });
 });
 
@@ -106,11 +118,25 @@ test.describe('Featured packs', () => {
     await expect(page.getByText(/Queen's Gambit Pack/)).toBeVisible();
   });
 
-  test('clicking Modern / Pirc Defense card enables Start Opening and shows pack description', async ({ page }) => {
+  test('clicking Modern Defense card enables Start Opening and shows pack description', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Modern / Pirc Defense').click();
+    await page.getByText('★ Modern Defense').click();
     await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
-    await expect(page.getByText(/Modern \/ Pirc Defense Pack/)).toBeVisible();
+    await expect(page.getByText(/Modern Defense Pack/)).toBeVisible();
+  });
+
+  test('clicking Pirc Defense card enables Start Opening and shows pack description', async ({ page }) => {
+    await gotoSetup(page);
+    await page.getByText('★ Pirc Defense').click();
+    await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
+    await expect(page.getByText(/Pirc Defense Pack/)).toBeVisible();
+  });
+
+  test('clicking King\'s Indian Defense card enables Start Opening and shows pack description', async ({ page }) => {
+    await gotoSetup(page);
+    await page.getByText("★ King's Indian Defense").click();
+    await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
+    await expect(page.getByText(/King's Indian Defense Pack/)).toBeVisible();
   });
 
   test('clicking Italian Game card enables Start Opening and shows pack description', async ({ page }) => {

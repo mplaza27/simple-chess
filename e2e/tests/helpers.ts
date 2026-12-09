@@ -59,8 +59,8 @@ const HINT_TO   = '#a599ff'; // light violet — destination square
  * Scans the 64 board cells to find which squares have hint highlighting.
  * Returns the `from` and `to` locators (or null if not found).
  *
- * Useful for MD/Pirc tests where the first Black move varies by variation
- * (g7→g6 for Modern, d7→d6 for Pirc).
+ * Useful for tests where the first Black move varies by variation
+ * (e.g. g7→g6 for Modern, d7→d6 for Pirc, g8→f6 for King's Indian).
  */
 export async function findHintedSquares(page: Page): Promise<{
   from: Locator | null;

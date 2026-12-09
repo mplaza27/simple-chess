@@ -187,6 +187,11 @@ fn parse_moves(pgn: &str) -> Option<Vec<OpeningMove>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::setup::{
+        is_queens_gambit, is_modern_defense, is_pirc_defense, is_kings_indian,
+        is_italian_game, is_caro_kann, color_for_group, GroupKey,
+    };
+    use shakmaty::Color;
 
     // Synchronous helper for tests — uses the non-WASM path of fetch_all_entries
     // but drives the async future to completion with a trivial executor.
@@ -269,14 +274,6 @@ mod tests {
     }
 
     // ── Queen's Gambit ─────────────────────────────────────────────────────
-
-    fn is_queens_gambit(e: &OpeningEntry) -> bool {
-        // Use starts_with to exclude false matches like
-        // "Zukertort Opening: Queen's Gambit Invitation".
-        e.name.starts_with("Queen's Gambit")
-            || e.name.starts_with("Slav Defense")
-            || e.name.starts_with("Semi-Slav Defense")
-    }
 
     #[test]
     fn qg_entries_exist_in_dataset() {
@@ -371,12 +368,6 @@ mod tests {
 
     // ── Modern Defense ─────────────────────────────────────────────────────
 
-    fn is_modern_defense(e: &OpeningEntry) -> bool {
-        // Require the name to START with "Modern Defense" to exclude false
-        // matches like "Hungarian Opening: Reversed Modern Defense".
-        e.name.starts_with("Modern Defense")
-    }
-
     #[test]
     fn modern_defense_entries_exist_in_dataset() {
         let entries = load_entries();
@@ -457,10 +448,6 @@ mod tests {
 
     // ── Italian Game ──────────────────────────────────────────────────────
 
-    fn is_italian_game(e: &OpeningEntry) -> bool {
-        e.name.starts_with("Italian Game")
-    }
-
     #[test]
     fn italian_game_entries_exist_in_dataset() {
         let entries = load_entries();
@@ -513,10 +500,6 @@ mod tests {
 
     // ── Caro-Kann Defense ─────────────────────────────────────────────────
 
-    fn is_caro_kann(e: &OpeningEntry) -> bool {
-        e.name.starts_with("Caro-Kann Defense")
-    }
-
     #[test]
     fn caro_kann_entries_exist_in_dataset() {
         let entries = load_entries();
@@ -560,7 +543,7 @@ mod tests {
     fn pirc_defense_entries_exist_in_dataset() {
         let entries = load_entries();
         let pirc: Vec<_> = entries.iter()
-            .filter(|e| e.name.starts_with("Pirc Defense"))
+            .filter(|e| is_pirc_defense(e))
             .collect();
         assert!(pirc.len() >= 20, "expected 20+ Pirc Defense entries, got {}", pirc.len());
     }
@@ -569,7 +552,7 @@ mod tests {
     fn pirc_defense_all_entries_parse() {
         let entries = load_entries();
         let pirc_entries: Vec<_> = entries.iter()
-            .filter(|e| e.name.starts_with("Pirc Defense"))
+            .filter(|e| is_pirc_defense(e))
             .collect();
         let failed: Vec<_> = pirc_entries.iter()
             .filter(|e| parse_opening(e).is_none())
@@ -582,10 +565,11 @@ mod tests {
     fn pirc_no_false_matches() {
         let entries = load_entries();
         let pirc_entries: Vec<_> = entries.iter()
-            .filter(|e| e.name.starts_with("Pirc Defense"))
+            .filter(|e| is_pirc_defense(e))
             .collect();
         for entry in pirc_entries {
             let opening = parse_opening(entry).unwrap();
+            assert!(opening.moves.len() >= 2, "Pirc entry too short: {}", entry.name);
             // Pirc must start with 1.e4 d6
             assert_eq!(opening.moves[0].from, Square::E2, "Pirc must start with 1.e2 (from): {}", entry.name);
             assert_eq!(opening.moves[0].to, Square::E4, "Pirc must start with 1.e4: {}", entry.name);
@@ -600,7 +584,7 @@ mod tests {
     fn kings_indian_defense_entries_exist_in_dataset() {
         let entries = load_entries();
         let kid: Vec<_> = entries.iter()
-            .filter(|e| e.name.starts_with("King's Indian Defense"))
+            .filter(|e| is_kings_indian(e))
             .collect();
         assert!(kid.len() >= 100, "expected 100+ King's Indian Defense entries, got {}", kid.len());
     }
@@ -609,7 +593,7 @@ mod tests {
     fn kings_indian_defense_all_entries_parse() {
         let entries = load_entries();
         let kid_entries: Vec<_> = entries.iter()
-            .filter(|e| e.name.starts_with("King's Indian Defense"))
+            .filter(|e| is_kings_indian(e))
             .collect();
         let failed: Vec<_> = kid_entries.iter()
             .filter(|e| parse_opening(e).is_none())
@@ -626,6 +610,7 @@ mod tests {
             pgn: "1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O 6. Be2 e5 7. O-O Nc6".to_string()
         };
         let opening = parse_opening(&entry).expect("Parse error on KID sample");
+        assert!(opening.moves.len() >= 8, "KID main line should have at least 8 half-moves, got {}", opening.moves.len());
         // 1... Nf6 (Black plays ...Nf6 on move 1)
         assert_eq!(opening.moves[1].from, Square::G8, "KID Black Nf6 should start on g8");
         assert_eq!(opening.moves[1].to,   Square::F6, "KID Black Nf6 should land on f6");
@@ -644,15 +629,71 @@ mod tests {
     fn kings_indian_no_false_matches() {
         let entries = load_entries();
         let kid_entries: Vec<_> = entries.iter()
-            .filter(|e| e.name.starts_with("King's Indian Defense"))
+            .filter(|e| is_kings_indian(e))
             .collect();
         for entry in kid_entries {
             let opening = parse_opening(entry).unwrap();
+            assert!(opening.moves.len() >= 2, "KID entry too short: {}", entry.name);
             // White does not play 1.e4 (that's vs e4 openings)
             assert_ne!(opening.moves[0].to, Square::E4, "KID cannot start with 1.e4: {}", entry.name);
             // Black plays Nf6 on move 1
             assert_eq!(opening.moves[1].from, Square::G8, "KID Black move 1 from: {}", entry.name);
             assert_eq!(opening.moves[1].to,   Square::F6, "KID Black move 1 to: {}", entry.name);
         }
+    }
+
+    #[test]
+    fn test_filters_reject_false_matches() {
+        let non_kid_names = [
+            "Indian Defense",
+            "Queen's Indian Defense",
+            "Nimzo-Indian Defense",
+            "King's Indian Attack",
+            "Old Indian Defense",
+            "Bogo-Indian Defense",
+        ];
+        for name in non_kid_names {
+            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. d4 Nf6".to_string() };
+            assert!(!is_kings_indian(&entry), "is_kings_indian should reject '{}'", name);
+        }
+
+        let non_modern_names = [
+            "Hungarian Opening: Reversed Modern Defense",
+            "Pirc Defense",
+            "Pirc Defense: Austrian Attack",
+        ];
+        for name in non_modern_names {
+            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. e4 g6".to_string() };
+            assert!(!is_modern_defense(&entry), "is_modern_defense should reject '{}'", name);
+        }
+
+        let non_pirc_names = [
+            "Modern Defense",
+            "Modern Defense: Standard Defense",
+            "Czech Defense",
+        ];
+        for name in non_pirc_names {
+            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. e4 d6".to_string() };
+            assert!(!is_pirc_defense(&entry), "is_pirc_defense should reject '{}'", name);
+        }
+
+        let non_qg_names = [
+            "Zukertort Opening: Queen's Gambit Invitation",
+            "King's Gambit",
+        ];
+        for name in non_qg_names {
+            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. Nf3 d5".to_string() };
+            assert!(!is_queens_gambit(&entry), "is_queens_gambit should reject '{}'", name);
+        }
+    }
+
+    #[test]
+    fn test_color_for_group_production() {
+        assert_eq!(color_for_group(&GroupKey::QueensGambit), Color::White);
+        assert_eq!(color_for_group(&GroupKey::ModernDefense), Color::Black);
+        assert_eq!(color_for_group(&GroupKey::ItalianGame), Color::White);
+        assert_eq!(color_for_group(&GroupKey::CaroKann), Color::Black);
+        assert_eq!(color_for_group(&GroupKey::PircDefense), Color::Black);
+        assert_eq!(color_for_group(&GroupKey::KingsIndian), Color::Black);
     }
 }

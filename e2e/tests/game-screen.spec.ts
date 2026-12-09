@@ -15,10 +15,26 @@ async function startQGAsWhite(page: Parameters<typeof gotoSetup>[0]) {
   await waitForGameScreen(page);
 }
 
-/** Start MD/Pirc pack as Black — color is inferred from pack. */
+/** Start Modern Defense pack as Black — color is inferred from pack. */
 async function startMDAsBlack(page: Parameters<typeof gotoSetup>[0]) {
   await gotoSetup(page);
-  await page.getByText('★ Modern / Pirc Defense').click();
+  await page.getByText('★ Modern Defense').click();
+  await page.getByRole('button', { name: '▶ Start Opening' }).click();
+  await waitForGameScreen(page);
+}
+
+/** Start Pirc Defense pack as Black. */
+async function startPircAsBlack(page: Parameters<typeof gotoSetup>[0]) {
+  await gotoSetup(page);
+  await page.getByText('★ Pirc Defense').click();
+  await page.getByRole('button', { name: '▶ Start Opening' }).click();
+  await waitForGameScreen(page);
+}
+
+/** Start King's Indian Defense pack as Black. */
+async function startKIDAsBlack(page: Parameters<typeof gotoSetup>[0]) {
+  await gotoSetup(page);
+  await page.getByText("★ King's Indian Defense").click();
   await page.getByRole('button', { name: '▶ Start Opening' }).click();
   await waitForGameScreen(page);
 }
@@ -150,13 +166,12 @@ test.describe('Hint highlights — White (QG)', () => {
   });
 });
 
-// ── Hint highlights — Black side (MD/Pirc pack) ─────────────────────────────
+// ── Hint highlights — Black side (Modern Defense pack) ──────────────────────
 //
-// MD/Pirc as Black: computer (White) plays first, then hint shows Black's
-// book move. The first Black move varies by variation (g7→g6 or d7→d6),
-// so we use findHintedSquares() to discover it dynamically.
+// Modern Defense as Black: computer (White) plays first, then hint shows Black's
+// book move (g7→g6), discovered dynamically via findHintedSquares().
 
-test.describe('Hint highlights — Black (MD/Pirc)', () => {
+test.describe('Hint highlights — Black (Modern Defense)', () => {
   test.beforeEach(async ({ page }) => {
     await startMDAsBlack(page);
     // Wait for computer (White) to play its first move
@@ -204,7 +219,7 @@ test.describe('Hint highlights — Black (MD/Pirc)', () => {
 
 // ── Auto-play as Black ────────────────────────────────────────────────────────
 
-test.describe('Auto-play as Black (MD/Pirc)', () => {
+test.describe('Auto-play as Black (Modern Defense)', () => {
   test('computer (White) plays first when human is Black', async ({ page }) => {
     await startMDAsBlack(page);
     await expect(page.getByText('Computer thinking (White)')).toBeVisible();
@@ -212,6 +227,20 @@ test.describe('Auto-play as Black (MD/Pirc)', () => {
 
   test('computer move completes within 8s and shows "Your turn (Black)"', async ({ page }) => {
     await startMDAsBlack(page);
+    await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+  });
+});
+
+test.describe('Auto-play as Black (Pirc & King\'s Indian)', () => {
+  test('Pirc: computer (White) plays first, then Black turn appears', async ({ page }) => {
+    await startPircAsBlack(page);
+    await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+  });
+
+  test('King\'s Indian: computer (White) plays first, then Black turn appears', async ({ page }) => {
+    await startKIDAsBlack(page);
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
