@@ -80,10 +80,12 @@ class GzipHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    host, port = "0.0.0.0", 8080
+    host = os.environ.get("HOST", "0.0.0.0")
+    port = int(os.environ.get("PORT", "8080"))
     server = HTTPServer((host, port), GzipHandler)
     print(f"Serving dist/ with gzip on http://{host}:{port}")
-    print(f"Open: http://10.0.0.7:{port}")
+    shown = "localhost" if host in ("0.0.0.0", "") else host
+    print(f"Open: http://{shown}:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

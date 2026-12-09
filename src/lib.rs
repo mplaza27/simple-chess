@@ -15,6 +15,9 @@ pub mod openings;
 /// Lichess Explorer API client — weighted-random opponent moves.
 pub mod explorer;
 
+/// Opening-family taxonomy.
+pub mod families;
+
 /// Setup screen — color picker and opening selector.
 pub mod setup;
 
