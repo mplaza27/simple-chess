@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { gotoSetup, waitForGameScreen, prioritiesRegion, packCard } from './helpers';
 
 const qg = (page: Page) => packCard(prioritiesRegion(page), "Queen's Gambit");

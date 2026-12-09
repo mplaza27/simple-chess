@@ -26,6 +26,7 @@ use crate::board::ChessBoard;
 use crate::families::GroupKey;
 use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
+
 /// The two phases the app can be in.
 #[derive(Clone, Debug, PartialEq)]
 enum AppPhase {

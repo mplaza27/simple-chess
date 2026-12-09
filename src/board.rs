@@ -27,7 +27,7 @@ use crate::game::{
 };
 use crate::openings::{Opening, OpeningMove};
 use crate::theory::{after_book, family_theory, AfterBook};
-use crate::theory_view::{theory_id, why_content, AfterBookView, OpeningIdeas, WhyCard};
+use crate::theory_view::{theory_id, why_content, AfterBookAdvice, AfterBookSummary, OpeningIdeas, WhyCard};
 
 // ── Colour palette ─────────────────────────────────────────────────────────
 const LIGHT_SQ:       &str = "#f0d9b5"; // cream — light squares
@@ -126,6 +126,11 @@ pub fn ChessBoard(
     let selected       = RwSignal::new(Option::<Square>::None);
     let reachable      = RwSignal::new(Vec::<Square>::new());
     let status_msg     = RwSignal::new(initial_status(player_color, &opening, 0));
+
+    // The game screen replaces the (often scrolled) setup screen: start at the top so a
+    // landscape phone does not land past the header and the board. Runs after mount.
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| window().scroll_to_with_x_and_y(0.0, 0.0));
 
     // Training mode: Drill (default) or Practice.
     let training_mode  = RwSignal::new(TrainingMode::Drill);
@@ -1033,12 +1038,14 @@ fn EndStatePanel(
              min-height:44px; border-radius:3px; touch-action:manipulation;"
         )
     };
-    let advice_view = after.map(|a| view! { <AfterBookView after=a /> });
+    let summary_view = after.map(|a| view! { <AfterBookSummary after=a /> });
+    let advice_view = after.map(|a| view! { <AfterBookAdvice after=a /> });
 
+    // The group holds everything, buttons included. Only the short heading + summary sit
+    // in the polite live region; the advice list is outside it so it is not read out.
     view! {
         <div
-            role="status"
-            aria-live="polite"
+            role="group"
             aria-label="Training result"
             style=format!(
                 "display:flex; flex-direction:column; align-items:center; gap:0.5rem; \
@@ -1047,9 +1054,16 @@ fn EndStatePanel(
                  border-radius:3px;"
             )
         >
-            <h2 style=format!("color:{TEXT}; font-size:0.95rem; margin:0; letter-spacing:0.04em;")>
-                {title}
-            </h2>
+            <div
+                role="status"
+                aria-live="polite"
+                style="display:flex; flex-direction:column; align-items:center; gap:0.5rem; width:100%;"
+            >
+                <h2 style=format!("color:{TEXT}; font-size:0.95rem; margin:0; letter-spacing:0.04em;")>
+                    {title}
+                </h2>
+                {summary_view}
+            </div>
             {advice_view}
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center;">
                 <button node_ref=first_btn style=btn(BTN_BG, TEXT) on:click=move |_| on_undo()>"↩ Undo"</button>

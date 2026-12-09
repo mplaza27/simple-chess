@@ -192,12 +192,16 @@ fn bullet_list(items: &'static [&'static str]) -> impl IntoView {
 pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
     let open = RwSignal::new(!viewport_collapsed());
     let user_toggled = RwSignal::new(false);
-    // Orientation changes also fire `resize`. The handle removes the listener on cleanup.
-    let _ = window_event_listener(leptos::ev::resize, move |_| {
-        if !user_toggled.get_untracked() {
-            open.set(!viewport_collapsed());
+    // Orientation changes also fire `resize`. The listener lives on `window`, so it is NOT
+    // removed automatically: keep the handle and remove it when this component is
+    // disposed. `try_*` is belt and braces: if a resize still lands after disposal, the
+    // signals are gone and the closure does nothing instead of panicking.
+    let resize_handle = window_event_listener(leptos::ev::resize, move |_| {
+        if user_toggled.try_get_untracked() == Some(false) {
+            let _ = open.try_set(!viewport_collapsed());
         }
     });
+    on_cleanup(move || resize_handle.remove());
     let heading = |t: &'static str| {
         view! { <h3 style=format!("color:{ACCENT}; font-size:0.8rem; margin:0.6rem 0 0.2rem 0;")>{t}</h3> }
     };
@@ -248,10 +252,10 @@ pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
     }
 }
 
-/// Post-book guidance: position character, plan summary and the advice list, each
-/// item with a text badge (and a colour) for its kind.
+/// Post-book summary: position character and plan summary. Short enough to sit inside
+/// the end panel's live region (the advice list is [`AfterBookAdvice`], outside it).
 #[component]
-pub fn AfterBookView(after: &'static AfterBook) -> impl IntoView {
+pub fn AfterBookSummary(after: &'static AfterBook) -> impl IntoView {
     view! {
         <div style=format!(
             "text-align:left; color:{TEXT}; font-size:0.85rem; line-height:1.5; width:100%; \
@@ -259,6 +263,17 @@ pub fn AfterBookView(after: &'static AfterBook) -> impl IntoView {
         )>
             <p style="margin:0;"><strong>"Position: "</strong>{after.position_character}</p>
             <p style="margin:0;"><strong>"Plan: "</strong>{after.plan_summary}</p>
+        </div>
+    }
+}
+
+/// Post-book advice list; each item has a text badge (and a colour) for its kind.
+#[component]
+pub fn AfterBookAdvice(after: &'static AfterBook) -> impl IntoView {
+    view! {
+        <div style=format!(
+            "text-align:left; color:{TEXT}; font-size:0.85rem; line-height:1.5; width:100%;"
+        )>
             <ul
                 aria-label="Strategic advice"
                 style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.5rem;"

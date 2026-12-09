@@ -14,7 +14,7 @@
  *  - King's Indian Defense pack (as Black): first move is 1...Nf6
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { gotoSetup, waitForGameScreen, boardCell, findHintedSquares, readBookMove, nonBookMove, playMove } from './helpers';
 
 // ── Queen's Gambit Pack — playing as White ───────────────────────────────────

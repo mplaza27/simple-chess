@@ -162,8 +162,11 @@ for the pack random variation picker. Just hide the visible list from the Suspen
   the alternative, a muted "Nearest explained position" note on a prefix match, `generic_tip` otherwise. Never empty.
 - `OpeningIdeas` is a collapsible panel (button `aria-expanded`, region "Opening ideas"). It starts collapsed when
   `innerWidth < 600 || innerHeight < 700` (`ideas_start_collapsed`), follows resize/orientation until the user toggles it, then keeps their choice.
-- `AfterBookView` fills the end-state panel (`EndStatePanel` prop `after: Option<&'static AfterBook>`): position, plan, and a list with a
-  text badge per `AdviceKind` (`advice_badge`). `board.rs` computes it once when the end state first appears (history read untracked).
+  The window `resize` listener is removed in `on_cleanup` (dropping the `WindowListenerHandle` does NOT remove it) and its closure uses `try_*` signal access.
+- `AfterBookSummary` (position, plan) and `AfterBookAdvice` (list with a text badge per `AdviceKind`, `advice_badge`) fill the end-state panel
+  (`EndStatePanel` prop `after: Option<&'static AfterBook>`). The panel is `role=group` "Training result"; only its heading + summary are in the
+  inner `role=status` `aria-live=polite` region, the advice list and buttons are outside it. `board.rs` computes `after` once when the end state
+  first appears (history read untracked). `ChessBoard` scrolls the window to the top on mount.
 - `board.rs` palette consts `BORDER/ACCENT/PANEL/TEXT` are `pub(crate)` so `theory_view.rs` shares the retro brown palette.
 - E2E: `e2e/tests/theory.spec.ts`; book moves are read with `readBookMove` (hint button), never assumed.
 

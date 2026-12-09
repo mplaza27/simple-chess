@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { gotoSetup, waitForGameScreen, readBookMove, playMove, boardCell, Side } from './helpers';
 
 /**
@@ -23,7 +24,7 @@ const startMDAsBlack = (page: Page) => startPack(page, '★ Modern Defense');
 const whyCard = (page: Page) => page.getByRole('region', { name: 'Why this move' });
 const ideasButton = (page: Page) => page.getByRole('button', { name: 'Opening ideas' });
 const ideasBody = (page: Page) => page.getByRole('region', { name: 'Opening ideas' });
-const endPanel = (page: Page) => page.getByRole('status', { name: 'Training result' });
+const endPanel = (page: Page) => page.getByRole('group', { name: 'Training result' });
 
 /** The card's explanation paragraph: the second <p> (the first is the "After 1. e4" line). */
 const explanation = (page: Page) => whyCard(page).locator('p').nth(1);
@@ -183,20 +184,31 @@ test.describe('Opening ideas panel', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test('landscape phone (844x390): starts collapsed and the board is on screen', async ({ page }) => {
+  test('landscape phone (844x390): starts collapsed, game opens scrolled to the top, board is on screen', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await startQGAsWhite(page);
     await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(ideasBody(page)).toHaveCount(0);
-    // The game screen keeps the scroll offset of the setup screen, so start from the top.
-    // From there the board must begin on the first screen: its top row is fully visible
-    // (the board itself is taller than 390 px, so only the start can be asked for).
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // No manual scrolling: the game screen must open at the top by itself. The board
+    // must begin on the first screen: its top row is fully visible (the board itself is
+    // taller than 390 px, so only the start can be asked for).
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expect(ideasButton(page)).toBeInViewport();
     await expect(boardCell(page, 'a8', 'white')).toBeInViewport({ ratio: 1 });
     const box = await boardCell(page, 'a8', 'white').boundingBox();
     expect(box).not.toBeNull();
     expect(box!.y + box!.height).toBeLessThanOrEqual(390);
+  });
+
+  test('game opens at the top even when the setup screen was scrolled down', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await gotoSetup(page);
+    await page.getByText("★ Queen's Gambit", { exact: false }).click();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await page.getByRole('button', { name: '▶ Start Opening' }).click();
+    await waitForGameScreen(page);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test('short laptop (1280x650): starts collapsed', async ({ page }) => {
@@ -309,5 +321,45 @@ test.describe('End of book advice', () => {
     await expect(endPanel(page)).toHaveCount(0);
     await expect(page.getByText(/Your turn \(White\)/)).toBeVisible();
     await expect(whyCard(page)).toBeVisible();
+  });
+});
+
+// ── Lifecycle: no uncaught page errors ───────────────────────────────────────
+
+test.describe('Board lifecycle raises no page errors', () => {
+  test('Back to Setup, New Game x3 and several resizes/rotations stay error-free', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(`pageerror: ${e.name}: ${e.message}`));
+    page.on('console', m => { if (m.type() === 'error') errors.push(`console.error: ${m.text()}`); });
+    const resizeAll = async () => {
+      for (const [width, height] of [[800, 500], [844, 390], [390, 844], [1280, 800], [600, 700]]) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(50);
+      }
+    };
+
+    await startQGAsWhite(page);
+    await page.getByRole('button', { name: '← Setup' }).click();
+    await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeVisible();
+    // The board (and its resize listener) is gone: resizing must not touch it.
+    await resizeAll();
+
+    await page.getByText("★ Queen's Gambit", { exact: false }).click();
+    await page.getByRole('button', { name: '▶ Start Opening' }).click();
+    await waitForGameScreen(page);
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole('button', { name: 'New Game' }).click();
+      await waitForGameScreen(page);
+      await expect(whyCard(page)).toBeVisible();
+    }
+    await resizeAll();
+    await expect(ideasButton(page)).toBeVisible();
+
+    // Leave once more and rotate again: every earlier mount must be fully cleaned up.
+    await page.getByRole('button', { name: '← Setup' }).click();
+    await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeVisible();
+    await resizeAll();
+
+    expect(errors).toEqual([]);
   });
 });
