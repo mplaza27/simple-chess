@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from '@playwright/test';
-import { gotoSetup, waitForGameScreen, boardCell, findHintedSquares } from './helpers';
+import { gotoSetup, waitForGameScreen, boardCell, findHintedSquares, readBookMove, nonBookMove, playMove, Side, BookMove } from './helpers';
 
 // Board square color constants (must match board.rs)
 const HINT_FROM      = '#7b61ff'; // dark violet — piece to move
@@ -67,45 +67,6 @@ async function startCKAsBlack(page: Parameters<typeof gotoSetup>[0]) {
   await waitForGameScreen(page);
 }
 
-type Side = 'white' | 'black';
-type BookMove = { from: string; to: string };
-
-/** Square name ("d2") of a board cell, read from its aria-label ("d2: white pawn"). */
-async function squareOf(cell: Locator): Promise<string> {
-  const label = await cell.getAttribute('aria-label');
-  return label!.slice(0, 2);
-}
-
-/**
- * Reads the current book move through the 3-state hint button (Hint → Piece → Move),
- * then cycles it back to Off. Works for any randomly drawn variation, so tests do
- * not depend on which line was chosen. Must be called on the human's turn.
- */
-async function readBookMove(page: Page): Promise<BookMove> {
-  await page.getByRole('button', { name: '💡 Hint' }).click();
-  await page.getByRole('button', { name: '💡 Piece' }).click();
-  await expect(page.getByRole('button', { name: '💡 Move' })).toBeVisible();
-  const { from, to } = await findHintedSquares(page);
-  expect(from).not.toBeNull();
-  expect(to).not.toBeNull();
-  const book = { from: await squareOf(from!), to: await squareOf(to!) };
-  await page.getByRole('button', { name: '💡 Move' }).click();
-  await expect(page.getByRole('button', { name: '💡 Hint' })).toBeVisible();
-  return book;
-}
-
-/** A legal first-rank-pawn move that is never the book move (a-pawn, else h-pawn). */
-function nonBookMove(side: Side, book: BookMove): BookMove {
-  const options: BookMove[] = side === 'white'
-    ? [{ from: 'a2', to: 'a3' }, { from: 'h2', to: 'h3' }]
-    : [{ from: 'a7', to: 'a6' }, { from: 'h7', to: 'h6' }];
-  return options.find(m => m.from !== book.from || m.to !== book.to)!;
-}
-
-async function playMove(page: Page, side: Side, m: BookMove) {
-  await boardCell(page, m.from, side).click();
-  await boardCell(page, m.to, side).click();
-}
 
 /** The end-state panel (book line complete / left the book): a polite live region. */
 const endPanel = (page: Page) => page.getByRole('status', { name: 'Training result' });
@@ -563,7 +524,16 @@ test.describe('Hint highlights — Black (Modern Defense)', () => {
     await from!.click();
     await to!.click();
 
-    await expect(page.getByRole('button', { name: '💡 Hint' })).toBeVisible();
+    // Either the hint button resets back to "💡 Hint" or the book ends (end-state panel visible)
+    const hintButton = page.getByRole('button', { name: '💡 Hint' });
+    await expect(hintButton.or(endPanel(page)).first()).toBeVisible();
+
+    // If the hint button is visible, the highlights must be cleared.
+    if (await hintButton.isVisible()) {
+      const { from: hFrom, to: hTo } = await findHintedSquares(page);
+      expect(hFrom).toBeNull();
+      expect(hTo).toBeNull();
+    }
   });
 });
 

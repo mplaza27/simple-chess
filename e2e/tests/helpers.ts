@@ -1,4 +1,44 @@
-import { Page, Locator } from '@playwright/test';
+import { Page, Locator, expect } from '@playwright/test';
+
+export type Side = 'white' | 'black';
+export type BookMove = { from: string; to: string };
+
+/** Square name ("d2") of a board cell, read from its aria-label ("d2: white pawn"). */
+export async function squareOf(cell: Locator): Promise<string> {
+  const label = await cell.getAttribute('aria-label');
+  return label!.slice(0, 2);
+}
+
+/**
+ * Reads the current book move through the 3-state hint button (Hint → Piece → Move),
+ * then cycles it back to Off. Works for any randomly drawn variation, so tests do
+ * not depend on which line was chosen. Must be called on the human's turn.
+ */
+export async function readBookMove(page: Page): Promise<BookMove> {
+  await page.getByRole('button', { name: '💡 Hint' }).click();
+  await page.getByRole('button', { name: '💡 Piece' }).click();
+  await expect(page.getByRole('button', { name: '💡 Move' })).toBeVisible();
+  const { from, to } = await findHintedSquares(page);
+  expect(from).not.toBeNull();
+  expect(to).not.toBeNull();
+  const book = { from: await squareOf(from!), to: await squareOf(to!) };
+  await page.getByRole('button', { name: '💡 Move' }).click();
+  await expect(page.getByRole('button', { name: '💡 Hint' })).toBeVisible();
+  return book;
+}
+
+/** A legal first-rank-pawn move that is never the book move (a-pawn, else h-pawn). */
+export function nonBookMove(side: Side, book: BookMove): BookMove {
+  const options: BookMove[] = side === 'white'
+    ? [{ from: 'a2', to: 'a3' }, { from: 'h2', to: 'h3' }]
+    : [{ from: 'a7', to: 'a6' }, { from: 'h7', to: 'h6' }];
+  return options.find(m => m.from !== book.from || m.to !== book.to)!;
+}
+
+export async function playMove(page: Page, side: Side, m: BookMove) {
+  await boardCell(page, m.from, side).click();
+  await boardCell(page, m.to, side).click();
+}
 
 /**
  * Navigate to the app and wait for both phases of WASM+data loading:

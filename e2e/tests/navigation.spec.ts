@@ -41,6 +41,7 @@ test.describe('Navigation', () => {
     await waitForGameScreen(page);
     await page.getByRole('button', { name: '← Setup' }).click();
     await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
+    await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
 
     // Second trip
     await page.getByText("★ Queen's Gambit").click();
