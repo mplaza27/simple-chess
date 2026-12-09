@@ -107,8 +107,8 @@ async function playMove(page: Page, side: Side, m: BookMove) {
   await boardCell(page, m.to, side).click();
 }
 
-/** The end-state panel (book line complete / left the book). */
-const endPanel = (page: Page) => page.getByRole('region', { name: 'Training result' });
+/** The end-state panel (book line complete / left the book): a polite live region. */
+const endPanel = (page: Page) => page.getByRole('status', { name: 'Training result' });
 const moveList = (page: Page) => page.getByRole('region', { name: 'Move list' });
 
 /**
@@ -128,6 +128,9 @@ async function playRestOfBookLine(page: Page, side: Side) {
 /** All the assertions that hold for ANY end-state panel (line complete or left book). */
 async function expectLearningStopped(page: Page, side: Side) {
   const panel = endPanel(page);
+  // Announced to screen readers, and keyboard focus moves to the first button.
+  await expect(panel).toHaveAttribute('aria-live', 'polite');
+  await expect(panel.getByRole('button', { name: '↩ Undo', exact: true })).toBeFocused();
   await expect(panel.getByRole('button', { name: '↩ Undo', exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Try another variation', exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: '← Setup', exact: true })).toBeVisible();
@@ -606,9 +609,12 @@ test.describe('Board orientation (Black)', () => {
 // ── Auto-play as Black ────────────────────────────────────────────────────────
 
 test.describe('Auto-play as Black (Modern Defense)', () => {
+  // Do not assert the transient "Computer thinking (White)" text: it only exists for the
+  // 500 ms before the first computer move. Assert the end state instead.
   test('computer (White) plays first when human is Black', async ({ page }) => {
     await startMDAsBlack(page);
-    await expect(page.getByText('Computer thinking (White)')).toBeVisible();
+    await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 
   test('computer move completes within 8s and shows "Your turn (Black)"', async ({ page }) => {

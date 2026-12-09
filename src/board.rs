@@ -976,6 +976,15 @@ fn EndStatePanel(
     on_new_game: impl Fn() + 'static,
     on_back: impl Fn() + 'static,
 ) -> impl IntoView {
+    // Move keyboard focus to the first button when the panel appears. The square that
+    // held focus was re-rendered, so focus would otherwise fall back to <body>.
+    let first_btn = NodeRef::<leptos::html::Button>::new();
+    Effect::new(move |_| {
+        if let Some(el) = first_btn.get() {
+            let _ = el.focus();
+        }
+    });
+
     let btn = |bg: &str, fg: &str| {
         format!(
             "background:{bg}; color:{fg}; border:1px solid {ACCENT}; \
@@ -990,7 +999,8 @@ fn EndStatePanel(
 
     view! {
         <div
-            role="region"
+            role="status"
+            aria-live="polite"
             aria-label="Training result"
             style=format!(
                 "display:flex; flex-direction:column; align-items:center; gap:0.5rem; \
@@ -1004,7 +1014,7 @@ fn EndStatePanel(
             </h2>
             {advice_view}
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center;">
-                <button style=btn(BTN_BG, TEXT) on:click=move |_| on_undo()>"↩ Undo"</button>
+                <button node_ref=first_btn style=btn(BTN_BG, TEXT) on:click=move |_| on_undo()>"↩ Undo"</button>
                 <button style=btn(BTN_BG, TEXT) on:click=move |_| on_new_game()>"Try another variation"</button>
                 <button style=btn(PANEL, ACCENT) on:click=move |_| on_back()>"← Setup"</button>
             </div>
