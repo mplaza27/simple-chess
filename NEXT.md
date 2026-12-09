@@ -16,7 +16,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
    - `src/explorer.rs` — Lichess Explorer API client + 3-tier cache
    - `src/openings.rs` — async TSV fetch + PGN-to-moves parsing
    - `src/board.rs` — game board Leptos component
-   - `src/setup.rs` — curated opening packs + request system UI
+   - `src/setup.rs` — setup screen: "Your priorities" cards, collapsible sections per `Category`, request system UI (structure in `CLAUDE.md`)
    - `src/app.rs` — root component, phase management (Setup <-> Game)
 
 ## Current State (after Phase 8 — Curated Packs + Request System)
@@ -29,7 +29,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
     groups (6 playable packs, 5 requestable) with search autocomplete. Request system
     via Formspree (rate-limited 2/week via localStorage). `SelectedEntry::Single` removed.
 - **51 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
-  - `setup-screen.spec.ts` — 19 tests (load, color, slider, packs, curated search, request UI)
+  - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout (selectors in `helpers.ts`)
   - `navigation.spec.ts` — 7 tests (transitions, headers, round-trips)
   - `game-screen.spec.ts` — 15 tests (board, buttons, hint square highlights)
   - `openings.spec.ts` — 10 tests (QG + MD move sequences via featured packs, undo, deviation)
