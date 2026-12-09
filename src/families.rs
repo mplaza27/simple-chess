@@ -21,13 +21,49 @@ macro_rules! group_keys {
 
 group_keys!(QueensGambit, ModernDefense, PircDefense, KingsIndian, ItalianGame, CaroKann);
 
-/// Category of chess opening families.
+/// What the player faces: the top level of the setup-screen hierarchy.
+///
+/// The category decides the colour the player takes, so the two can never disagree.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Category {
+    PlayAsWhite,
     VsE4,
     VsD4,
     Versatile,
-    WhiteRepertoire,
+}
+
+impl Category {
+    /// Every category, in display order.
+    pub const ALL: [Category; 4] =
+        [Category::PlayAsWhite, Category::VsE4, Category::VsD4, Category::Versatile];
+
+    /// Section heading shown on the setup screen and next to search results.
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::PlayAsWhite => "Play as White",
+            Category::VsE4 => "Defend vs 1.e4 (Black)",
+            Category::VsD4 => "Defend vs 1.d4 (Black)",
+            Category::Versatile => "Versatile (Black, works vs 1.e4, 1.d4 and more)",
+        }
+    }
+
+    /// The colour the player takes in every pack of this category.
+    pub fn player_color(self) -> Color {
+        match self {
+            Category::PlayAsWhite => Color::White,
+            Category::VsE4 | Category::VsD4 | Category::Versatile => Color::Black,
+        }
+    }
+
+    /// For Black categories, the White first move(s) the packs answer.
+    pub fn answers(self) -> Option<&'static str> {
+        match self {
+            Category::PlayAsWhite => None,
+            Category::VsE4 => Some("1.e4"),
+            Category::VsD4 => Some("1.d4"),
+            Category::Versatile => Some("1.e4, 1.d4 and more"),
+        }
+    }
 }
 
 /// A structured chess opening family/pack.
@@ -35,12 +71,19 @@ pub enum Category {
 pub struct Family {
     pub key: GroupKey,
     pub name: &'static str,
-    pub lines_summary: &'static str,
+    /// Sub-lines the pack covers, shown on the card as "Covers: …".
+    pub covers: &'static [&'static str],
     pub blurb: &'static str,
     pub description: &'static str,
-    pub player_color: Color,
     pub category: Category,
     pub priority: bool,
+}
+
+impl Family {
+    /// The colour the player takes in this pack.
+    pub fn player_color(&self) -> Color {
+        self.category.player_color()
+    }
 }
 
 /// Returns the opening family definition for a group key.
@@ -52,60 +95,54 @@ pub fn family_for_group(key: GroupKey) -> Family {
         GroupKey::QueensGambit => Family {
             key: GroupKey::QueensGambit,
             name: "Queen's Gambit",
-            lines_summary: "QGD · QGA · Slav · Semi-Slav",
-            blurb: "Exchange · Tarrasch · and more",
+            covers: &["Queen's Gambit Declined", "Queen's Gambit Accepted", "Slav", "Semi-Slav"],
+            blurb: "White's classic pawn offer: 1.d4 d5 2.c4",
             description: "★ Queen's Gambit Pack — randomly selects from all Queen's Gambit, Slav, and Semi-Slav variations. A different line is chosen each time you click Start.",
-            player_color: Color::White,
-            category: Category::WhiteRepertoire,
+            category: Category::PlayAsWhite,
             priority: true,
         },
         GroupKey::ModernDefense => Family {
             key: GroupKey::ModernDefense,
             name: "Modern Defense",
-            lines_summary: "Modern Defense ...g6",
-            blurb: "vs 1.e4 · vs 1.d4 · and more",
+            covers: &["Semi-Averbakh", "Two Knights", "Bishop Attack", "Lizard"],
+            blurb: "Flexible ...g6 setup that works against almost anything",
             description: "★ Modern Defense Pack — randomly selects from all Modern Defense (...g6) lines. White plays realistic weighted-random responses.",
-            player_color: Color::Black,
             category: Category::Versatile,
             priority: true,
         },
         GroupKey::PircDefense => Family {
             key: GroupKey::PircDefense,
             name: "Pirc Defense",
-            lines_summary: "Pirc Defense ...d6",
-            blurb: "Dynamic defense vs 1.e4",
+            covers: &["Austrian", "Classical", "150"],
+            blurb: "Dynamic ...d6, ...Nf6, ...g6 setup against 1.e4",
             description: "★ Pirc Defense Pack — randomly selects from all Pirc Defense (...d6, ...Nf6, ...g6) lines. White plays realistic weighted-random responses.",
-            player_color: Color::Black,
             category: Category::VsE4,
             priority: true,
         },
         GroupKey::KingsIndian => Family {
             key: GroupKey::KingsIndian,
             name: "King's Indian Defense",
-            lines_summary: "Classical · Sämisch · Four Pawns",
-            blurb: "Aggressive hypermodern defense vs 1.d4",
+            covers: &["Classical", "Sämisch", "Fianchetto", "Four Pawns"],
+            blurb: "Aggressive hypermodern counterattack against 1.d4",
             description: "★ King's Indian Defense Pack — randomly selects from all King's Indian Defense lines. White plays realistic weighted-random responses.",
-            player_color: Color::Black,
             category: Category::VsD4,
             priority: true,
         },
         GroupKey::ItalianGame => Family {
             key: GroupKey::ItalianGame,
             name: "Italian Game",
-            lines_summary: "Giuoco Piano · Evans Gambit",
-            blurb: "Two Knights · and more",
+            covers: &["Giuoco Piano", "Evans Gambit", "Two Knights"],
+            blurb: "Classical 1.e4 e5 development with Bc4",
             description: "Italian Game Pack — randomly selects from all Italian Game variations (Giuoco Piano, Evans Gambit, Two Knights). A different line is chosen each game.",
-            player_color: Color::White,
-            category: Category::WhiteRepertoire,
+            category: Category::PlayAsWhite,
             priority: false,
         },
         GroupKey::CaroKann => Family {
             key: GroupKey::CaroKann,
             name: "Caro-Kann Defense",
-            lines_summary: "Advance · Classical · Exchange",
-            blurb: "Panov · and more",
+            covers: &["Advance", "Classical", "Exchange", "Panov"],
+            blurb: "Solid ...c6 and ...d5 setup against 1.e4",
             description: "Caro-Kann Defense Pack — randomly selects from all Caro-Kann Defense lines (Advance, Classical, Exchange). White plays realistic weighted-random responses.",
-            player_color: Color::Black,
             category: Category::VsE4,
             priority: false,
         },
@@ -119,7 +156,7 @@ pub fn families() -> Vec<Family> {
 
 /// Returns the player color for a given opening group key.
 pub fn color_for_group(key: &GroupKey) -> Color {
-    family_for_group(*key).player_color
+    family_for_group(*key).player_color()
 }
 
 /// Returns true if an entry belongs to the Queen's Gambit family.
@@ -200,7 +237,67 @@ mod tests {
     #[test]
     fn test_color_for_group_matches_family() {
         for family in families() {
-            assert_eq!(family.player_color, color_for_group(&family.key));
+            assert_eq!(family.player_color(), color_for_group(&family.key));
+            assert_eq!(family.player_color(), family.category.player_color());
+        }
+    }
+
+    #[test]
+    fn test_every_group_key_in_exactly_one_category() {
+        for &key in GroupKey::ALL {
+            let homes = Category::ALL
+                .iter()
+                .filter(|&&c| by_category(c).iter().any(|f| f.key == key))
+                .count();
+            assert_eq!(homes, 1, "{:?} must be in exactly one category", key);
+        }
+        let total: usize = Category::ALL.iter().map(|&c| by_category(c).len()).sum();
+        assert_eq!(total, GroupKey::ALL.len());
+    }
+
+    #[test]
+    fn test_category_metadata() {
+        let labels: HashSet<_> = Category::ALL.iter().map(|c| c.label()).collect();
+        assert_eq!(labels.len(), Category::ALL.len(), "labels must be distinct");
+        assert_eq!(Category::PlayAsWhite.label(), "Play as White");
+        assert_eq!(Category::VsE4.label(), "Defend vs 1.e4 (Black)");
+        assert_eq!(Category::VsD4.label(), "Defend vs 1.d4 (Black)");
+        assert_eq!(
+            Category::Versatile.label(),
+            "Versatile (Black, works vs 1.e4, 1.d4 and more)"
+        );
+        // Black categories say which White first move they answer; White ones do not.
+        for &c in &Category::ALL {
+            assert_eq!(c.answers().is_some(), c.player_color() == Color::Black, "{:?}", c);
+        }
+        assert_eq!(Category::VsE4.answers(), Some("1.e4"));
+        assert_eq!(Category::VsD4.answers(), Some("1.d4"));
+    }
+
+    /// Every "Covers:" term must name a line that really exists in the pack's data.
+    #[test]
+    fn test_covers_match_dataset() {
+        let names: Vec<&str> = [
+            include_str!("../assets/openings/a.tsv"),
+            include_str!("../assets/openings/b.tsv"),
+            include_str!("../assets/openings/c.tsv"),
+            include_str!("../assets/openings/d.tsv"),
+            include_str!("../assets/openings/e.tsv"),
+        ]
+        .iter()
+        .flat_map(|tsv| tsv.lines().skip(1))
+        .filter_map(|line| line.split('\t').nth(1))
+        .collect();
+
+        for family in families() {
+            assert!(!family.covers.is_empty(), "{:?} has no covers", family.key);
+            for &term in family.covers {
+                let found = names.iter().any(|&n| {
+                    let e = OpeningEntry { eco: String::new(), name: n.into(), pgn: String::new() };
+                    entry_in_group(family.key, &e) && n.contains(term)
+                });
+                assert!(found, "{:?}: no dataset line matches cover '{}'", family.key, term);
+            }
         }
     }
 
@@ -219,17 +316,22 @@ mod tests {
         assert_eq!(versatile.len(), 1);
         assert_eq!(versatile[0].key, GroupKey::ModernDefense);
 
-        let white_rep = by_category(Category::WhiteRepertoire);
+        let white_rep = by_category(Category::PlayAsWhite);
         assert_eq!(white_rep.len(), 2);
     }
 
     #[test]
     fn test_priority_split() {
-        let featured: Vec<_> = families().into_iter().filter(|f| f.priority).map(|f| f.key).collect();
-        assert_eq!(
-            featured,
-            [GroupKey::QueensGambit, GroupKey::ModernDefense, GroupKey::PircDefense, GroupKey::KingsIndian]
-        );
+        let featured: HashSet<_> = families().into_iter().filter(|f| f.priority).map(|f| f.key).collect();
+        let expected: HashSet<_> = [
+            GroupKey::QueensGambit,
+            GroupKey::ModernDefense,
+            GroupKey::PircDefense,
+            GroupKey::KingsIndian,
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(featured, expected);
         let more: Vec<_> = families().into_iter().filter(|f| !f.priority).map(|f| f.key).collect();
         assert_eq!(more, [GroupKey::ItalianGame, GroupKey::CaroKann]);
     }

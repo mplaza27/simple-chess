@@ -1,26 +1,34 @@
-//! # setup.rs — Opening Selection Screen (Phase 8)
+//! # setup.rs — Opening Selection Screen
 //!
 //! The first thing the user sees. Lets them choose:
-//! 1. Which color to play (White or Black)
-//! 2. Opponent rating level (800–2500) for Explorer move weighting
-//! 3. A Featured Opening Pack (Queen's Gambit or Modern Defense) — randomly
-//!    selects a variation each game
+//! 1. Opponent rating level (800–2500) for Explorer move weighting
+//! 2. An opening pack, shown two ways from the same `families.rs` data:
+//!    - **Your priorities**: the featured packs as prominent cards
+//!    - **Browse by what you face**: collapsible sections, one per `Category`
+//!      ("Play as White", "Defend vs 1.e4", …), each listing its packs
+//!
+//! Colour is set by the pack, and each game starts on a randomly chosen line
+//! from the pack.
 //!
 //! ## Curated Request System
-//! Users can search a curated list of 10 well-known opening groups.
-//! Available packs (QG, MD) can be selected directly. Unavailable openings
+//! Users can search a curated list of opening groups. Available packs can be
+//! selected directly (the row shows the pack's category). Unavailable openings
 //! can be requested via Formspree email submission, rate-limited to 2/week
 //! per user via localStorage timestamps.
 //!
 //! ## Async loading pattern (Leptos 0.7)
-//! Opening data is still fetched at runtime (needed for QG/MD random variation
-//! picker) but the visible 3,600+ list is removed.
+//! Opening data is fetched at runtime (needed for the random variation
+//! picker); nothing from it is listed on screen. If it fails to load, an
+//! alert is shown instead of the hidden `data-loaded` marker.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shakmaty::Color;
 
-use crate::families::{color_for_group, entry_in_group, families, family_for_group, Family, GroupKey};
+use crate::families::{
+    by_category, color_for_group, entry_in_group, families, family_for_group, Category, Family,
+    GroupKey,
+};
 use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
 
 #[cfg(target_arch = "wasm32")]
@@ -30,14 +38,23 @@ use js_sys;
 use gloo_storage::{LocalStorage, Storage};
 
 // ── Visual constants ────────────────────────────────────────────────────────
-const BG: &str       = "#1a0e0a";
-const PANEL: &str    = "#2a1a12";
-const BORDER: &str   = "#6b3a2a";
-const ACCENT: &str   = "#c9a96e";
-const TEXT: &str     = "#f0d9b5";
-const BTN_BG: &str   = "#6b3a2a";
-const SELECTED: &str = "#8b4a1a";
-const MUTED: &str    = "#8a7a6a";
+const BG: &str          = "#1a0e0a";
+const PANEL: &str       = "#2a1a12";
+const FEATURED_BG: &str = "#3a2216";
+const BORDER: &str      = "#6b3a2a";
+const ACCENT: &str      = "#c9a96e";
+const TEXT: &str        = "#f0d9b5";
+const BTN_BG: &str      = "#6b3a2a";
+const SELECTED: &str    = "#8b4a1a";
+const MUTED: &str       = "#b3a08a";
+const ERROR: &str       = "#ff8a8a";
+const FONT: &str        = "'Courier New', monospace";
+
+/// Focus rings and hover feedback cannot be written as inline styles.
+const SETUP_CSS: &str = "\
+.sc-card:focus-visible,.sc-toggle:focus-visible,.sc-row:focus-visible,\
+.sc-btn:focus-visible,.sc-field:focus-visible{outline:3px solid #f0d9b5;outline-offset:2px;}\
+.sc-card:hover,.sc-toggle:hover,.sc-row:hover{filter:brightness(1.2);}";
 
 // ── Request system constants ────────────────────────────────────────────────
 /// Formspree endpoint, read at compile time from the `FORMSPREE_ENDPOINT` env var.
@@ -57,18 +74,18 @@ const UNAVAILABLE_OPENINGS: &[&str] = &[
     "London System",
 ];
 
-/// A search/autocomplete row: a pack name from `families()` or a request-only opening.
+/// A search/autocomplete row: a pack from `families()` or a request-only opening.
 struct SearchEntry {
     name: &'static str,
-    group_key: Option<GroupKey>,
+    family: Option<Family>,
 }
 
 /// Pack names come from `families()` so a rename cannot diverge from the cards.
 fn search_entries() -> Vec<SearchEntry> {
     families()
         .into_iter()
-        .map(|f| SearchEntry { name: f.name, group_key: Some(f.key) })
-        .chain(UNAVAILABLE_OPENINGS.iter().map(|&name| SearchEntry { name, group_key: None }))
+        .map(|f| SearchEntry { name: f.name, family: Some(f) })
+        .chain(UNAVAILABLE_OPENINGS.iter().map(|&name| SearchEntry { name, family: None }))
         .collect()
 }
 
@@ -77,7 +94,7 @@ fn search_entries() -> Vec<SearchEntry> {
 /// What is currently selected.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SelectedEntry {
-    /// A featured pack — randomly picks a matching line on Start.
+    /// A pack — randomly picks a matching line on Start.
     Group(GroupKey),
     /// An unavailable opening name — request panel shown.
     Request(String),
@@ -92,6 +109,26 @@ enum RequestStatus {
     RateLimited,
     QueueClosed,
     Error(String),
+}
+
+/// The signals shared by the cards, search and request panels.
+#[derive(Clone, Copy)]
+struct SetupState {
+    selected: RwSignal<Option<SelectedEntry>>,
+    request_status: RwSignal<RequestStatus>,
+    show_custom: RwSignal<bool>,
+    search_text: RwSignal<String>,
+    /// Start was pressed but the pack had no loadable line.
+    start_failed: RwSignal<bool>,
+}
+
+/// Selects a pack and resets everything that belonged to the previous choice.
+fn select_pack(state: SetupState, key: GroupKey) {
+    state.selected.set(Some(SelectedEntry::Group(key)));
+    state.request_status.set(RequestStatus::Idle);
+    state.show_custom.set(false);
+    state.search_text.set(String::new());
+    state.start_failed.set(false);
 }
 
 /// Random index in [0, n). WASM uses Math.random(); native returns 0.
@@ -157,66 +194,70 @@ async fn submit_opening_request(_name: String) -> Result<(), String> {
 /// The setup / opening selection screen.
 ///
 /// ## Props
-/// - `on_start`: called with `(color, opening, rating, matching_entries)` to begin an opening game.
+/// - `on_start`: called with `(color, opening, rating, matching_entries, index)` to begin an opening game.
 #[component]
 pub fn SetupScreen(
     on_start: impl Fn(Color, Opening, u16, Vec<OpeningEntry>, usize) + 'static,
 ) -> impl IntoView {
 
-    // ── Async load (still needed for QG/MD random variation picker) ──────────
+    // ── Async load (needed for the random variation picker) ──────────────────
     let entries_resource = LocalResource::new(fetch_all_entries);
 
     // StoredValue populated by Suspend block — holds full dataset for start_opening().
     let all_entries_sv = StoredValue::new(Vec::<OpeningEntry>::new());
 
     // ── Reactive signals ────────────────────────────────────────────────────
-    let search_text    = RwSignal::new(String::new());
-    let selected_entry = RwSignal::new(Option::<SelectedEntry>::None);
-    let rating         = RwSignal::new(1600u16);
-    let request_status = RwSignal::new(RequestStatus::Idle);
-    let show_custom    = RwSignal::new(false);
-    let custom_text    = RwSignal::new(String::new());
+    let state = SetupState {
+        selected:       RwSignal::new(None),
+        request_status: RwSignal::new(RequestStatus::Idle),
+        show_custom:    RwSignal::new(false),
+        search_text:    RwSignal::new(String::new()),
+        start_failed:   RwSignal::new(false),
+    };
+    let rating      = RwSignal::new(1600u16);
+    let custom_text = RwSignal::new(String::new());
 
     // ── Action handlers ─────────────────────────────────────────────────────
     let start_opening = move || {
-        let r     = rating.get_untracked();
+        state.start_failed.set(false);
+        let r = rating.get_untracked();
 
-        match selected_entry.get_untracked() {
-            Some(SelectedEntry::Group(key)) => {
-                let color = color_for_group(&key);
-                let matching: Vec<OpeningEntry> = all_entries_sv.with_value(|entries| {
-                    entries.iter().filter(|e| entry_in_group(key, e)).cloned().collect()
-                });
-                if matching.is_empty() { return; }
-                let idx   = random_index(matching.len());
-                let entry = &matching[idx];
-                if let Some(opening) = parse_opening(entry) {
-                    on_start(color, opening, r, matching, idx);
-                }
+        if let Some(SelectedEntry::Group(key)) = state.selected.get_untracked() {
+            let color = color_for_group(&key);
+            let matching: Vec<OpeningEntry> = all_entries_sv.with_value(|entries| {
+                entries.iter().filter(|e| entry_in_group(key, e)).cloned().collect()
+            });
+            if matching.is_empty() {
+                state.start_failed.set(true);
+                return;
             }
-            _ => {}
+            let idx = random_index(matching.len());
+            match parse_opening(&matching[idx]) {
+                Some(opening) => on_start(color, opening, r, matching, idx),
+                None => state.start_failed.set(true),
+            }
         }
     };
 
     // ── Request submission handler ──────────────────────────────────────────
     let do_submit_request = move |name: String| {
         if !REQUESTS_OPEN || FORMSPREE_ENDPOINT.is_none() {
-            request_status.set(RequestStatus::QueueClosed);
+            state.request_status.set(RequestStatus::QueueClosed);
             return;
         }
         if requests_remaining() == 0 {
-            request_status.set(RequestStatus::RateLimited);
+            state.request_status.set(RequestStatus::RateLimited);
             return;
         }
-        request_status.set(RequestStatus::Submitting);
+        state.request_status.set(RequestStatus::Submitting);
         spawn_local(async move {
             match submit_opening_request(name).await {
                 Ok(()) => {
                     record_request();
-                    request_status.set(RequestStatus::Success);
+                    state.request_status.set(RequestStatus::Success);
                 }
                 Err(msg) => {
-                    request_status.set(RequestStatus::Error(msg));
+                    state.request_status.set(RequestStatus::Error(msg));
                 }
             }
         });
@@ -224,125 +265,175 @@ pub fn SetupScreen(
 
     // ── View ────────────────────────────────────────────────────────────────
     view! {
+        <style>{SETUP_CSS}</style>
         <div style=format!(
             "display:flex; flex-direction:column; align-items:center; \
-             font-family:'Courier New', monospace; background:{BG}; \
-             min-height:100vh; padding:2rem; gap:1.5rem; color:{TEXT};"
+             font-family:{FONT}; background:{BG}; \
+             min-height:100vh; padding:clamp(0.75rem, 3vw, 2rem); gap:1.25rem; color:{TEXT};"
         )>
 
             // ── Title ───────────────────────────────────────────────────────
             <h1 style=format!("color:{ACCENT}; letter-spacing:0.15em; font-size:1.6rem; \
-                               text-transform:uppercase; margin:0;")>
+                               text-transform:uppercase; margin:0; text-align:center;")>
                 "♟ Simple Chess ♟"
             </h1>
-            <p style=format!("color:{ACCENT}; font-size:0.85rem; margin:0; opacity:0.8;")>
+            <p style=format!("color:{ACCENT}; font-size:0.85rem; margin:0;")>
                 "Opening Trainer"
             </p>
 
-            // ── Rating slider ───────────────────────────────────────────────
-            <div style=format!("display:flex; flex-direction:column; align-items:center; \
-                                gap:0.5rem; padding:1rem 1.5rem; border:1px solid {BORDER}; \
-                                background:{PANEL}; width:100%; max-width:560px;")>
-                <span style=format!("color:{ACCENT}; font-size:0.8rem; letter-spacing:0.1em; \
-                                     text-transform:uppercase;")>
-                    "Opponent Rating"
-                </span>
-                <div style="display:flex; align-items:center; gap:1rem; width:100%;">
-                    <span style=format!("color:{ACCENT}; font-size:0.75rem; opacity:0.6;")>
-                        "800"
-                    </span>
-                    <input
-                        type="range"
-                        min="800"
-                        max="2500"
-                        step="100"
-                        prop:value=move || rating.get().to_string()
-                        style=format!("flex:1; accent-color:{ACCENT};")
-                        on:input=move |e| {
-                            if let Ok(v) = event_target_value(&e).parse::<u16>() {
-                                rating.set(v);
-                            }
-                        }
-                    />
-                    <span style=format!("color:{ACCENT}; font-size:0.75rem; opacity:0.6;")>
-                        "2500"
-                    </span>
-                </div>
-                <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
-                    {move || format!("{}", rating.get())}
-                </span>
-            </div>
-
-            // ── Featured Opening Packs ──────────────────────────────────────
-            {pack_group(
-                "★ Featured Opening Packs",
-                families().into_iter().filter(|f| f.priority).collect(),
-                selected_entry, request_status, show_custom,
-            )}
-
-            // ── More packs (non-priority families) ──────────────────────────
-            {pack_group(
-                "More packs",
-                families().into_iter().filter(|f| !f.priority).collect(),
-                selected_entry, request_status, show_custom,
-            )}
-
-            // ── Action buttons ──────────────────────────────────────────────
-            <div style="display:flex; gap:1rem;">
-                <button
-                    style=move || action_btn_style(
-                        matches!(selected_entry.get(), Some(SelectedEntry::Group(_)))
-                    )
-                    disabled=move || !matches!(selected_entry.get(), Some(SelectedEntry::Group(_)))
-                    on:click=move |_| start_opening()
-                >
-                    "▶ Start Opening"
-                </button>
-            </div>
-
-            // ── Invisible data loader (TSV still needed for QG/MD picker) ───
+            // ── Opening data status (loading / failed) ──────────────────────
             <Suspense fallback=move || view! {
-                <div style=format!(
-                    "color:{ACCENT}; font-size:0.85rem; padding:0.5rem;"
-                )>
+                <div role="status" style=format!("color:{ACCENT}; font-size:0.85rem;")>
                     "⏳ Loading opening data…"
                 </div>
             }>
                 {move || Suspend::new(async move {
                     let loaded = entries_resource.await;
                     all_entries_sv.set_value(loaded.iter().cloned().collect::<Vec<_>>());
-                    view! { <span style="display:none;" data-loaded="true" /> }
+                    if all_entries_sv.with_value(|v| v.is_empty()) {
+                        view! {
+                            <p role="alert" style=format!(
+                                "color:{ERROR}; border:1px solid {ERROR}; padding:0.6rem 0.9rem; \
+                                 margin:0; font-size:0.85rem; max-width:{PAGE_MAX_WIDTH}; \
+                                 text-align:center;"
+                            )>
+                                "⚠ Couldn't load the opening data, so games can't start. \
+                                 Check your connection and reload the page."
+                            </p>
+                        }.into_any()
+                    } else {
+                        view! { <span style="display:none;" data-loaded="true" /> }.into_any()
+                    }
                 })}
             </Suspense>
 
+            // ── Rating slider ───────────────────────────────────────────────
+            <div style=panel_style()>
+                <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
+                                                      letter-spacing:0.1em; text-transform:uppercase;")>
+                    "Opponent Rating"
+                </label>
+                <div style="display:flex; align-items:center; gap:1rem; width:100%;">
+                    <span style=format!("color:{MUTED}; font-size:0.75rem;")>"800"</span>
+                    <input
+                        id="sc-rating"
+                        class="sc-field"
+                        type="range"
+                        min="800"
+                        max="2500"
+                        step="100"
+                        prop:value=move || rating.get().to_string()
+                        style=format!("flex:1; min-height:44px; accent-color:{ACCENT};")
+                        on:input=move |e| {
+                            if let Ok(v) = event_target_value(&e).parse::<u16>() {
+                                rating.set(v);
+                            }
+                        }
+                    />
+                    <span style=format!("color:{MUTED}; font-size:0.75rem;")>"2500"</span>
+                </div>
+                <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
+                    {move || format!("{}", rating.get())}
+                </span>
+            </div>
+
+            // ── Your priorities (featured packs) ────────────────────────────
+            <section aria-labelledby="sc-priorities" style=panel_style()>
+                <h2 id="sc-priorities" style=heading_style()>"Your priorities"</h2>
+                <div style=card_grid_style(170)>
+                    {families().into_iter().filter(|f| f.priority)
+                        .map(|f| pack_card(f, state, true))
+                        .collect_view()}
+                </div>
+            </section>
+
+            // ── Hierarchy: what the player faces ────────────────────────────
+            <section aria-labelledby="sc-browse" style=panel_style()>
+                <h2 id="sc-browse" style=heading_style()>"Browse by what you face"</h2>
+                {Category::ALL.into_iter()
+                    .map(|c| category_section(c, state))
+                    .collect_view()}
+            </section>
+
+            // ── Selection summary + Start ───────────────────────────────────
+            <div style=format!("display:flex; flex-direction:column; align-items:center; \
+                                gap:0.6rem; width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                <div role="status" style=format!(
+                    "color:{TEXT}; font-size:0.82rem; text-align:center; width:100%;"
+                )>
+                    {move || match state.selected.get() {
+                        Some(SelectedEntry::Group(key)) => {
+                            let family = family_for_group(key);
+                            let side = match family.player_color() {
+                                Color::White => "White",
+                                Color::Black => "Black",
+                            };
+                            view! {
+                                <p style="margin:0 0 0.3rem 0; font-weight:bold;">
+                                    {format!("Selected: {} · you play {side}", family.name)}
+                                </p>
+                                <p style=format!("margin:0; color:{ACCENT}; font-style:italic; \
+                                                  word-break:break-word;")>
+                                    {family.description}
+                                </p>
+                            }.into_any()
+                        }
+                        _ => view! {
+                            <p style=format!("margin:0; color:{MUTED};")>
+                                "Choose an opening pack above to begin."
+                            </p>
+                        }.into_any(),
+                    }}
+                </div>
+                {move || state.start_failed.get().then(|| view! {
+                    <p role="alert" style=format!("color:{ERROR}; margin:0; font-size:0.82rem; \
+                                                   text-align:center;")>
+                        "⚠ No lines could be loaded for this pack. If the opening data is \
+                         still loading wait a moment, otherwise reload the page."
+                    </p>
+                })}
+                <button
+                    type="button"
+                    class="sc-btn"
+                    style=move || action_btn_style(
+                        matches!(state.selected.get(), Some(SelectedEntry::Group(_)))
+                    )
+                    disabled=move || !matches!(state.selected.get(), Some(SelectedEntry::Group(_)))
+                    on:click=move |_| start_opening()
+                >
+                    "▶ Start Opening"
+                </button>
+            </div>
+
             // ── Request an Opening section ──────────────────────────────────
             <div style=format!("display:flex; flex-direction:column; gap:0.5rem; \
-                                width:100%; max-width:560px;")>
-                <span style=format!("color:{ACCENT}; font-size:0.8rem; letter-spacing:0.1em; \
-                                     text-transform:uppercase;")>
-                    "Request an Opening"
-                </span>
+                                width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                <h2 style=heading_style()>"Request an Opening"</h2>
 
                 // Search input
                 <input
+                    class="sc-field"
                     type="text"
+                    aria-label="Search openings"
                     placeholder="Search openings…"
-                    prop:value=move || search_text.get()
+                    prop:value=move || state.search_text.get()
                     style=format!("background:{PANEL}; color:{TEXT}; border:1px solid {BORDER}; \
-                                   padding:0.4rem 0.8rem; font-family:'Courier New', monospace; \
-                                   font-size:0.85rem; width:100%; box-sizing:border-box;")
+                                   padding:0.4rem 0.8rem; min-height:44px; font-family:{FONT}; \
+                                   font-size:0.9rem; width:100%;")
                     on:input=move |e| {
                         let val = event_target_value(&e);
-                        search_text.set(val);
-                        selected_entry.set(None);
-                        show_custom.set(false);
-                        request_status.set(RequestStatus::Idle);
+                        state.search_text.set(val);
+                        state.selected.set(None);
+                        state.show_custom.set(false);
+                        state.request_status.set(RequestStatus::Idle);
+                        state.start_failed.set(false);
                     }
                 />
 
                 // ── Autocomplete dropdown (visible only when search ≥ 1 char) ─
                 {move || {
-                    let query = search_text.get().to_lowercase();
+                    let raw = state.search_text.get();
+                    let query = raw.to_lowercase();
                     if query.is_empty() {
                         return view! { <div style="display:none;" /> }.into_any();
                     }
@@ -353,135 +444,141 @@ pub fn SetupScreen(
                         .collect();
 
                     view! {
-                        <div style=format!(
+                        <div role="group" aria-label="Search results" style=format!(
                             "border:1px solid {BORDER}; background:{PANEL}; \
-                             font-size:0.8rem; max-height:280px; overflow-y:auto;"
+                             font-size:0.85rem; max-height:320px; overflow-y:auto;"
                         )>
+                            {matches.is_empty().then(|| view! {
+                                <p style=format!("color:{MUTED}; margin:0; padding:0.6rem 0.8rem;")>
+                                    {format!("No curated opening matches “{}”.", raw.trim())}
+                                </p>
+                            })}
                             {matches.into_iter().map(|curated| {
                                 let name = curated.name;
-                                let is_available = curated.group_key.is_some();
-                                let group_key = curated.group_key;
+                                let family = curated.family.clone();
+                                let detail = match &curated.family {
+                                    Some(f) => format!("{} · Available", f.category.label()),
+                                    None => "Not yet available".to_string(),
+                                };
+                                let is_available = curated.family.is_some();
 
                                 view! {
-                                    <div
+                                    <button
+                                        type="button"
+                                        class="sc-row"
                                         style=format!(
-                                            "display:flex; align-items:center; padding:0.4rem 0.8rem; \
-                                             gap:0.5rem; cursor:pointer; \
-                                             border-bottom:1px solid rgba(107,58,42,0.3);"
+                                            "display:flex; flex-wrap:wrap; align-items:center; \
+                                             justify-content:space-between; width:100%; \
+                                             min-height:44px; padding:0.4rem 0.8rem; gap:0.2rem 0.75rem; \
+                                             background:{PANEL}; border:0; \
+                                             border-bottom:1px solid rgba(107,58,42,0.5); \
+                                             color:{TEXT}; font-family:{FONT}; font-size:0.85rem; \
+                                             text-align:left; cursor:pointer;"
                                         )
                                         on:click=move |_| {
-                                            if let Some(ref key) = group_key {
-                                                selected_entry.set(Some(SelectedEntry::Group(key.clone())));
+                                            if let Some(ref f) = family {
+                                                select_pack(state, f.key);
                                             } else {
-                                                selected_entry.set(Some(SelectedEntry::Request(name.to_string())));
+                                                state.selected.set(Some(SelectedEntry::Request(name.to_string())));
+                                                state.search_text.set(String::new());
+                                                state.show_custom.set(false);
+                                                state.request_status.set(RequestStatus::Idle);
+                                                state.start_failed.set(false);
                                             }
-                                            search_text.set(String::new());
-                                            show_custom.set(false);
-                                            request_status.set(RequestStatus::Idle);
                                         }
                                     >
-                                        <span style=format!("color:{}; flex:1;",
+                                        <span style=format!("color:{};",
                                             if is_available { ACCENT } else { TEXT })>
-                                            {if is_available { "★ " } else { "" }}
                                             {name}
                                         </span>
-                                        <span style=format!("font-size:0.7rem; color:{};",
+                                        <span style=format!("font-size:0.75rem; color:{};",
                                             if is_available { ACCENT } else { MUTED })>
-                                            {if is_available { "Available" } else { "Not yet available" }}
+                                            {detail}
                                         </span>
-                                    </div>
+                                    </button>
                                 }
                             }).collect_view()}
 
                             // "Request something else" row
-                            <div
+                            <button
+                                type="button"
+                                class="sc-row"
                                 style=format!(
-                                    "display:flex; align-items:center; padding:0.4rem 0.8rem; \
-                                     cursor:pointer; color:{ACCENT}; font-size:0.8rem; \
-                                     border-top:1px solid {BORDER};"
+                                    "display:flex; align-items:center; width:100%; min-height:44px; \
+                                     padding:0.4rem 0.8rem; background:{PANEL}; border:0; \
+                                     color:{ACCENT}; font-family:{FONT}; font-size:0.85rem; \
+                                     text-align:left; cursor:pointer;"
                                 )
                                 on:click=move |_| {
-                                    show_custom.set(true);
-                                    selected_entry.set(None);
-                                    search_text.set(String::new());
-                                    request_status.set(RequestStatus::Idle);
+                                    state.show_custom.set(true);
+                                    state.selected.set(None);
+                                    state.search_text.set(String::new());
+                                    state.request_status.set(RequestStatus::Idle);
                                 }
                             >
                                 "📩 Request something else"
-                            </div>
+                            </button>
                         </div>
                     }.into_any()
                 }}
 
                 // ── Request panel (for unavailable curated opening) ─────────
                 {move || {
-                    match selected_entry.get() {
+                    match state.selected.get() {
                         Some(SelectedEntry::Request(ref name)) => {
                             let opening_name = name.clone();
                             let opening_name_submit = name.clone();
                             view! {
                                 <div style=format!(
                                     "border:1px solid {BORDER}; background:{PANEL}; \
-                                     padding:0.75rem 1rem; font-size:0.82rem;"
+                                     padding:0.75rem 1rem; font-size:0.85rem;"
                                 )>
                                     <p style=format!("color:{TEXT}; margin:0 0 0.5rem 0;")>
                                         {format!("{} is not yet available.", opening_name)}
                                     </p>
                                     {move || request_panel_view(
-                                        request_status,
+                                        state.request_status,
                                         opening_name_submit.clone(),
-                                        do_submit_request.clone(),
+                                        do_submit_request,
                                     ).into_any()}
                                 </div>
                             }.into_any()
                         }
-                        Some(SelectedEntry::Group(key)) => {
-                            let family = family_for_group(key);
-                            view! {
-                                <div style=format!(
-                                    "border:1px solid {BORDER}; background:{PANEL}; \
-                                     padding:0.5rem 0.8rem; font-size:0.78rem; \
-                                     color:{ACCENT}; word-break:break-word; \
-                                     font-style:italic;"
-                                )>
-                                    {family.description}
-                                </div>
-                            }.into_any()
-                        }
-                        None => view! { <div style="display:none;" /> }.into_any()
+                        _ => view! { <div style="display:none;" /> }.into_any(),
                     }
                 }}
 
                 // ── Custom request panel (free-text "something else") ───────
                 {move || {
-                    if !show_custom.get() {
+                    if !state.show_custom.get() {
                         return view! { <div style="display:none;" /> }.into_any();
                     }
 
                     view! {
                         <div style=format!(
                             "border:1px solid {BORDER}; background:{PANEL}; \
-                             padding:0.75rem 1rem; font-size:0.82rem;"
+                             padding:0.75rem 1rem; font-size:0.85rem;"
                         )>
                             <p style=format!("color:{TEXT}; margin:0 0 0.5rem 0;")>
                                 "Describe the opening you'd like added:"
                             </p>
                             <input
+                                class="sc-field"
                                 type="text"
+                                aria-label="Opening you'd like added"
                                 placeholder="e.g. Scandinavian Defense, King's Gambit…"
                                 prop:value=move || custom_text.get()
                                 style=format!("background:{BG}; color:{TEXT}; border:1px solid {BORDER}; \
-                                               padding:0.4rem 0.8rem; font-family:'Courier New', monospace; \
-                                               font-size:0.82rem; width:100%; box-sizing:border-box; \
-                                               margin-bottom:0.5rem;")
+                                               padding:0.4rem 0.8rem; min-height:44px; font-family:{FONT}; \
+                                               font-size:0.9rem; width:100%; margin-bottom:0.5rem;")
                                 on:input=move |e| custom_text.set(event_target_value(&e))
                             />
                             {move || {
                                 let txt = custom_text.get();
                                 request_panel_view(
-                                    request_status,
-                                    txt,
-                                    do_submit_request.clone(),
+                                    state.request_status,
+                                    txt.trim().to_string(),
+                                    do_submit_request,
                                 ).into_any()
                             }}
                         </div>
@@ -490,7 +587,7 @@ pub fn SetupScreen(
             </div>
 
             // ── Tip ─────────────────────────────────────────────────────────
-            <p style=format!("color:{ACCENT}; font-size:0.72rem; opacity:0.6; \
+            <p style=format!("color:{MUTED}; font-size:0.75rem; \
                                max-width:480px; text-align:center; margin:0;")>
                 "In opening mode the computer plays the opposing side automatically. \
                  Hint (1st click) shows the piece to move; (2nd click) shows the destination."
@@ -499,90 +596,149 @@ pub fn SetupScreen(
     }
 }
 
-// ── Pack cards ─────────────────────────────────────────────────────────────
+// ── Pack cards and hierarchy sections ──────────────────────────────────────
 
-/// A titled panel of pack cards, rendered from `Family` data. Empty lists render nothing.
-fn pack_group(
-    heading: &'static str,
-    group: Vec<Family>,
-    selected_entry: RwSignal<Option<SelectedEntry>>,
-    request_status: RwSignal<RequestStatus>,
-    show_custom: RwSignal<bool>,
-) -> impl IntoView {
-    if group.is_empty() {
-        return view! { <div style="display:none;" /> }.into_any();
-    }
+/// One pack card. `prominent` cards form the "Your priorities" row; the others
+/// sit in their category section. Both drive the same selection signal.
+fn pack_card(family: Family, state: SetupState, prominent: bool) -> impl IntoView {
+    let key = family.key;
+    let is_selected = move || state.selected.get() == Some(SelectedEntry::Group(key));
+    let play_text = match family.player_color() {
+        Color::White => "Play as ♔ White",
+        Color::Black => "Play as ♚ Black",
+    };
+    let answers = family.category.answers().map(|a| format!("Answers {a}"));
+    let covers = format!("Covers: {}", family.covers.join(" · "));
+    let name_size = if prominent { "1.05rem" } else { "0.95rem" };
+    // The star marks the featured row only; a pack listed in its section says "Featured".
+    let title = if prominent { format!("★ {}", family.name) } else { family.name.to_string() };
+    let featured_tag = (!prominent && family.priority).then(|| view! {
+        <span style=format!("color:{ACCENT}; border:1px solid {ACCENT}; padding:0 0.3rem; \
+                             font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em;")>
+            "Featured"
+        </span>
+    });
+
     view! {
-        <div style=format!("display:flex; flex-direction:column; align-items:center; \
-                            gap:0.5rem; padding:1rem 1.5rem; border:1px solid {BORDER}; \
-                            background:{PANEL}; width:100%; max-width:560px;")>
-            <span style=format!("color:{ACCENT}; font-size:0.8rem; letter-spacing:0.1em; \
-                                 text-transform:uppercase;")>
-                {heading}
+        <button
+            type="button"
+            class="sc-card"
+            aria-pressed=move || if is_selected() { "true" } else { "false" }
+            style=move || card_style(is_selected(), prominent)
+            on:click=move |_| select_pack(state, key)
+        >
+            <span style=format!("display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; \
+                                 color:{ACCENT}; font-size:{name_size}; font-weight:bold;")>
+                <span>{title}</span>
+                {featured_tag}
             </span>
-            <div style="display:flex; gap:0.75rem; flex-wrap:wrap; justify-content:center;">
-                {group.into_iter().map(|family| {
-                    let key = family.key;
-                    let is_selected = move || selected_entry.get() == Some(SelectedEntry::Group(key));
-                    let badge_text = match family.player_color {
-                        Color::White => "Play as ♔ White",
-                        Color::Black => "Play as ♚ Black",
-                    };
-                    view! {
-                        <div
-                            style=move || featured_card_style(is_selected())
-                            on:click=move |_| {
-                                selected_entry.set(Some(SelectedEntry::Group(key)));
-                                request_status.set(RequestStatus::Idle);
-                                show_custom.set(false);
-                            }
-                        >
-                            <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                                 font-weight:bold; letter-spacing:0.05em;")>
-                                {if family.priority { format!("★ {}", family.name) } else { family.name.to_string() }}
-                            </span>
-                            <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                                 margin-top:0.2rem;")>
-                                {family.lines_summary}
-                            </span>
-                            <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                                {family.blurb}
-                            </span>
-                            <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                                 margin-top:0.3rem;")>
-                                {badge_text}
-                            </span>
-                        </div>
-                    }
-                }).collect_view()}
+            <span style=format!("color:{TEXT}; font-size:0.78rem;")>{family.blurb}</span>
+            <span style=format!("color:{ACCENT}; font-size:0.78rem; font-weight:bold;")>
+                {play_text}
+            </span>
+            {answers.map(|a| view! {
+                <span style=format!("color:{TEXT}; font-size:0.78rem;")>{a}</span>
+            })}
+            <span style=format!("color:{MUTED}; font-size:0.75rem;")>{covers}</span>
+            <span style=move || format!(
+                "color:{TEXT}; font-size:0.78rem; font-weight:bold; display:{};",
+                if is_selected() { "block" } else { "none" }
+            )>
+                "✓ Selected"
+            </span>
+        </button>
+    }
+}
+
+/// A collapsible section for one `Category`. Sections that contain a featured
+/// pack start expanded.
+fn category_section(category: Category, state: SetupState) -> impl IntoView {
+    let packs = by_category(category);
+    let count = packs.len();
+    let expanded = RwSignal::new(packs.iter().any(|f| f.priority));
+    let label_id = format!("sc-label-{category:?}");
+    let body_id = format!("sc-body-{category:?}");
+
+    view! {
+        <section aria-labelledby=label_id.clone() style="margin-top:0.5rem;">
+            <h3 style="margin:0;">
+                <button
+                    type="button"
+                    class="sc-toggle"
+                    aria-expanded=move || if expanded.get() { "true" } else { "false" }
+                    aria-controls=body_id.clone()
+                    style=format!(
+                        "display:flex; align-items:center; gap:0.6rem; width:100%; \
+                         min-height:44px; padding:0.4rem 0.8rem; background:{BG}; \
+                         border:1px solid {BORDER}; color:{ACCENT}; font-family:{FONT}; \
+                         font-size:0.9rem; font-weight:bold; text-align:left; cursor:pointer;"
+                    )
+                    on:click=move |_| expanded.update(|e| *e = !*e)
+                >
+                    <span aria-hidden="true">{move || if expanded.get() { "▾" } else { "▸" }}</span>
+                    <span id=label_id.clone() style="flex:1;">{category.label()}</span>
+                    <span style=format!("color:{MUTED}; font-size:0.75rem; font-weight:normal; \
+                                         white-space:nowrap;")>
+                        {format!("{count} pack{}", if count == 1 { "" } else { "s" })}
+                    </span>
+                </button>
+            </h3>
+            <div
+                id=body_id.clone()
+                style=move || if expanded.get() {
+                    format!("margin-top:0.5rem; {}", card_grid_style(220))
+                } else {
+                    "display:none;".to_string()
+                }
+            >
+                {packs.into_iter().map(|f| pack_card(f, state, false)).collect_view()}
             </div>
-        </div>
-    }.into_any()
+        </section>
+    }
 }
 
 // ── Request panel inner view ────────────────────────────────────────────────
 
+fn request_button(
+    opening_name: String,
+    do_submit: impl Fn(String) + 'static,
+) -> impl IntoView {
+    view! {
+        <button
+            type="button"
+            class="sc-btn"
+            style=format!(
+                "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
+                 padding:0.4rem 1rem; min-height:44px; font-family:{FONT}; \
+                 font-size:0.85rem; cursor:pointer; margin-bottom:0.3rem;"
+            )
+            disabled=opening_name.is_empty()
+            on:click=move |_| do_submit(opening_name.clone())
+        >
+            "📩 Request this opening"
+        </button>
+    }
+}
+
 fn request_panel_view(
     request_status: RwSignal<RequestStatus>,
     opening_name: String,
-    do_submit: impl Fn(String) + Clone + 'static,
+    do_submit: impl Fn(String) + 'static,
 ) -> impl IntoView {
     let status = request_status.get();
     let remaining = requests_remaining();
-    let name_for_btn = opening_name.clone();
-    let do_submit_clone = do_submit.clone();
 
     match status {
         RequestStatus::Success => {
             view! {
-                <p style=format!("color:{ACCENT}; margin:0;")>
+                <p role="status" style=format!("color:{ACCENT}; margin:0;")>
                     "✓ Request submitted! We'll review it soon."
                 </p>
             }.into_any()
         }
         RequestStatus::Submitting => {
             view! {
-                <p style=format!("color:{ACCENT}; margin:0;")>
+                <p role="status" style=format!("color:{ACCENT}; margin:0;")>
                     "⏳ Submitting…"
                 </p>
             }.into_any()
@@ -601,12 +757,15 @@ fn request_panel_view(
                 </p>
             }.into_any()
         }
-        RequestStatus::Error(ref msg) => {
-            let msg = msg.clone();
+        RequestStatus::Error(msg) => {
+            // Keep the button so the user can retry.
             view! {
-                <p style=format!("color:#e63946; margin:0;")>
-                    {format!("Error: {msg}")}
-                </p>
+                <div>
+                    <p role="alert" style=format!("color:{ERROR}; margin:0 0 0.5rem 0;")>
+                        {format!("Error: {msg}. Please try again.")}
+                    </p>
+                    {request_button(opening_name, do_submit)}
+                </div>
             }.into_any()
         }
         RequestStatus::Idle => {
@@ -625,22 +784,8 @@ fn request_panel_view(
             } else {
                 view! {
                     <div>
-                        <button
-                            style=format!(
-                                "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
-                                 padding:0.4rem 1rem; font-family:'Courier New', monospace; \
-                                 font-size:0.82rem; cursor:pointer; margin-bottom:0.3rem;"
-                            )
-                            disabled=move || opening_name.is_empty()
-                            on:click=move |_| {
-                                if !name_for_btn.is_empty() {
-                                    do_submit_clone(name_for_btn.clone());
-                                }
-                            }
-                        >
-                            "📩 Request this opening"
-                        </button>
-                        <p style=format!("color:{MUTED}; font-size:0.75rem; margin:0;")>
+                        {request_button(opening_name, do_submit)}
+                        <p style=format!("color:{MUTED}; font-size:0.78rem; margin:0;")>
                             {format!("{remaining} request(s) remaining this week")}
                         </p>
                     </div>
@@ -652,21 +797,48 @@ fn request_panel_view(
 
 // ── Style helpers ──────────────────────────────────────────────────────────
 
-fn featured_card_style(selected: bool) -> String {
-    let border = if selected { ACCENT }  else { BORDER };
-    let bg     = if selected { SELECTED } else { PANEL };
+/// Content width shared by every panel; cards reflow to one column below it.
+const PAGE_MAX_WIDTH: &str = "800px";
+
+fn panel_style() -> String {
     format!(
-        "display:flex; flex-direction:column; align-items:center; \
-         padding:0.75rem 1rem; border:2px solid {border}; background:{bg}; \
-         cursor:pointer; min-width:200px; max-width:240px; text-align:center;"
+        "display:flex; flex-direction:column; align-items:stretch; gap:0.6rem; \
+         padding:1rem; border:1px solid {BORDER}; background:{PANEL}; \
+         width:100%; max-width:{PAGE_MAX_WIDTH};"
+    )
+}
+
+fn heading_style() -> String {
+    format!(
+        "color:{ACCENT}; font-size:0.85rem; font-weight:bold; letter-spacing:0.1em; \
+         text-transform:uppercase; margin:0;"
+    )
+}
+
+/// Auto-fill grid: one column on a phone, more as the width allows.
+fn card_grid_style(min_card_px: u16) -> String {
+    format!(
+        "display:grid; grid-template-columns:repeat(auto-fill, minmax(min({min_card_px}px, 100%), 1fr)); \
+         gap:0.75rem; align-items:stretch;"
+    )
+}
+
+fn card_style(selected: bool, prominent: bool) -> String {
+    let border = if selected { TEXT } else if prominent { ACCENT } else { BORDER };
+    let bg     = if selected { SELECTED } else if prominent { FEATURED_BG } else { PANEL };
+    let pad    = if prominent { "0.9rem 1rem" } else { "0.65rem 0.8rem" };
+    format!(
+        "display:flex; flex-direction:column; align-items:flex-start; gap:0.3rem; \
+         width:100%; min-height:44px; padding:{pad}; border:2px solid {border}; \
+         background:{bg}; color:{TEXT}; font-family:{FONT}; text-align:left; cursor:pointer;"
     )
 }
 
 fn action_btn_style(enabled: bool) -> String {
-    let opacity = if enabled { "1.0" } else { "0.4" };
+    let opacity = if enabled { "1.0" } else { "0.5" };
     format!(
         "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
-         padding:0.5rem 1.5rem; font-family:'Courier New', monospace; \
+         padding:0.5rem 1.5rem; min-height:44px; font-family:{FONT}; \
          font-size:0.9rem; letter-spacing:0.1em; cursor:pointer; \
          text-transform:uppercase; opacity:{opacity};"
     )

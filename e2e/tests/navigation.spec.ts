@@ -1,10 +1,13 @@
-import { test, expect } from '@playwright/test';
-import { gotoSetup, waitForGameScreen } from './helpers';
+import { test, expect, Page } from '@playwright/test';
+import { gotoSetup, waitForGameScreen, prioritiesRegion, packCard } from './helpers';
+
+const qg = (page: Page) => packCard(prioritiesRegion(page), "Queen's Gambit");
+const md = (page: Page) => packCard(prioritiesRegion(page), 'Modern Defense');
 
 test.describe('Navigation', () => {
   test('Start Opening (QG pack) → game screen shows move counter and hides setup', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText("★ Queen's Gambit").click();
+    await qg(page).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
 
@@ -14,7 +17,7 @@ test.describe('Navigation', () => {
     await expect(page.getByRole('button', { name: '← Setup' })).toBeVisible();
 
     // Setup screen elements gone
-    await expect(page.getByText('★ Featured Opening Packs')).not.toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your priorities' })).not.toBeVisible();
 
     // Move counter visible
     await expect(page.getByText(/move \d+\/\d+/)).toBeVisible();
@@ -22,29 +25,41 @@ test.describe('Navigation', () => {
 
   test('← Setup returns to setup screen', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText("★ Queen's Gambit").click();
+    await qg(page).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
     await page.getByRole('button', { name: '← Setup' }).click();
 
     // Setup screen restored
-    await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
-    await expect(page.getByText("★ Queen's Gambit")).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your priorities' })).toBeVisible();
+    await expect(qg(page)).toBeVisible();
+  });
+
+  test('← Setup starts fresh: no pack selected, Start disabled', async ({ page }) => {
+    await gotoSetup(page);
+    await qg(page).click();
+    await page.getByRole('button', { name: '▶ Start Opening' }).click();
+    await waitForGameScreen(page);
+    await page.getByRole('button', { name: '← Setup' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Your priorities' })).toBeVisible();
+    await expect(qg(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeDisabled();
   });
 
   test('round-trip works twice (Setup → Game → Setup → Game)', async ({ page }) => {
     await gotoSetup(page);
 
     // First trip
-    await page.getByText("★ Queen's Gambit").click();
+    await qg(page).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
     await page.getByRole('button', { name: '← Setup' }).click();
-    await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your priorities' })).toBeVisible();
     await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
 
     // Second trip
-    await page.getByText("★ Queen's Gambit").click();
+    await qg(page).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
     await expect(page.getByRole('button', { name: 'New Game' })).toBeVisible();
@@ -52,7 +67,7 @@ test.describe('Navigation', () => {
 
   test('opening mode shows ECO code and name in header', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText("★ Queen's Gambit").click();
+    await qg(page).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
 
@@ -63,7 +78,7 @@ test.describe('Navigation', () => {
 
   test('MD as Black: computer (White) moves first, then it is Black\'s turn', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Modern Defense').click();
+    await md(page).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
 
