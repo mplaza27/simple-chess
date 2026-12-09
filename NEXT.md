@@ -23,10 +23,10 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
 
 - **Phases 1–5 + Phase 8 complete and working.**
   - Basic chess, opening trainer, performance, Explorer API, rating slider
-  - ★ 4 featured packs (QG, MD, Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
+  - 6 curated opening packs from `families.rs` (4 featured: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
   - Double-move bug fixed (dual guards after each `await` in auto-play)
-  - **Phase 8**: 3,600+ opening browser removed. Curated list of 10 opening
-    groups (4 featured, 6 requestable) with search autocomplete. Request system
+  - **Phase 8**: 3,600+ opening browser removed. Curated list of opening
+    groups (6 playable packs, 5 requestable) with search autocomplete. Request system
     via Formspree (rate-limited 2/week via localStorage). `SelectedEntry::Single` removed.
 - **51 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
   - `setup-screen.spec.ts` — 19 tests (load, color, slider, packs, curated search, request UI)
@@ -58,14 +58,14 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
 
 - **TSV loading still required**: `LocalResource::new(fetch_all_entries)` populates
   `all_entries_sv` which `start_opening()` uses to pick random variation from any
-  featured pack (QG, MD, Italian Game, Caro-Kann). The visible list was removed but
+  opening pack (QG, MD, Pirc, KID, Italian Game, Caro-Kann). The visible list was removed but
   data loading stays.
 - **`SelectedEntry` enum**: `Group(GroupKey) | Request(String)`.
   `Single(OpeningEntry)` was removed in Phase 8.
 - **Rate limit helpers** are cfg-gated: WASM uses `gloo_storage::LocalStorage` + `js_sys::Date::now()`;
   native builds return `MAX_REQUESTS_PER_WEEK` / no-op (so `cargo test` still compiles).
 - **Formspree submit** is cfg-gated: WASM uses `gloo_net`; native returns `Ok(())`.
-- **`GroupKey` enum**: `QueensGambit | ModernDefense | ItalianGame | CaroKann`.
+- **`GroupKey` enum** (in `src/families.rs`): `QueensGambit | ModernDefense | PircDefense | KingsIndian | ItalianGame | CaroKann`.
   `random_index(n)`: WASM uses `js_sys::Math::random()`, native returns 0.
 - **Explorer 3-tier cache**: localStorage → `assets/explorer_cache.json` → live API.
 - **`HintState` enum**: `Off | Piece | Full`. Cycles on click. Reset on each human move.

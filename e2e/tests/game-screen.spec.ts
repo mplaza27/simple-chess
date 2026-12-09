@@ -42,7 +42,7 @@ async function startKIDAsBlack(page: Parameters<typeof gotoSetup>[0]) {
 /** Start Italian Game pack as White — all variations begin 1.e4 e5 2.Nf3 Nc6 3.Bc4. */
 async function startItalianAsWhite(page: Parameters<typeof gotoSetup>[0]) {
   await gotoSetup(page);
-  await page.getByText('★ Italian Game').click();
+  await page.getByText('Italian Game', { exact: true }).click();
   await page.getByRole('button', { name: '▶ Start Opening' }).click();
   await waitForGameScreen(page);
 }
@@ -50,7 +50,7 @@ async function startItalianAsWhite(page: Parameters<typeof gotoSetup>[0]) {
 /** Start Caro-Kann Defense pack as Black — all variations begin 1.e4 c6. */
 async function startCKAsBlack(page: Parameters<typeof gotoSetup>[0]) {
   await gotoSetup(page);
-  await page.getByText('★ Caro-Kann Defense').click();
+  await page.getByText('Caro-Kann Defense', { exact: true }).click();
   await page.getByRole('button', { name: '▶ Start Opening' }).click();
   await waitForGameScreen(page);
 }
@@ -233,16 +233,30 @@ test.describe('Auto-play as Black (Modern Defense)', () => {
 });
 
 test.describe('Auto-play as Black (Pirc & King\'s Indian)', () => {
-  test('Pirc: computer (White) plays first, then Black turn appears', async ({ page }) => {
+  test('Pirc: computer (White) plays first, then Black turn appears with ...d6 book move hinted', async ({ page }) => {
     await startPircAsBlack(page);
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+
+    // Check hint highlights Black's first book move (...d6: d7 -> d6)
+    await page.getByRole('button', { name: '💡 Hint' }).click();
+    await page.getByRole('button', { name: '💡 Piece' }).click();
+    await expect(page.getByRole('button', { name: '💡 Move' })).toBeVisible();
+    await expect(boardCell(page, 'd7', 'black')).toHaveAttribute('style', new RegExp(`background:${HINT_FROM.replace('#', '\\#')}`));
+    await expect(boardCell(page, 'd6', 'black')).toHaveAttribute('style', new RegExp(`background:${HINT_TO.replace('#', '\\#')}`));
   });
 
-  test('King\'s Indian: computer (White) plays first, then Black turn appears', async ({ page }) => {
+  test('King\'s Indian: computer (White) plays first, then Black turn appears with ...Nf6 book move hinted', async ({ page }) => {
     await startKIDAsBlack(page);
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+
+    // Check hint highlights Black's first book move (...Nf6: g8 -> f6)
+    await page.getByRole('button', { name: '💡 Hint' }).click();
+    await page.getByRole('button', { name: '💡 Piece' }).click();
+    await expect(page.getByRole('button', { name: '💡 Move' })).toBeVisible();
+    await expect(boardCell(page, 'g8', 'black')).toHaveAttribute('style', new RegExp(`background:${HINT_FROM.replace('#', '\\#')}`));
+    await expect(boardCell(page, 'f6', 'black')).toHaveAttribute('style', new RegExp(`background:${HINT_TO.replace('#', '\\#')}`));
   });
 });
 

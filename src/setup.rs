@@ -539,7 +539,7 @@ fn pack_group(
                         >
                             <span style=format!("color:{ACCENT}; font-size:0.9rem; \
                                                  font-weight:bold; letter-spacing:0.05em;")>
-                                {format!("★ {}", family.name)}
+                                {if family.priority { format!("★ {}", family.name) } else { family.name.to_string() }}
                             </span>
                             <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
                                                  margin-top:0.2rem;")>

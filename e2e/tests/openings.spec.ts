@@ -321,7 +321,7 @@ test.describe("King's Indian Defense pack — playing as Black", () => {
 test.describe('Italian Game pack — playing as White', () => {
   test.beforeEach(async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Italian Game').click();
+    await page.getByText('Italian Game', { exact: true }).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
   });
@@ -373,7 +373,7 @@ test.describe('Italian Game pack — playing as White', () => {
 test.describe('Caro-Kann Defense pack — playing as Black', () => {
   test.beforeEach(async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Caro-Kann Defense').click();
+    await page.getByText('Caro-Kann Defense', { exact: true }).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
     // Wait for computer (White) to play its first move
