@@ -96,6 +96,9 @@ async function expectLearningStopped(page: Page, side: Side) {
   await expect(panel.getByRole('button', { name: 'Try another variation', exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: '← Setup', exact: true })).toBeVisible();
 
+  // Post-book strategy advice (theory) fills the panel: at least one badged item.
+  await expect(panel.getByRole('list', { name: 'Strategic advice' }).getByRole('listitem').first()).toBeVisible();
+
   // The control row gives up its copies (exactly one visible Undo / Setup, no New Game), hint is gone.
   await expect(page.getByRole('button', { name: '↩ Undo' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: '← Setup' })).toHaveCount(1);

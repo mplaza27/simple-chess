@@ -23,8 +23,10 @@ use leptos::prelude::*;
 use shakmaty::Color;
 
 use crate::board::ChessBoard;
+use crate::families::GroupKey;
 use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
+use crate::theory_view::group_for_entries;
 
 /// The two phases the app can be in.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +50,8 @@ pub fn App() -> impl IntoView {
     let rating       = RwSignal::new(1600u16);
     // Matching entries from the selected pack — used for New Game re-roll.
     let game_entries = RwSignal::new(Vec::<OpeningEntry>::new());
+    // Opening pack being played — selects the theory shown in the game screen.
+    let game_group   = RwSignal::new(Option::<GroupKey>::None);
     // Index of the current entry within game_entries — used to avoid repeats.
     let game_entry_idx = RwSignal::new(0usize);
     // Generation counter — incremented on New Game to force ChessBoard re-mount.
@@ -60,6 +64,8 @@ pub fn App() -> impl IntoView {
         player_color.set(color);
         chosen_op.set(Some(opening));
         rating.set(r);
+        // The setup callback passes the pack's entries, not its key: recover the key.
+        game_group.set(group_for_entries(&entries));
         game_entries.set(entries);
         game_entry_idx.set(idx);
         game_gen.set(0);
@@ -112,6 +118,7 @@ pub fn App() -> impl IntoView {
                             player_color=player_color.get()
                             opening=chosen_op.get()
                             rating=rating.get()
+                            group=game_group.get_untracked()
                             on_back=on_back
                             on_new_game=on_new_game
                         />
