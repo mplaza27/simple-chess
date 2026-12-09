@@ -55,12 +55,13 @@ struct CuratedOpening {
 
 const CURATED_OPENINGS: &[CuratedOpening] = &[
     CuratedOpening { name: "Queen's Gambit",      description: "QGD · QGA · Slav · Semi-Slav · Exchange · Tarrasch",     group_key: Some(GroupKey::QueensGambit) },
-    CuratedOpening { name: "Modern / Pirc Defense", description: "Modern ...g6 · Pirc ...d6 · vs 1.e4 · vs 1.d4",        group_key: Some(GroupKey::ModernDefense) },
+    CuratedOpening { name: "Modern Defense",      description: "Modern ...g6 · vs 1.e4 · vs 1.d4",                      group_key: Some(GroupKey::ModernDefense) },
+    CuratedOpening { name: "Pirc Defense",        description: "Dynamic ...d6 · ...Nf6 · ...g6 · vs 1.e4",              group_key: Some(GroupKey::PircDefense) },
     CuratedOpening { name: "Sicilian Defense",    description: "Open · Najdorf · Dragon · Scheveningen",                group_key: None },
     CuratedOpening { name: "Ruy Lopez",           description: "Berlin · Morphy · Closed · Exchange",                   group_key: None },
     CuratedOpening { name: "French Defense",      description: "Winawer · Tarrasch · Advance · Classical",              group_key: None },
     CuratedOpening { name: "Caro-Kann Defense",   description: "Advance · Classical · Exchange",                        group_key: Some(GroupKey::CaroKann) },
-    CuratedOpening { name: "King's Indian Defense", description: "Classical · Sämisch · Four Pawns",                    group_key: None },
+    CuratedOpening { name: "King's Indian Defense", description: "Classical · Sämisch · Four Pawns",                    group_key: Some(GroupKey::KingsIndian) },
     CuratedOpening { name: "Nimzo-Indian Defense", description: "Rubinstein · Classical · Hübner",                      group_key: None },
     CuratedOpening { name: "Italian Game",        description: "Giuoco Piano · Evans Gambit · Two Knights",             group_key: Some(GroupKey::ItalianGame) },
     CuratedOpening { name: "London System",       description: "Bf4 systems · Anti-everything repertoire",              group_key: None },
@@ -69,12 +70,14 @@ const CURATED_OPENINGS: &[CuratedOpening] = &[
 // ── Opening Group types ─────────────────────────────────────────────────────
 
 /// Which featured opening pack is selected.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum GroupKey {
     QueensGambit,
     ModernDefense,
     ItalianGame,
     CaroKann,
+    PircDefense,
+    KingsIndian,
 }
 
 /// What is currently selected.
@@ -104,9 +107,19 @@ pub(crate) fn is_queens_gambit(e: &OpeningEntry) -> bool {
         || e.name.starts_with("Semi-Slav Defense")
 }
 
-/// Returns true if an entry belongs to the Modern Defense / Pirc Defense family.
+/// Returns true if an entry belongs to the Modern Defense family.
 pub(crate) fn is_modern_defense(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Modern Defense") || e.name.starts_with("Pirc Defense")
+    e.name.starts_with("Modern Defense")
+}
+
+/// Returns true if an entry belongs to the Pirc Defense family.
+pub(crate) fn is_pirc_defense(e: &OpeningEntry) -> bool {
+    e.name.starts_with("Pirc Defense")
+}
+
+/// Returns true if an entry belongs to the King's Indian Defense family.
+pub(crate) fn is_kings_indian(e: &OpeningEntry) -> bool {
+    e.name.starts_with("King's Indian Defense")
 }
 
 /// Returns true if an entry belongs to the Italian Game family.
@@ -120,13 +133,14 @@ pub(crate) fn is_caro_kann(e: &OpeningEntry) -> bool {
 }
 
 /// Returns the player color for a given opening group.
-/// QG = White (1.d4 systems), MD = Black (hypermodern ...d6/g6 systems).
 pub(crate) fn color_for_group(key: &GroupKey) -> Color {
     match key {
         GroupKey::QueensGambit => Color::White,
         GroupKey::ModernDefense => Color::Black,
         GroupKey::ItalianGame => Color::White,
         GroupKey::CaroKann => Color::Black,
+        GroupKey::PircDefense => Color::Black,
+        GroupKey::KingsIndian => Color::Black,
     }
 }
 
@@ -226,6 +240,8 @@ pub fn SetupScreen(
                         GroupKey::ModernDefense => is_modern_defense(e),
                         GroupKey::ItalianGame   => is_italian_game(e),
                         GroupKey::CaroKann      => is_caro_kann(e),
+                        GroupKey::PircDefense   => is_pirc_defense(e),
+                        GroupKey::KingsIndian   => is_kings_indian(e),
                     }).cloned().collect()
                 });
                 if matching.is_empty() { return; }
@@ -365,14 +381,70 @@ pub fn SetupScreen(
                     >
                         <span style=format!("color:{ACCENT}; font-size:0.9rem; \
                                              font-weight:bold; letter-spacing:0.05em;")>
-                            "★ Modern / Pirc Defense"
+                            "★ Modern Defense"
                         </span>
                         <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
                                              margin-top:0.2rem;")>
-                            "Modern ...g6 · Pirc ...d6"
+                            "Modern Defense ...g6"
                         </span>
                         <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                            "vs 1.e4 · vs 1.d4 · and more"
+                            "vs 1.e4 · vs 1.d4"
+                        </span>
+                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
+                                             margin-top:0.3rem;")>
+                            "Play as ♚ Black"
+                        </span>
+                    </div>
+
+                    // Pirc Defense pack
+                    <div
+                        style=move || featured_card_style(
+                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::PircDefense))
+                        )
+                        on:click=move |_| {
+                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::PircDefense)));
+                            request_status.set(RequestStatus::Idle);
+                            show_custom.set(false);
+                        }
+                    >
+                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
+                                             font-weight:bold; letter-spacing:0.05em;")>
+                            "★ Pirc Defense"
+                        </span>
+                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
+                                             margin-top:0.2rem;")>
+                            "Pirc Defense ...d6"
+                        </span>
+                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
+                            "Dynamic defense vs 1.e4"
+                        </span>
+                        <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
+                                             margin-top:0.3rem;")>
+                            "Play as ♚ Black"
+                        </span>
+                    </div>
+
+                    // King's Indian Defense pack
+                    <div
+                        style=move || featured_card_style(
+                            selected_entry.get() == Some(SelectedEntry::Group(GroupKey::KingsIndian))
+                        )
+                        on:click=move |_| {
+                            selected_entry.set(Some(SelectedEntry::Group(GroupKey::KingsIndian)));
+                            request_status.set(RequestStatus::Idle);
+                            show_custom.set(false);
+                        }
+                    >
+                        <span style=format!("color:{ACCENT}; font-size:0.9rem; \
+                                             font-weight:bold; letter-spacing:0.05em;")>
+                            "★ King's Indian"
+                        </span>
+                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
+                                             margin-top:0.2rem;")>
+                            "Classical · Sämisch"
+                        </span>
+                        <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
+                            "Four Pawns vs 1.d4"
                         </span>
                         <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
                                              margin-top:0.3rem;")>
@@ -595,8 +667,8 @@ pub fn SetupScreen(
                                      Queen's Gambit, Slav, and Semi-Slav variations. \
                                      A different line is chosen each time you click Start.",
                                 GroupKey::ModernDefense =>
-                                    "★ Modern / Pirc Defense Pack — randomly selects from all \
-                                     Modern Defense (...g6) and Pirc Defense (...d6) lines. \
+                                    "★ Modern Defense Pack — randomly selects from all \
+                                     Modern Defense (...g6) lines. \
                                      White plays realistic weighted-random responses.",
                                 GroupKey::ItalianGame =>
                                     "★ Italian Game Pack — randomly selects from all \
@@ -605,6 +677,14 @@ pub fn SetupScreen(
                                 GroupKey::CaroKann =>
                                     "★ Caro-Kann Defense Pack — randomly selects from all \
                                      Caro-Kann Defense lines (Advance, Classical, Exchange). \
+                                     White plays realistic weighted-random responses.",
+                                GroupKey::PircDefense =>
+                                    "★ Pirc Defense Pack — randomly selects from all \
+                                     Pirc Defense (...d6, ...Nf6, ...g6) lines. \
+                                     White plays realistic weighted-random responses.",
+                                GroupKey::KingsIndian =>
+                                    "★ King's Indian Defense Pack — randomly selects from all \
+                                     King's Indian Defense lines. \
                                      White plays realistic weighted-random responses.",
                             };
                             view! {
