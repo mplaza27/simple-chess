@@ -397,10 +397,6 @@ static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
             text: "Execute the ...c5 pawn break to challenge White's d4 pawn and open the c-file for your rooks.",
         },
         AdviceItem {
-            kind: AdviceKind::Watch,
-            text: "In the Advance Variation, White has more space, so develop the light-squared bishop outside the pawn chain before playing ...e6, or it can be hemmed in.",
-        },
-        AdviceItem {
             kind: AdviceKind::Endgame,
             text: "In an endgame, Black's compact pawn structure gives White few weaknesses to attack, so play for piece activity.",
         },
@@ -1296,7 +1292,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "d6", "d4", "Nf6"],
         annotation: Annotation {
             explanation: "Black attacks White's e4 pawn, forcing White to defend it before continuing development.",
-            alternative: Some("2...g6 allows White more freedom with 3.c4."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1361,7 +1357,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "pirc",
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "Nf3", "Bg7", "Be2", "O-O", "O-O", "c6"],
         annotation: Annotation {
-            explanation: "Black prepares the ...b5 queenside expansion and guards key dark squares.",
+            explanation: "Black prepares the ...b5 queenside expansion.",
             alternative: Some("6...Nc6 or 6...Bg4 are also common."),
         },
     },
@@ -1377,7 +1373,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "pirc",
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "Nf3", "Bg7", "Be2", "O-O", "O-O", "c6", "a4", "a5"],
         annotation: Annotation {
-            explanation: "Black halts further White queenside expansion and secures the b4 outpost for a knight.",
+            explanation: "Black stops White from pushing further on the queenside by controlling b4.",
             alternative: Some("7...Nbd7 prepares ...e5."),
         },
     },
@@ -1412,7 +1408,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "f4", "Bg7", "Nf3", "O-O"],
         annotation: Annotation {
             explanation: "Black castles before counter-striking in the center.",
-            alternative: Some("5...c5 is the sharp Dragon-style counter-thrust."),
+            alternative: Some("5...c5 strikes at d4 at once."),
         },
     },
     LineAnnotation {
@@ -1660,7 +1656,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4"],
         annotation: Annotation {
             explanation: "Black captures on e4 to open the diagonal for the light-squared bishop.",
-            alternative: Some("3...g6 or 3...Nf6 are rare sidelines."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1692,7 +1688,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3", "Bg6"],
         annotation: Annotation {
             explanation: "Black retreats the bishop safely to g6, maintaining pressure along the h7-b1 diagonal.",
-            alternative: Some("5...Bd7 or 5...Nd7 are less common alternatives."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1911,7 +1907,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                     text: "Watch for e4-e5 pushes from White, which aim to tear open the center before Black is fully coordinated.",
                 },
                 AdviceItem {
-                    kind: AdviceKind::Trade,
+                    kind: AdviceKind::Break,
                     text: "Exchange White's central pawns to expose the overextension in White's pawn structure.",
                 },
                 AdviceItem {
@@ -2389,6 +2385,12 @@ mod tests {
             "Scotch Gambit",
             "Ng3-h5",
             "5.e4 dxe4",
+            "Dragon-style",
+            "guards key dark squares",
+            "b4 outpost",
+            "5...Nd7",
+            "2...g6 allows",
+            "3...Nf6 are rare",
         ];
 
         // Check all family overviews
@@ -2521,6 +2523,84 @@ mod tests {
                 ann.family_id,
                 alt
             );
+        }
+    }
+
+    fn role_value(role: shakmaty::Role) -> u32 {
+        match role {
+            shakmaty::Role::Pawn => 1,
+            shakmaty::Role::Knight | shakmaty::Role::Bishop => 3,
+            shakmaty::Role::Rook => 5,
+            shakmaty::Role::Queen => 9,
+            shakmaty::Role::King => 0,
+        }
+    }
+
+    /// The first move of every annotation `alternative` (the token after a leading
+    /// `N.` or `N...`) must be legal in the position before the annotated move, and
+    /// the piece it moves must not simply be lost: if the opponent can capture it on
+    /// its destination square and the mover cannot recapture there, the alternative
+    /// must have at least won back equal material by capturing. Pawn moves are not
+    /// checked. This is a cheap one-ply check, not an engine.
+    #[test]
+    fn test_alternative_first_move_is_legal_and_does_not_hang_a_piece() {
+        for ann in ANNOTATIONS {
+            let Some(alt) = ann.annotation.alternative else {
+                continue;
+            };
+            let digits: String = alt.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                continue;
+            }
+            let rest = &alt[digits.len()..];
+            let dots = rest.chars().take_while(|&c| c == '.').count();
+            if dots != 1 && dots != 3 {
+                continue;
+            }
+            let token = rest[dots..]
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_end_matches([',', '.', ';', ':', ')', '!', '?']);
+
+            let mut pos = Chess::default();
+            for &san_str in &ann.moves[..ann.moves.len() - 1] {
+                let m = San::from_ascii(san_str.as_bytes()).unwrap().to_move(&pos).unwrap();
+                pos.play_unchecked(m);
+            }
+            let san = San::from_ascii(token.as_bytes())
+                .unwrap_or_else(|e| panic!("Alternative '{}' for {:?}: bad SAN '{}': {:?}", alt, ann.moves, token, e));
+            let m = san
+                .to_move(&pos)
+                .unwrap_or_else(|e| panic!("Alternative '{}' for {:?}: illegal '{}': {:?}", alt, ann.moves, token, e));
+
+            let moved_value = role_value(m.role());
+            let won_value = m.capture().map_or(0, role_value);
+            let to = m.to();
+            let is_castle = matches!(m, shakmaty::Move::Castle { .. });
+            pos.play_unchecked(m);
+            // Pawn moves are skipped: offering a pawn that is regained a move later
+            // (e.g. 5...c5 6.dxc5) is a normal opening idea, so only pieces are checked.
+            if is_castle || moved_value <= 1 || moved_value <= won_value {
+                continue;
+            }
+            for reply in pos.legal_moves() {
+                if reply.to() != to || !reply.is_capture() {
+                    continue;
+                }
+                let mut after = pos.clone();
+                after.play_unchecked(reply);
+                let recaptured = after.legal_moves().iter().any(|r| r.to() == to && r.is_capture());
+                assert!(
+                    recaptured,
+                    "Alternative '{}' for {:?} ({}) hangs a piece: {} can be taken on {} with no recapture",
+                    alt,
+                    ann.moves,
+                    ann.family_id,
+                    token,
+                    to
+                );
+            }
         }
     }
 }
