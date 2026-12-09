@@ -81,7 +81,7 @@ static QUEENS_GAMBIT_THEORY: FamilyTheory = FamilyTheory {
     id: "queens-gambit",
     title: "Queen's Gambit",
     big_idea: "White offers a side pawn (c4) to challenge Black's central d5-pawn and seize control of the center with d4 and e4. Unlike a true gambit where a pawn is lost, White can almost always regain the c4-pawn with active piece play. White aims for long-term space, queenside pressure, and central dominance.",
-    pawn_structure: "Typical Carlsbad (pawns on c3/d4 vs c6/d5/e6) or open c-file structures. White often creates a queenside minority attack with pawns on a3 and b4 to weaken Black's c6-pawn.",
+    pawn_structure: "Typical Carlsbad structure with White's c-pawn exchanged for Black's e-pawn, leaving a half-open c-file for White and Black's c6-pawn as a backward target for a queenside minority attack (a3-b4-b5).",
     plans_for_player: &[
         "Undermine Black's d5-pawn using the c4 lever and establish a strong pawn center.",
         "Launch the minority attack (a3-b4-b5) in the Exchange Variation to create a backward pawn on c6.",
@@ -104,7 +104,6 @@ static QUEENS_GAMBIT_THEORY: FamilyTheory = FamilyTheory {
     key_traps_or_tactics: &[
         "Elephant Trap in the QGD: 1.d4 d5 2.c4 e6 3.Nc3 Nf6 4.Bg5 Nbd7 5.cxd5 exd5 6.Nxd5?? Nxd5! 7.Bxd8 Bb4+ winning the queen back with an extra piece.",
         "Queen's Gambit Accepted traps where Black tries to hold c4 with ...b5, allowing White to blast open the queenside with a4 and win the a8-rook.",
-        "Noah's Ark style queen checks on a4 picking up loose unprotected pieces on c6 or e4.",
     ],
     when_to_choose_it: "Choose the Queen's Gambit if you enjoy strategic maneuvering, building long-term positional pressure, controlling the center, and grinding down opponents without high early tactical risk.",
 };
@@ -115,7 +114,7 @@ static QUEENS_GAMBIT_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
     advice: &[
         AdviceItem {
             kind: AdviceKind::Break,
-            text: "In Carlsbad structures, push b4 and b5 (the minority attack) to force Black's pawn on c6 into a weak, isolated target.",
+            text: "In Carlsbad structures, push b4 and b5 (the minority attack) to force Black's pawn on c6 into a weak, backward target on the half-open c-file.",
         },
         AdviceItem {
             kind: AdviceKind::Trade,
@@ -150,7 +149,7 @@ static KINGS_INDIAN_THEORY: FamilyTheory = FamilyTheory {
     plans_for_opponent: &[
         "Expand rapidly on the queenside with c5 and b4 to break open files and penetrate with rooks.",
         "Pry open the c-file with cxd6 to create weaknesses on c7 and d6.",
-        "Exchange dark-squared bishops with Be3 and Qd2 followed by Bh6 to weaken Black's king fortress.",
+        "Reroute the f3-knight to d3 via e1 or d2 to prepare and support the queenside c5 pawn break.",
         "Crash through Black's queenside before Black's kingside attack delivers checkmate.",
     ],
     typical_piece_placement: "Pawns on d6, e5, and g6. The dark-squared bishop fianchettoes on g7. Knights go to f6 (later rerouted) and d7 or c6. The queen sits on e8 or e7, and the f8-rook supports the f-pawn push from f7.",
@@ -161,32 +160,31 @@ static KINGS_INDIAN_THEORY: FamilyTheory = FamilyTheory {
         "Blocking the f-pawn with pieces instead of rerouting knights out of the way.",
     ],
     key_traps_or_tactics: &[
-        "The Mar del Plata knight sacrifice on g3 or h3 to rip open the White king's pawn shield.",
-        "Undermining White's e4 pawn: when White overextends on the queenside, ...exd4 followed by ...Re8 targets the undefended e4 pawn.",
-        "Greek Gift traps and discovered attacks on the long diagonal (a1-h8) when White's dark-squared bishop leaves c1.",
+        "In the locked-center Mar del Plata system, Black executes a thematic ...f5-f4 and ...g5 pawn storm accompanied by ...Nf6-h5-f4 piece play against White's castled king.",
+        "Long diagonal discovered attacks from the g7 bishop along the a1-h8 diagonal when central files open or White's c3-knight moves.",
     ],
     when_to_choose_it: "Choose the King's Indian if you relish fighting, asymmetrical, double-edged games where you are happy to absorb queenside pressure in exchange for a direct mating attack on White's king.",
 };
 
 static KINGS_INDIAN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
-    position_character: "Closed center with White holding queenside space and Black holding dynamic attacking chances on the kingside.",
-    plan_summary: "Advance the kingside pawn storm with ...f5-f4, ...g5, and ...h5 to open lines against White's king while ignoring White's queenside advances.",
+    position_character: "Dynamic, asymmetrical position where White holds central territory and Black aims for piece activity and central breaks with ...e5 or ...c5.",
+    plan_summary: "Challenge White's pawn center with the thematic ...e5 or ...c5 pawn breaks, coordinate minor pieces, and activate the g7 bishop.",
     advice: &[
         AdviceItem {
             kind: AdviceKind::Break,
-            text: "Push ...f5 to challenge the e4 pawn. If White blocks with f3, advance ...f4 and prepare the ...g5-g4 wave.",
-        },
-        AdviceItem {
-            kind: AdviceKind::KeepClosed,
-            text: "Keep the center locked with pawns on e5 and d6 so White's central pieces cannot easily shift over to defend their king.",
-        },
-        AdviceItem {
-            kind: AdviceKind::Watch,
-            text: "Watch for White's c5 break and rook penetration on the c-file (c7/c8 squares). Defend queenside squares efficiently with Rf7.",
+            text: "Prepare the central counter-strike with ...e5 or ...c5 to challenge White's spatial dominance in the center.",
         },
         AdviceItem {
             kind: AdviceKind::Trade,
-            text: "Preserve your dark-squared bishop on g7; it is both your ultimate defender and your prime attacking weapon.",
+            text: "Preserve your dark-squared bishop on g7; it is essential for defending your king and exerting long-range pressure.",
+        },
+        AdviceItem {
+            kind: AdviceKind::Watch,
+            text: "Watch for White's central pushes like e4-e5 or d4-d5, and ensure your knights have active retreat or outpost squares.",
+        },
+        AdviceItem {
+            kind: AdviceKind::Endgame,
+            text: "In the endgame, active piece play and pressure against White's overextended pawns compensate for any space deficit.",
         },
     ],
 };
@@ -220,9 +218,9 @@ static MODERN_THEORY: FamilyTheory = FamilyTheory {
         "Prematurely opening the center before finishing basic piece development.",
     ],
     key_traps_or_tactics: &[
-        "Long diagonal discovered attacks: when White moves the c3-knight, the g7-bishop targets the loose b2 pawn or a1 rook.",
+        "Long diagonal discovered attacks: once the center opens with ...c5 or ...e5, the g7-bishop exerts intense pressure on White's queenside (b2 pawn and a1 rook).",
         "Tactical shots with ...Qa5 pinning White's c3-knight against an uncastled king on e1.",
-        "Pawn levers with ...b5 undermining White's c4 pawn and winning control of the d4 outpost.",
+        "Queenside expansion with ...a6 and ...b5 harassing White's c3-knight to undermine White's defense of the e4-pawn.",
     ],
     when_to_choose_it: "Choose the Modern Defense if you prefer deep strategic maneuvering, asymmetric positions, psychological flexibility, and counter-punching rather than memorizing rigid move orders.",
 };
@@ -233,7 +231,7 @@ static MODERN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
     advice: &[
         AdviceItem {
             kind: AdviceKind::Break,
-            text: "Execute the ...c5 break to challenge d4 directly. If White pushes d5, reroute your pieces to target the weakened e4 and c4 pawns.",
+            text: "Execute the ...c5 or ...e5 break to challenge White's central pawns and open lines for your pieces.",
         },
         AdviceItem {
             kind: AdviceKind::Watch,
@@ -245,7 +243,7 @@ static MODERN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Endgame,
-            text: "In the endgame, Black's flexible pawn structure often proves superior once White's central space advantage fades.",
+            text: "In the endgame, piece activity and pressure along open files compensate for White's initial space advantage.",
         },
     ],
 };
@@ -275,13 +273,12 @@ static PIRC_THEORY: FamilyTheory = FamilyTheory {
     common_mistakes: &[
         "Failing to challenge White's center early, allowing White to roll forward with e5 or f5.",
         "Ignoring White's pawn storm on the h-file in opposite-side castling setups.",
-        "Prematurely castling into a raging Austrian Attack without adequate central counterplay.",
-        "Misplacing the light-squared bishop where it bites on Granite on White's d4 pawn.",
+        "Playing passively without contesting White's broad pawn center with timely ...c5 or ...e5 breaks.",
+        "Misplacing pieces where they obstruct the g7 bishop's long diagonal.",
     ],
     key_traps_or_tactics: &[
-        "Center counter-strike: ...e5 when White plays an uncoordinated f4, exposing White's weakened king diagonal.",
-        "Queen forks with ...Qa5+ winning an overextended minor piece on the 4th or 5th rank.",
-        "Tactical shots on e4: removing the defender of e4 with ...b4 and then capturing on e4 with the f6 knight.",
+        "Tactical shots on e4: removing the c3 defender with ...b4, winning White's e4 pawn with the f6 knight.",
+        "Pins along the e1-a5 diagonal with ...Qa5, putting tactical pressure on White's c3-knight.",
     ],
     when_to_choose_it: "Choose the Pirc if you want a reliable, combative defense against 1.e4 that allows you to fight for a win from move one without symmetrical drawish tendencies.",
 };
@@ -317,7 +314,7 @@ static ITALIAN_THEORY: FamilyTheory = FamilyTheory {
     id: "italian",
     title: "Italian Game",
     big_idea: "White develops the light-squared bishop to c4 on move 3, targeting Black's vulnerable f7 pawn and taking control of the center. White aims for harmonious, classical piece development, preparing to build a full pawn center with c3 and d4 or playing the quiet Giuoco Pianissimo.",
-    pawn_structure: "Open or semi-open center with pawns on e4 and e5. In the quiet Giuoco Pianissimo, pawns settle on c3/d3 for White and c6/d6 for Black.",
+    pawn_structure: "Open or semi-open center with pawns on e4 and e5. In the quiet Giuoco Pianissimo, White establishes pawns on c3 and d3 while Black maintains pawns on d6 and c7 with a knight on c6.",
     plans_for_player: &[
         "Support the center with c3 and prepare the d4 pawn break to seize central control.",
         "Maneuver the b1 knight via d2-f1-g3 to join the kingside attack.",
@@ -338,7 +335,7 @@ static ITALIAN_THEORY: FamilyTheory = FamilyTheory {
         "Neglecting the b1 knight's development while maneuvering on the wings.",
     ],
     key_traps_or_tactics: &[
-        "Fork Trick: 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6 4.d3 Nxe4? 5.dxe4 d5 winning back the piece with central dominance for Black if White plays carelessly.",
+        "Center Fork Trick: 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6 4.Nc3?! Nxe4! 5.Nxe4 d5, where Black forks bishop and knight to regain the piece with central equality.",
         "Fried Liver Attack: 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6 4.Ng5 d5 5.exd5 Nxd5?! 6.Nxf7! Kxf7 7.Qf3+ exposing the Black king to a deadly attack.",
         "Legal's Mate trap when Black prematurely pins White's f3 knight with ...Bg4.",
     ],
@@ -355,7 +352,7 @@ static ITALIAN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Trade,
-            text: "Avoid allowing Black to exchange your dangerous b3 bishop for a knight unless you gain an open a-file or central compensation.",
+            text: "Avoid allowing Black to exchange your active light-squared bishop on b3 for a knight without significant positional compensation.",
         },
         AdviceItem {
             kind: AdviceKind::Watch,
@@ -376,7 +373,7 @@ static CARO_KANN_THEORY: FamilyTheory = FamilyTheory {
     id: "caro-kann",
     title: "Caro-Kann Defense",
     big_idea: "Black supports the central ...d5 push with 1...c6, intending to challenge White's e4 pawn on move 2. Unlike the French Defense (1...e6), the Caro-Kann allows Black to freely develop the light-squared bishop outside the pawn chain to f5 or g4 before locking the structure with ...e6.",
-    pawn_structure: "Solid and resilient pawn chain with pawns on c6, e6, and f7. In the Classical Variation, Black ends up with a compact queenside majority against White's kingside majority.",
+    pawn_structure: "Solid and resilient pawn chain with pawns on c6, e6, and f7. In the Classical Variation, White obtains a 4 vs 3 queenside pawn majority while Black possesses a 4 vs 3 kingside majority.",
     plans_for_player: &[
         "Develop the light-squared bishop to f5 or g4 before playing ...e6.",
         "Break open White's center later in the middlegame with the thematic ...c5 pawn strike.",
@@ -399,7 +396,7 @@ static CARO_KANN_THEORY: FamilyTheory = FamilyTheory {
     key_traps_or_tactics: &[
         "Smothered mate trap: 1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Qe2 Ngf6?? 6.Nd6# smothered checkmate.",
         "Bishop hunt tactic: in the 4...Bf5 line, White pushes h4 and h5, trapping Black's bishop if Black forgets to create an escape square with ...h6.",
-        "Panov Attack tactics against Black's pinned knights on c6 and f6.",
+        "Panov Attack dynamic piece play exploiting open c- and e-files and the isolated d4-pawn.",
     ],
     when_to_choose_it: "Choose the Caro-Kann if you value rock-solid pawn structures, clear plans, bishop activity, and grinding out endgame advantages with minimal tactical vulnerability.",
 };
@@ -414,7 +411,7 @@ static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Trade,
-            text: "Gladly trade minor pieces and queens; fewer pieces on the board accentuate Black's superior pawn structure in the endgame.",
+            text: "Trade minor pieces and queens when convenient; fewer pieces on the board highlight Black's solid, resilient pawn structure in the endgame.",
         },
         AdviceItem {
             kind: AdviceKind::Watch,
@@ -422,7 +419,7 @@ static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Endgame,
-            text: "In the endgame, Black's compact pawn structure with no weaknesses gives excellent winning chances against White's scattered pawns.",
+            text: "In the endgame, Black's compact pawn structure with no weaknesses provides a very solid foundation for grinding out advantages.",
         },
     ],
 };
@@ -504,7 +501,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3"],
         annotation: Annotation {
             explanation: "White solidifies the d4 pawn and opens the path for the light-squared bishop to develop to d3 or e2.",
-            alternative: Some("4.Nf3 is often played first before committing the e-pawn."),
+            alternative: Some("5.Nf3 is often played first before committing the e-pawn."),
         },
     },
     LineAnnotation {
@@ -512,7 +509,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O"],
         annotation: Annotation {
             explanation: "Black tucks the king into safety and brings the rook closer to the center.",
-            alternative: Some("6...h6 forces White's bishop to declare its intentions immediately."),
+            alternative: Some("5...h6 forces White's bishop to declare its intentions immediately."),
         },
     },
     LineAnnotation {
@@ -520,7 +517,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3"],
         annotation: Annotation {
             explanation: "White develops the king's knight to control e5 and complete kingside minor piece development.",
-            alternative: Some("7.Rc1 puts immediate pressure along the semi-open c-file."),
+            alternative: Some("6.Rc1 puts immediate pressure along the semi-open c-file."),
         },
     },
     LineAnnotation {
@@ -528,7 +525,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6"],
         annotation: Annotation {
             explanation: "Black puts the question to White's bishop, asking it to either capture on f6 or retreat to h4.",
-            alternative: Some("7...Nbd7 or 7...b6 are also standard classical continuations."),
+            alternative: Some("6...Nbd7 or 6...b6 are also standard classical continuations."),
         },
     },
     LineAnnotation {
@@ -536,7 +533,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6", "Bh4"],
         annotation: Annotation {
             explanation: "White retreats while keeping the pin along the h4-d8 diagonal to retain tension.",
-            alternative: Some("8.Bxf6 gives up the bishop pair but simplifies the pawn struggle."),
+            alternative: Some("7.Bxf6 gives up the bishop pair but simplifies the pawn struggle."),
         },
     },
     LineAnnotation {
@@ -544,7 +541,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6", "Bh4", "b6"],
         annotation: Annotation {
             explanation: "The Tartakower Defense: Black prepares to fianchetto the light-squared bishop to b7, solving its passive placement.",
-            alternative: Some("8...Ne4 enters the Lasker Defense, exchanging minor pieces to relieve cramped space."),
+            alternative: Some("7...Ne4 enters the Lasker Defense, exchanging minor pieces to relieve cramped space."),
         },
     },
     LineAnnotation {
@@ -552,7 +549,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6", "Bh4", "b6", "Bd3"],
         annotation: Annotation {
             explanation: "White develops the bishop aggressively towards the kingside and prepares castling.",
-            alternative: Some("9.cxd5 and 9.Rc1 are also top-tier master choices."),
+            alternative: Some("8.cxd5 and 8.Rc1 are also top-tier master choices."),
         },
     },
     LineAnnotation {
@@ -560,7 +557,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6", "Bh4", "b6", "Bd3", "Bb7"],
         annotation: Annotation {
             explanation: "Black places the bishop on the long diagonal, exerting pressure on e4 and preparing the ...c5 counter-strike.",
-            alternative: Some("9...dxc4 10.Bxc4 c5 is another standard plan."),
+            alternative: Some("8...dxc4 9.Bxc4 c5 is another standard plan."),
         },
     },
 
@@ -585,7 +582,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "cxd5", "exd5", "Bg5"],
         annotation: Annotation {
-            explanation: "White pins the f6 knight, taking control of the key e4 square.",
+            explanation: "White pins the f6 knight, reducing Black's control over the key e4 square and developing actively.",
             alternative: Some("5.Bf4 develops the bishop to an active diagonal without pinning."),
         },
     },
@@ -692,7 +689,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3", "dxc4", "a4", "Bf5", "e3"],
         annotation: Annotation {
             explanation: "White prepares to recapture on c4 with the bishop while cementing control over d4.",
-            alternative: Some("6.Ne5 prepares f3 and e4 to build a huge pawn center."),
+            alternative: Some("6.Ne5 attacks the f5 bishop and prepares to regain the c4 pawn with Nxc4."),
         },
     },
 
@@ -717,8 +714,8 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5", "cxd5", "exd5"],
         annotation: Annotation {
-            explanation: "Black recaptures with the pawn, maintaining central presence at the cost of an isolated d5 pawn.",
-            alternative: Some("4...cxd4 5.Qxd4 exd5 enters open tactical lines."),
+            explanation: "Black recaptures toward the center, opening the c8-h3 diagonal for the light-squared bishop and accepting potential pawn isolation after later central exchanges.",
+            alternative: Some("4...cxd4 5.Qxd4 exd5 leads to an immediate isolated queen's pawn structure."),
         },
     },
     LineAnnotation {
@@ -733,7 +730,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "queens-gambit",
         moves: &["d4", "d5", "c4", "e6", "Nc3", "c5", "cxd5", "exd5", "Nf3", "Nc6"],
         annotation: Annotation {
-            explanation: "Black develops the knight to defend d5 and pressure d4.",
+            explanation: "Black develops the queen's knight to pressure White's d4 pawn and control e5.",
             alternative: Some("5...Nf6 develops the other knight first."),
         },
     },
@@ -878,7 +875,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Nf3"],
         annotation: Annotation {
             explanation: "The Classical Variation: White develops smoothly and harmoniously toward kingside castling.",
-            alternative: Some("5.f3 enters the Sämisch; 5.f4 enters the Four Pawns Attack; 5.Be2 enters the Averbakh."),
+            alternative: Some("5.f3 enters the Sämisch; 5.f4 enters the Four Pawns Attack; 5.Be2 can prepare the Averbakh or Classical lines."),
         },
     },
     LineAnnotation {
@@ -933,7 +930,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Nf3", "O-O", "Be2", "e5", "O-O", "Nc6", "d5", "Ne7"],
         annotation: Annotation {
-            explanation: "Black reroutes the knight toward the kingside (heading for g6 or f7) to prepare the ...f5 pawn storm.",
+            explanation: "Black reroutes the knight toward the kingside (heading for g6 or d7) to prepare the ...f5 pawn storm.",
             alternative: Some("8...Nb8 is a slower regrouping method."),
         },
     },
@@ -984,7 +981,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "f3", "O-O", "Be3", "e5"],
         annotation: Annotation {
             explanation: "Black strikes at d4 to force White's hand in the center.",
-            alternative: Some("6...c5 (Panno/Benoni hybrid) or 6...Nc6 are very common."),
+            alternative: Some("6...c5 strikes at White's center in Benoni fashion; 6...Nc6 prepares the Panno setup."),
         },
     },
     LineAnnotation {
@@ -1001,8 +998,8 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nf3", "Bg7", "g3"],
         annotation: Annotation {
-            explanation: "The Fianchetto Variation: White places the bishop on g2 to blunt Black's kingside attack and control the long diagonal.",
-            alternative: Some("3.Nc3 allows sharper lines with e4."),
+            explanation: "The Fianchetto Variation: White prepares to fianchetto the bishop to g2 to blunt Black's kingside attack and control the long diagonal.",
+            alternative: Some("4.Nc3 allows sharper lines with e4."),
         },
     },
     LineAnnotation {
@@ -1010,7 +1007,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nf3", "Bg7", "g3", "O-O"],
         annotation: Annotation {
             explanation: "Black castles quickly to safety.",
-            alternative: Some("3...d5 leads to Grünfeld territory."),
+            alternative: Some("4...d5 leads to Grünfeld territory."),
         },
     },
     LineAnnotation {
@@ -1018,7 +1015,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nf3", "Bg7", "g3", "O-O", "Bg2"],
         annotation: Annotation {
             explanation: "White completes the kingside fianchetto, securing king safety.",
-            alternative: Some("4.Nc3 d6 transposes."),
+            alternative: Some("5.Nc3 d6 transposes."),
         },
     },
     LineAnnotation {
@@ -1026,7 +1023,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nf3", "Bg7", "g3", "O-O", "Bg2", "d6"],
         annotation: Annotation {
             explanation: "Black prepares ...e5 and controls e5 and c5.",
-            alternative: Some("4...c5 is the Yugoslav setup."),
+            alternative: Some("4...c5 challenges d4 directly in Benoni style."),
         },
     },
     LineAnnotation {
@@ -1034,7 +1031,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nf3", "Bg7", "g3", "O-O", "Bg2", "d6", "O-O"],
         annotation: Annotation {
             explanation: "White castles kingside, entering a solid positional struggle.",
-            alternative: Some("5.Nc3 prepares e4."),
+            alternative: Some("6.Nc3 prepares e4."),
         },
     },
 
@@ -1085,7 +1082,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Be2", "O-O", "Bg5", "c5"],
         annotation: Annotation {
-            explanation: "Black adapts by striking with ...c5 instead of ...e5, taking advantage of the pin on d6 being harmless.",
+            explanation: "Black strikes at d4 with ...c5, circumventing White's intended pressure against an early ...e5 push.",
             alternative: Some("6...h6 7.Be3 e5 is also playable."),
         },
     },
@@ -1179,7 +1176,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "modern",
         moves: &["e4", "g6", "d4", "Bg7", "Nc3", "d6", "f4", "Nf6", "Nf3", "O-O", "Bd3", "Na6"],
         annotation: Annotation {
-            explanation: "Black routes the knight to a6 to support the ...c5 break without blocking the g7 bishop.",
+            explanation: "Black routes the knight to a6 to support the ...c5 break while avoiding d4-d5 with tempo on a knight on c6.",
             alternative: Some("6...Nc6 pressures d4 immediately."),
         },
     },
@@ -1465,7 +1462,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "pirc",
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "Be3", "c6"],
         annotation: Annotation {
-            explanation: "Black prepares ...b5 expansion and delays kingside castling to avoid walking into White's attack.",
+            explanation: "Black prepares queenside expansion with ...b5 and keeps piece development flexible.",
             alternative: Some("4...Bg7 allows 5.Qd2."),
         },
     },
@@ -1609,7 +1606,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "italian",
         moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5"],
         annotation: Annotation {
-            explanation: "The Fried Liver / Knight Attack: White targets the weak f7 square with both knight and bishop.",
+            explanation: "The Knight Attack: White targets the weak f7 square with both knight and bishop, probing Black's defenses.",
             alternative: Some("4.d3 enters quiet positional waters; 4.d4 is the Scotch Gambit."),
         },
     },
@@ -1688,7 +1685,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4"],
         annotation: Annotation {
             explanation: "White recaptures with the knight, establishing an active central piece.",
-            alternative: Some("4.Bc4 is an unsound gambit idea."),
+            alternative: Some("4.Bc4 is an uncommon sideline."),
         },
     },
     LineAnnotation {
@@ -1712,7 +1709,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3", "Bg6"],
         annotation: Annotation {
             explanation: "Black retreats the bishop safely to g6, maintaining pressure along the h7-b1 diagonal.",
-            alternative: Some("5...Bh7 is practically identical."),
+            alternative: Some("5...Bd7 or 5...Nd7 are less common alternatives."),
         },
     },
     LineAnnotation {
@@ -1816,7 +1813,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
             advice: &[
                 AdviceItem {
                     kind: AdviceKind::Break,
-                    text: "Play a3, Rab1, and b4-b5 (the minority attack) to exchange on c6 and leave Black with a weak, isolated c6 pawn.",
+                    text: "Play a3, Rab1, and b4-b5 (the minority attack) to exchange on c6 and leave Black with a weak, backward c6 pawn on the half-open c-file.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
@@ -1851,11 +1848,11 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Trade,
-                    text: "Do not let Black trade their f5 bishop for your key d3 attacking bishop without gaining positional concessions.",
+                    text: "Recapture Bxc4 and maintain control of the key e4 central square while blunting Black's f5 bishop.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Endgame,
-                    text: "White's central space advantage provides a long-term initiative in rook and minor piece endgames.",
+                    text: "White's central control provides steady play in the transition to the endgame.",
                 },
             ],
         },
@@ -1882,7 +1879,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Endgame,
-                    text: "Endgames against an isolated pawn are theoretically winning if White can fix and capture the weak d-pawn.",
+                    text: "Endgames against an isolated pawn favor White if White can blockade, fix, and pressure the weak d5-pawn.",
                 },
             ],
         },
@@ -1901,11 +1898,11 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::KeepClosed,
-                    text: "Do not open the center with ...exd4; keep the center locked to bottle up White's queenside pieces.",
+                    text: "Maintain the closed center with pawns on e5 and d6, avoiding premature pawn trades on f5 before rerouting pieces.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
-                    text: "Use Rf7 both to defend the c7 square and to swing the rook to g7 or h7 for the mating attack.",
+                    text: "Use Rf7 followed by ...Bf8 to defend the vulnerable c7 and d6 squares against White's queenside rook invasion.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Trade,
@@ -1924,7 +1921,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
             advice: &[
                 AdviceItem {
                     kind: AdviceKind::Break,
-                    text: "Strike with ...c5. If White responds with d5, Black gets active squares for the knights on c5 and e5.",
+                    text: "Strike with ...c5 to challenge White's d4 pawn and create queenside counterplay.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
@@ -2339,5 +2336,98 @@ mod tests {
         assert!(generic_tip("middlegame").contains("plan"));
         assert!(generic_tip("endgame").contains("king"));
         assert!(!generic_tip("other").is_empty());
+    }
+
+    #[test]
+    fn test_no_forbidden_phrases_in_theory_or_annotations() {
+        let forbidden = [
+            "Noah's Ark",
+            "Greek Gift",
+            "bites on Granite",
+            "bites on granite",
+            "Panno/Benoni hybrid",
+            "Panno/Benoni",
+        ];
+
+        // Check all family overviews
+        for &id in ALL_FAMILIES {
+            let t = family_theory(id).unwrap();
+            let texts: Vec<&str> = vec![
+                t.title,
+                t.big_idea,
+                t.pawn_structure,
+                t.typical_piece_placement,
+                t.when_to_choose_it,
+            ]
+            .into_iter()
+            .chain(t.plans_for_player.iter().copied())
+            .chain(t.plans_for_opponent.iter().copied())
+            .chain(t.common_mistakes.iter().copied())
+            .chain(t.key_traps_or_tactics.iter().copied())
+            .collect();
+
+            for text in texts {
+                for &bad in &forbidden {
+                    assert!(
+                        !text.contains(bad),
+                        "Forbidden phrase '{}' found in family {} theory: {}",
+                        bad,
+                        id,
+                        text
+                    );
+                }
+            }
+
+            // Check default after-book
+            let ab = after_book(id, &[]).unwrap();
+            for adv in ab.advice {
+                for &bad in &forbidden {
+                    assert!(
+                        !adv.text.contains(bad),
+                        "Forbidden phrase '{}' found in family {} after_book default: {}",
+                        bad,
+                        id,
+                        adv.text
+                    );
+                }
+            }
+        }
+
+        // Check all move annotations
+        for ann in ANNOTATIONS {
+            for &bad in &forbidden {
+                assert!(
+                    !ann.annotation.explanation.contains(bad),
+                    "Forbidden phrase '{}' in annotation explanation for {:?}: {}",
+                    bad,
+                    ann.moves,
+                    ann.annotation.explanation
+                );
+                if let Some(alt) = ann.annotation.alternative {
+                    assert!(
+                        !alt.contains(bad),
+                        "Forbidden phrase '{}' in annotation alternative for {:?}: {}",
+                        bad,
+                        ann.moves,
+                        alt
+                    );
+                }
+            }
+        }
+
+        // Check specific after-book entries
+        for entry in SPECIFIC_AFTER_BOOK {
+            for adv in entry.after_book.advice {
+                for &bad in &forbidden {
+                    assert!(
+                        !adv.text.contains(bad),
+                        "Forbidden phrase '{}' in specific after_book for {:?}: {}",
+                        bad,
+                        entry.moves,
+                        adv.text
+                    );
+                }
+            }
+        }
     }
 }
