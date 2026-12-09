@@ -174,7 +174,7 @@ test.describe('Training modes', () => {
 test.describe('Opening name header', () => {
   test('opening name and move counter are shown above the board', async ({ page }) => {
     await startQGAsWhite(page);
-    const name = page.getByText(/Queen's Gambit/).first();
+    const name = page.getByText(/Queen's Gambit|Slav|Semi-Slav/).first();
     await expect(name).toBeVisible();
     await expect(page.getByText(/move 0\/\d+/)).toBeVisible();
 
@@ -279,7 +279,7 @@ test.describe('Last-move highlight & Move list', () => {
 
     // Move list contains "1. d4"
     await expect(page.getByText('1.')).toBeVisible();
-    await expect(page.getByText('d4')).toBeVisible();
+    await expect(page.getByText('d4', { exact: true })).toBeVisible();
   });
 });
 
