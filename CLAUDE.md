@@ -203,7 +203,7 @@ Key constraints:
 - `repertoire.rs`: Pure data and tree structures for the two curated repertoires (White Queen's Gambit, Black Modern Defense). Every player move has a `because` thought process; every opponent move has a `what_trying` description.
 - `trainer.rs`: Pure engine logic for levels, spaced-repetition mastery (3 consecutive correct without hints = mastered), unlock gating (>=90% mastered in level), and session line generator.
 - `trainer_view.rs`: UI components for Learn home cards on setup screen (`LearnHomeCards`), interactive drill board (`TrainerDrillScreen`), and study walkthrough (`TrainerStudyScreen`).
-- Persistence: Stored as JSON string in localStorage under key `'simple-chess.progress.v1'`. Deserialization gracefully falls back to empty defaults on missing or corrupt data.
+- Persistence: Stored as a serde_json string (serde was already a dependency) in localStorage under key `'simple-chess.progress.v1'`. Deserialization gracefully falls back to empty defaults on missing or corrupt data.
 
 ---
 

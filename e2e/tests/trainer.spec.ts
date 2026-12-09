@@ -112,6 +112,51 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     expect(parseInt(now || '0')).toBeGreaterThan(0);
   });
 
+  test('Right move raises the percent and the progress survives a reload', async ({ page }) => {
+    // 1.d4 needs one more correct answer (streak 2 of 3); seed only if nothing is stored yet,
+    // so the init script does not overwrite the saved progress on reload.
+    const seed = JSON.stringify({
+      nodes: {
+        'w:d4': { streak: 2, total_attempts: 2, correct_attempts: 2, hint_count: 0, last_missed: false },
+      },
+      active_level_white: 0,
+      active_level_black: 0,
+    });
+    await page.addInitScript((val) => {
+      if (localStorage.getItem('simple-chess.progress.v1') === null) {
+        localStorage.setItem('simple-chess.progress.v1', val);
+      }
+    }, seed);
+
+    await gotoSetup(page);
+    const trainerRegion = page.getByRole('region', { name: 'Repertoire Trainer' });
+    const overall = trainerRegion.getByRole('progressbar', { name: "Queen's Gambit overall progress" });
+    await expect(overall).toHaveAttribute('aria-valuenow', '0');
+
+    await trainerRegion.getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    const levelBar = page.getByRole('progressbar', { name: 'Level progress' });
+    await expect(levelBar).toHaveAttribute('aria-valuenow', '0');
+
+    // Play 1.d4 (the only first move): third correct answer in a row masters the node
+    await boardCell(page, 'd2', 'white').click();
+    await boardCell(page, 'd4', 'white').click();
+    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(levelBar).not.toHaveAttribute('aria-valuenow', '0');
+
+    // Back on the setup screen the overall percent has risen, and it persists across a reload
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await expect(overall).not.toHaveAttribute('aria-valuenow', '0');
+    const before = await overall.getAttribute('aria-valuenow');
+
+    await page.reload();
+    await gotoSetup(page);
+    await expect(
+      page
+        .getByRole('region', { name: 'Repertoire Trainer' })
+        .getByRole('progressbar', { name: "Queen's Gambit overall progress" }),
+    ).toHaveAttribute('aria-valuenow', before!);
+  });
+
   test('Study mode ("Walk me through it") steps through both sides with thoughts', async ({ page }) => {
     await gotoSetup(page);
     const trainerRegion = page.getByRole('region', { name: 'Repertoire Trainer' });
