@@ -332,11 +332,11 @@ static ITALIAN_THEORY: FamilyTheory = FamilyTheory {
 
 static ITALIAN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
     position_character: "Semi-open classical center with balanced pawn structures and rich maneuvering possibilities for both sides.",
-    plan_summary: "Complete knight maneuvers (Nbd2-f1-g3), safeguard the c4 bishop on b3, and prepare central expansion with d4 or kingside pressure with Bg5.",
+    plan_summary: "If you have reached the quiet Giuoco Pianissimo setup (pawns on c3 and d3, bishop on c4), complete knight maneuvers (Nbd2-f1-g3), safeguard the c4 bishop on b3, and prepare d4 or Bg5.",
     advice: &[
         AdviceItem {
             kind: AdviceKind::Break,
-            text: "Prepare the d3-d4 central push once your pieces are coordinated and your king is securely castled.",
+            text: "In the quiet Giuoco Pianissimo setup, prepare the d3-d4 central push once your pieces are coordinated and your king is securely castled.",
         },
         AdviceItem {
             kind: AdviceKind::Trade,
@@ -344,7 +344,7 @@ static ITALIAN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Watch,
-            text: "Watch for Black's freeing ...d5 break. Be ready to maintain central tension rather than ceding the center prematurely.",
+            text: "If Black has not yet played ...d5, watch for that freeing break. Be ready to maintain central tension rather than ceding the center prematurely.",
         },
         AdviceItem {
             kind: AdviceKind::Endgame,
@@ -390,11 +390,11 @@ static CARO_KANN_THEORY: FamilyTheory = FamilyTheory {
 
 static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
     position_character: "Solid semi-open position; White holds central space while Black keeps a compact pawn structure with few early weaknesses.",
-    plan_summary: "Complete development, execute the ...c5 counter-break against White's center, and steer the game toward favorable endgames.",
+    plan_summary: "Complete development and challenge White's center. If your c-pawn is still on c6, the ...c5 break is the way to do it.",
     advice: &[
         AdviceItem {
             kind: AdviceKind::Break,
-            text: "Execute the ...c5 pawn break to challenge White's d4 pawn and open the c-file for your rooks.",
+            text: "If your c-pawn is still on c6, play the ...c5 pawn break to challenge White's d4 pawn.",
         },
         AdviceItem {
             kind: AdviceKind::Endgame,
@@ -496,7 +496,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3"],
         annotation: Annotation {
             explanation: "White develops the king's knight to control e5 and complete kingside minor piece development.",
-            alternative: Some("6.Rc1 puts immediate pressure along the semi-open c-file."),
+            alternative: Some("6.Rc1 prepares to use the c-file once it opens."),
         },
     },
     LineAnnotation {
@@ -528,7 +528,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "h6", "Bh4", "b6", "Bd3"],
         annotation: Annotation {
             explanation: "White develops the bishop aggressively towards the kingside and prepares castling.",
-            alternative: Some("8.cxd5 and 8.Rc1 are also top-tier master choices."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -994,7 +994,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nf3", "Bg7", "g3", "O-O", "Bg2"],
         annotation: Annotation {
             explanation: "White completes the kingside fianchetto, securing king safety.",
-            alternative: Some("5.Nc3 d6 transposes."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1116,7 +1116,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "g6", "d4", "Bg7", "Nc3", "d6", "f4"],
         annotation: Annotation {
             explanation: "The Austrian Attack: White creates a massive three-pawn center aiming to blast Black off the board.",
-            alternative: Some("4.Nf3 (Classical) or 4.Be3 (150 Attack) are less aggressive."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1284,7 +1284,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "d6", "d4"],
         annotation: Annotation {
             explanation: "White occupies the center with pawns on e4 and d4.",
-            alternative: Some("2.Nf3 or 2.f4 are sidelines."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1854,7 +1854,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
-                    text: "Black's compensation for an isolated pawn is active pieces and the chance to push ...d4 at the right moment. Do not let Black play that push for free.",
+                    text: "Black's compensation for an isolated pawn is active pieces and the chance to push ...d4 at the right moment. If you have not yet blockaded d4, do not let Black play that push for free.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Endgame,
@@ -1881,7 +1881,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
-                    text: "Use Rf7 followed by ...Bf8 to defend the vulnerable c7 and d6 squares against White's queenside rook invasion.",
+                    text: "After ...f5, use ...Rf7 and ...Bf8 to defend c7 and d6.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Trade,
@@ -2391,6 +2391,13 @@ mod tests {
             "5...Nd7",
             "2...g6 allows",
             "3...Nf6 are rare",
+            "pressure along the semi-open c-file",
+            "top-tier master choices",
+            "are less aggressive",
+            "2.Nf3 or 2.f4 are sidelines",
+            "5.Nc3 d6 transposes",
+            "execute the ...c5 counter-break",
+            "Use Rf7 followed by",
         ];
 
         // Check all family overviews
