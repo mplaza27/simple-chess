@@ -4,7 +4,10 @@
 //! - Board orientation (flipped for Black)
 //! - Click-to-select / click-to-move with legal move highlights
 //! - Computer auto-play through the opening line (with 500 ms delay)
-//! - Training modes: Drill (wrong moves blocked) & Practice (free play with deviation feedback)
+//! - Training modes: Drill (wrong moves blocked) & Practice (any legal move, then deviation feedback)
+//! - Learn mode STOPS at the end of the book: when the line is complete or the human
+//!   leaves it, there is no computer reply and the board is locked; an end-state panel
+//!   (`EndStatePanel`) offers Undo / Try another variation / Back to Setup.
 //! - Last-move highlight (warm gold)
 //! - Move list in SAN notation with book line highlighted
 //! - Captured pieces and material balance display
@@ -15,7 +18,9 @@ use leptos::task::spawn_local;
 use gloo_timers::future::TimeoutFuture;
 use shakmaty::{Color, Role, Square};
 
-use crate::game::{GameState, MoveRecord, Outcome, TrainingMode};
+use crate::game::{
+    book_end, fullmove_number, pair_moves, BookEnd, GameState, MoveRecord, Outcome, TrainingMode,
+};
 use crate::openings::{Opening, OpeningMove};
 
 // ── Colour palette ─────────────────────────────────────────────────────────
@@ -121,9 +126,9 @@ pub fn ChessBoard(
     // True once the human plays a move that isn't in the opening line.
     let deviated       = RwSignal::new(false);
 
-    // "You left the book at move N: book was X" — shown (in both modes) for as
-    // long as `deviated` is true. Cleared when undo restores a non-deviated state.
-    let left_book      = RwSignal::new(Option::<String>::None);
+    // (full-move number, book SAN) of the move the human skipped. `Some` exactly
+    // while `deviated` is true; cleared when undo restores a non-deviated state.
+    let left_book      = RwSignal::new(Option::<(usize, String)>::None);
 
     // Three-stage hint: Off → Piece (from-sq only) → Full (from+to).
     let hint_state     = RwSignal::new(HintState::Off);
@@ -139,18 +144,37 @@ pub fn ChessBoard(
     let last_move      = RwSignal::new(Option::<(Square, Square)>::None);
 
     // History for undo: snapshots taken BEFORE each human move.
-    // (GameState, op_move_idx, deviated, move_history, last_move, status_msg)
-    let history = RwSignal::new(Vec::<(GameState, usize, bool, Vec<MoveRecord>, Option<(Square, Square)>, String)>::new());
+    // (GameState, op_move_idx, deviated, move_history, last_move)
+    // The status message is NOT stored: undo recomputes it for the restored position.
+    let history = RwSignal::new(Vec::<(GameState, usize, bool, Vec<MoveRecord>, Option<(Square, Square)>)>::new());
 
     // Generation counter — incremented on undo/new-game to cancel stale
     // async computer-move tasks (avoids race when user undoes during 500ms delay).
     let generation = RwSignal::new(0u32);
 
     // Wrap the opening in a StoredValue so closures can access it without
-    // fighting the borrow checker.
+    // fighting the borrow checker. StoredValue is Leptos's way of storing
+    // arbitrary non-reactive data inside the reactive system.
     let opening_sv = StoredValue::new(opening);
 
+    // Length of the book line (0 when there is no opening). Fixed for this mount.
+    let total_moves = opening_sv.with_value(|op| op.as_ref().map(|o| o.moves.len()).unwrap_or(0));
+
+    // Navigation callbacks are used from both the control row and the end-state
+    // panel, so keep them in (copyable) local StoredValues.
+    let on_back_sv     = StoredValue::new_local(on_back);
+    let on_new_game_sv = StoredValue::new_local(on_new_game);
+
+    // Why learning ended, if it has. Reactive: reads signals, so call inside views.
+    let end_state = move || book_end(left_book.get(), op_move_idx.get(), total_moves);
+    // Same, for event handlers (no subscription).
+    let end_state_untracked =
+        move || book_end(left_book.get_untracked(), op_move_idx.get_untracked(), total_moves);
+
     // ── Board orientation ────────────────────────────────────────────────────
+    // `player_color` is a prop (plain value, not a signal) so we compute the
+    // rank/file orders once and capture them in closures below.
+    //
     // White perspective: rank 7 → rank 0 top-to-bottom, file 0 → file 7.
     // Black perspective: rank 0 → rank 7 top-to-bottom, file 7 → file 0.
     let ranks: Vec<u8> = if player_color == Color::White {
@@ -165,6 +189,16 @@ pub fn ChessBoard(
     };
 
     // ── Auto-play Effect ─────────────────────────────────────────────────────
+    //
+    // Key Leptos concept: `Effect`
+    // An `Effect` runs its closure once immediately and again any time a signal
+    // it read with `.get()` changes. Think of it as a reactive subscription.
+    //
+    // Here we watch `game` and `op_move_idx`. Whenever either changes, we check
+    // whether it's the computer's turn and schedule an auto-play if so.
+    //
+    // Learn mode stops at the end of the book: once the line is complete
+    // (`idx >= len`) or the human deviated, no computer reply is ever scheduled.
     Effect::new(move |_| {
         let state = game.get();           // subscribe: re-run when game changes
         let idx   = op_move_idx.get();    // subscribe: re-run when idx changes
@@ -193,7 +227,7 @@ pub fn ChessBoard(
         // during the 500 ms delay and abort this task.
         let gen_snapshot = generation.get_untracked();
 
-        // Clone signal handles for async task.
+        // Clone signal handles — these are cheap (just IDs into Leptos's store).
         let game_h        = game;
         let idx_h         = op_move_idx;
         let status_h      = status_msg;
@@ -209,7 +243,11 @@ pub fn ChessBoard(
             // Guard 1: Abort if undo or new-game was pressed during the delay.
             if generation_h.get_untracked() != gen_snapshot { return; }
 
-            // Guard 2: Re-verify it's still the computer's turn and game in progress.
+            // Guard 2: Re-verify it's still the computer's turn. The Effect can fire
+            // multiple times if several signals change in the same tick
+            // (e.g. game + op_move_idx), spawning duplicate tasks with the
+            // same gen_snapshot. Only the first task to wake up should act;
+            // the rest will see the turn has already flipped.
             let current = game_h.get_untracked();
             if current.turn() == player_color { return; }
             if current.outcome() != Outcome::InProgress { return; }
@@ -234,7 +272,7 @@ pub fn ChessBoard(
             let new_idx   = idx_h.get_untracked();
             let total     = opening_sv2.with_value(|op| op.as_ref().map(|o| o.moves.len()).unwrap_or(0));
             let new_state = game_h.get_untracked();
-            status_h.set(compute_status(&new_state, player_color, new_idx, total, false));
+            status_h.set(compute_status(&new_state, player_color, new_idx, total));
             // Reset wrong-attempt counter for the human's next move.
             wrong_h.set(0);
         });
@@ -244,6 +282,9 @@ pub fn ChessBoard(
     let on_square_click = move |clicked: Square| {
         let current = game.get_untracked();
 
+        // Learn mode has stopped (line complete or left the book): the board is
+        // locked; the end-state panel is the only way forward.
+        if end_state_untracked().is_some() { return; }
         // Ignore clicks when it's not the human's turn (computer thinking).
         if current.turn() != player_color { return; }
         // Ignore clicks when the game is over.
@@ -292,7 +333,6 @@ pub fn ChessBoard(
                     deviated.get_untracked(),
                     move_history.get_untracked(),
                     last_move.get_untracked(),
-                    status_msg.get_untracked(),
                 );
                 history.update(|h| h.push(snap));
 
@@ -332,16 +372,16 @@ pub fn ChessBoard(
                 });
 
                 let new_idx = op_move_idx.get_untracked();
-                let total   = opening_sv.with_value(|op| op.as_ref().map(|o| o.moves.len()).unwrap_or(0));
                 let state   = game.get_untracked();
-                let dev     = deviated.get_untracked();
 
                 if deviation_happened {
-                    let move_num = (new_idx / 2) + 1;
-                    left_book.set(Some(left_book_message(move_num, &book_san)));
+                    // `idx` = plies played before this move (== move_history length,
+                    // since every earlier move was a book move), so it also gives
+                    // the right number when the human is Black.
+                    left_book.set(Some((fullmove_number(idx), book_san.clone())));
                     status_msg.set(format!("You played {san}. Book move was {book_san}."));
                 } else {
-                    status_msg.set(compute_status(&state, player_color, new_idx, total, dev));
+                    status_msg.set(compute_status(&state, player_color, new_idx, total_moves));
                 }
                 return;
             }
@@ -392,6 +432,13 @@ pub fn ChessBoard(
         };
 
         // Determine hint squares based on hint stage:
+        //   Off   → no highlights
+        //   Piece → only from-square (violet)
+        //   Full  → from + to squares
+        //
+        // Guard: only show hint on the human's turn. During the 500 ms
+        // computer-thinking delay the turn flips, and `idx` would point at
+        // the computer's next move — highlighting the wrong piece.
         let (hint_from_sq, hint_to_sq): (Option<Square>, Option<Square>) = match hs {
             HintState::Off => (None, None),
             HintState::Piece | HintState::Full => {
@@ -520,6 +567,7 @@ pub fn ChessBoard(
     };
 
     // ── Rank / file labels (orientation-aware) ────────────────────────────
+    // Labels must mirror the board orientation.
     let rank_labels: Vec<u8> = ranks.iter().map(|&r| r + 1).collect();
     let file_labels: Vec<char> = files.iter().map(|&f| (b'a' + f) as char).collect();
 
@@ -563,11 +611,13 @@ pub fn ChessBoard(
                         HintState::Piece => "#2a1a6a",   // dark violet — piece selected
                         HintState::Full  => "#4a3a9a",   // bright violet — full move shown
                     };
+                    // Nothing left to hint once learning has stopped.
+                    let hidden = if end_state().is_some() { "display:none;" } else { "" };
                     format!(
                         "background:{bg}; color:{TEXT}; border:1px solid {ACCENT}; \
                          padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         min-height:40px; border-radius:3px;"
+                         min-height:40px; border-radius:3px; {hidden}"
                     )
                 }
                 on:click=move |_| hint_state.update(|h| *h = match *h {
@@ -632,19 +682,10 @@ pub fn ChessBoard(
             }.into_any();
         }
 
-        let mut move_pairs = Vec::new();
-        let mut i = 0;
-        while i < hist.len() {
-            let move_num = (i / 2) + 1;
-            let white_mv = hist[i].clone();
-            let black_mv = if i + 1 < hist.len() {
-                Some(hist[i + 1].clone())
-            } else {
-                None
-            };
-            move_pairs.push((move_num, white_mv, black_mv));
-            i += 2;
-        }
+        let move_pairs: Vec<(usize, MoveRecord, Option<MoveRecord>)> = pair_moves(&hist)
+            .into_iter()
+            .map(|(num, w, b)| (num, w.clone(), b.cloned()))
+            .collect();
 
         view! {
             <div style="display:flex; flex-wrap:wrap; gap:0.25rem 0.6rem; align-items:center;">
@@ -727,6 +768,34 @@ pub fn ChessBoard(
         }
     };
 
+    // ── Undo ──────────────────────────────────────────────────────────────
+    // Shared by the control row and the end-state panel. Captures only Copy
+    // signal handles, so the closure is itself Copy.
+    let do_undo = move || {
+        let snap = history.get_untracked().last().cloned();
+        if let Some((g, idx, dev, hist, prev_last)) = snap {
+            history.update(|h| { h.pop(); });
+            generation.update(|gen| *gen += 1);
+            // Recompute the status for the restored position instead of restoring
+            // a stale one (e.g. a Drill "Try the highlighted piece" nudge).
+            status_msg.set(compute_status(&g, player_color, idx, total_moves));
+            game.set(g);
+            op_move_idx.set(idx);
+            deviated.set(dev);
+            if !dev { left_book.set(None); }
+            move_history.set(hist);
+            last_move.set(prev_last);
+            hint_state.set(HintState::Off);
+            wrong_attempts.set(0);
+            selected.set(None);
+            reachable.set(vec![]);
+        }
+    };
+
+    // The control-row Undo / New Game / Setup buttons move into the end-state
+    // panel once learning has stopped (one visible copy of each, never two).
+    let row_hidden = move || if end_state().is_some() { "display:none;" } else { "" };
+
     // ── Full view ─────────────────────────────────────────────────────────
     view! {
         <div style=format!(
@@ -753,17 +822,6 @@ pub fn ChessBoard(
                 {move || status_msg.get()}
             </div>
 
-            // Persistent "left the book" notice (both training modes)
-            {move || left_book.get().filter(|_| deviated.get()).map(|msg| view! {
-                <div style=format!(
-                    "color:{TEXT}; font-size:0.8rem; padding:0.3rem 0.9rem; \
-                     border:1px solid #8bc34a; background:{PANEL}; \
-                     max-width:min(90vw, 540px); text-align:center; box-sizing:border-box;"
-                )>
-                    {msg}
-                </div>
-            })}
-
             // Opponent material bar (top)
             {move || render_player_bar(opponent_color, true)}
 
@@ -775,7 +833,7 @@ pub fn ChessBoard(
                 // Rank labels + grid side by side
                 <div style="display:grid; grid-template-columns:1.4rem 1fr; gap:0;">
                     // Rank labels (1–8 or 8–1 depending on orientation)
-                    <div style="display:grid; grid-template-rows:repeat(8,min(10vw,56px));">
+                    <div style="display:grid; grid-template-rows:repeat(8,min(10vw,64px));">
                         {rank_labels.iter().map(|&r| view! {
                             <div style=format!(
                                 "display:flex; align-items:center; justify-content:center; \
@@ -788,8 +846,8 @@ pub fn ChessBoard(
 
                     // 8×8 square grid
                     <div style="display:grid; \
-                                grid-template-columns:repeat(8,min(10vw,56px)); \
-                                grid-template-rows:repeat(8,min(10vw,56px));">
+                                grid-template-columns:repeat(8,min(10vw,64px)); \
+                                grid-template-rows:repeat(8,min(10vw,64px));">
                         {squares_view}
                     </div>
                 </div>
@@ -797,7 +855,7 @@ pub fn ChessBoard(
                 // File labels (a–h or h–a depending on orientation)
                 <div style=format!(
                     "display:grid; \
-                     grid-template-columns:1.4rem repeat(8,min(10vw,56px)); \
+                     grid-template-columns:1.4rem repeat(8,min(10vw,64px)); \
                      background:{BG};"
                 )>
                     <div /> // spacer
@@ -815,12 +873,29 @@ pub fn ChessBoard(
             // Player material bar (bottom)
             {move || render_player_bar(player_color, false)}
 
+            // End-state panel: shown when the book line is complete or the human
+            // left the book. Learn mode stops here: no computer reply, board locked.
+            {move || end_state().map(|es: BookEnd| view! {
+                <EndStatePanel
+                    title=es.title()
+                    // Strategy advice slot: a later task will pass `advice=text` here
+                    // (a String). Omitted for now, so no advice is rendered.
+                    on_undo=do_undo
+                    on_new_game=move || on_new_game_sv.with_value(|f| f())
+                    on_back=move || on_back_sv.with_value(|f| f())
+                />
+            })}
+
             // Move list panel
-            <div style=format!(
-                "background:{PANEL}; border:1px solid {BORDER}; padding:0.4rem 0.8rem; \
-                 width:100%; max-width:min(90vw, 540px); min-height:2.2rem; \
-                 box-sizing:border-box; border-radius:3px;"
-            )>
+            <div
+                role="region"
+                aria-label="Move list"
+                style=format!(
+                    "background:{PANEL}; border:1px solid {BORDER}; padding:0.4rem 0.8rem; \
+                     width:100%; max-width:min(90vw, 540px); min-height:2.2rem; \
+                     box-sizing:border-box; border-radius:3px;"
+                )
+            >
                 {move_list_view}
             </div>
 
@@ -831,13 +906,14 @@ pub fn ChessBoard(
 
                 <button
                     title="Start new game with different opening variation"
-                    style=format!(
+                    style=move || format!(
                         "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
                          padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         text-transform:uppercase; min-height:40px; border-radius:3px;"
+                         text-transform:uppercase; min-height:40px; border-radius:3px; {}",
+                        row_hidden()
                     )
-                    on:click=move |_| on_new_game()
+                    on:click=move |_| on_new_game_sv.with_value(|f| f())
                 >
                     "New Game"
                 </button>
@@ -851,43 +927,86 @@ pub fn ChessBoard(
                             "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
                              padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
                              font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                             text-transform:uppercase; min-height:40px; border-radius:3px; {opacity}"
+                             text-transform:uppercase; min-height:40px; border-radius:3px; {opacity} {}",
+                            row_hidden()
                         )
                     }
-                    on:click=move |_| {
-                        let snap = history.get_untracked().last().cloned();
-                        if let Some((g, idx, dev, hist, prev_last, prev_status)) = snap {
-                            history.update(|h| { h.pop(); });
-                            generation.update(|gen| *gen += 1);
-                            game.set(g);
-                            op_move_idx.set(idx);
-                            deviated.set(dev);
-                            if !dev { left_book.set(None); }
-                            move_history.set(hist);
-                            last_move.set(prev_last);
-                            hint_state.set(HintState::Off);
-                            wrong_attempts.set(0);
-                            selected.set(None);
-                            reachable.set(vec![]);
-                            status_msg.set(prev_status);
-                        }
-                    }
+                    on:click=move |_| do_undo()
                 >
                     "↩ Undo"
                 </button>
 
                 <button
                     title="Back to setup screen"
-                    style=format!(
+                    style=move || format!(
                         "background:{PANEL}; color:{ACCENT}; border:1px solid {BORDER}; \
                          padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         text-transform:uppercase; min-height:40px; border-radius:3px;"
+                         text-transform:uppercase; min-height:40px; border-radius:3px; {}",
+                        row_hidden()
                     )
-                    on:click=move |_| on_back()
+                    on:click=move |_| on_back_sv.with_value(|f| f())
                 >
                     "← Setup"
                 </button>
+            </div>
+        </div>
+    }
+}
+
+// ── End-state panel ────────────────────────────────────────────────────────
+
+/// Persistent panel shown once learning has stopped (book line complete, or the
+/// human left the book). Offers the three ways forward and has a named slot for
+/// strategy advice.
+///
+/// ## Props
+/// - `title`: headline, e.g. "Book line complete" or
+///   "You left the book at move N (book was X)" (see `BookEnd::title`).
+/// - `advice`: optional strategy advice text for the position (`advice=text` at the
+///   call site). Rendered under the title when given, nothing when omitted.
+///   Nothing fills it yet.
+/// - `on_undo` / `on_new_game` / `on_back`: Undo, "Try another variation" and
+///   "← Setup" button actions.
+#[component]
+fn EndStatePanel(
+    title: String,
+    #[prop(optional)] advice: Option<String>,
+    on_undo: impl Fn() + 'static,
+    on_new_game: impl Fn() + 'static,
+    on_back: impl Fn() + 'static,
+) -> impl IntoView {
+    let btn = |bg: &str, fg: &str| {
+        format!(
+            "background:{bg}; color:{fg}; border:1px solid {ACCENT}; \
+             padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+             font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
+             min-height:44px; border-radius:3px; touch-action:manipulation;"
+        )
+    };
+    let advice_view = advice.map(|text| view! {
+        <p style=format!("color:{TEXT}; font-size:0.8rem; margin:0; line-height:1.4;")>{text}</p>
+    });
+
+    view! {
+        <div
+            role="region"
+            aria-label="Training result"
+            style=format!(
+                "display:flex; flex-direction:column; align-items:center; gap:0.5rem; \
+                 padding:0.6rem 0.9rem; border:1px solid #8bc34a; background:{PANEL}; \
+                 width:100%; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box; \
+                 border-radius:3px;"
+            )
+        >
+            <h2 style=format!("color:{TEXT}; font-size:0.95rem; margin:0; letter-spacing:0.04em;")>
+                {title}
+            </h2>
+            {advice_view}
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center;">
+                <button style=btn(BTN_BG, TEXT) on:click=move |_| on_undo()>"↩ Undo"</button>
+                <button style=btn(BTN_BG, TEXT) on:click=move |_| on_new_game()>"Try another variation"</button>
+                <button style=btn(PANEL, ACCENT) on:click=move |_| on_back()>"← Setup"</button>
             </div>
         </div>
     }
@@ -901,7 +1020,6 @@ fn compute_status(
     player_color: Color,
     idx: usize,
     total: usize,
-    deviated: bool,
 ) -> String {
     match state.outcome() {
         Outcome::Checkmate { winner } => {
@@ -912,12 +1030,9 @@ fn compute_status(
         Outcome::InProgress => {}
     }
 
-    if deviated {
-        return "Free play from here — no more book replies".into();
-    }
-
+    // Learn mode stops at the end of the book; the end-state panel takes over.
     if total > 0 && idx >= total {
-        return "Opening complete! Free play from here".into();
+        return "Opening complete — well done!".into();
     }
 
     let side = if state.turn() == Color::White { "White" } else { "Black" };
@@ -928,12 +1043,6 @@ fn compute_status(
     } else {
         format!("Computer thinking ({side}){check}")
     }
-}
-
-/// Persistent notice shown once the human leaves the book line.
-/// `move_num` is the full-move number (1-based); `book_san` is the book move that was expected.
-fn left_book_message(move_num: usize, book_san: &str) -> String {
-    format!("You left the book at move {move_num}: book was {book_san}")
 }
 
 /// Status message shown at the very start of a game.
@@ -955,8 +1064,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn left_book_message_format() {
-        assert_eq!(left_book_message(1, "d4"), "You left the book at move 1: book was d4");
-        assert_eq!(left_book_message(3, "Nf3"), "You left the book at move 3: book was Nf3");
+    fn status_after_book_line_ends_is_not_free_play() {
+        let g = GameState::new();
+        assert_eq!(compute_status(&g, Color::White, 10, 10), "Opening complete — well done!");
+        assert_eq!(compute_status(&g, Color::White, 0, 10), "Your turn (White)");
+        assert_eq!(compute_status(&g, Color::Black, 0, 10), "Computer thinking (White)");
+        // No opening (total 0) never reports completion.
+        assert_eq!(compute_status(&g, Color::White, 0, 0), "Your turn (White)");
     }
 }

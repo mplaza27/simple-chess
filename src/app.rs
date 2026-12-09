@@ -75,7 +75,12 @@ pub fn App() -> impl IntoView {
     // random variation from the same pack and re-mounts the board.
     let on_new_game = move || {
         let entries = game_entries.get_untracked();
-        if entries.len() <= 1 { return; }
+        // Only one variation in the pack: restart the same line (re-mount) rather
+        // than doing nothing, so "Try another variation" never looks dead.
+        if entries.len() <= 1 {
+            game_gen.update(|g| *g += 1);
+            return;
+        }
         let old_idx = game_entry_idx.get_untracked();
         let mut idx = random_index(entries.len());
         while idx == old_idx {
