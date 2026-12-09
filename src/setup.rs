@@ -30,6 +30,8 @@ use crate::families::{
     GroupKey,
 };
 use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
+use crate::trainer::load_progress;
+use crate::trainer_view::LearnHomeCards;
 
 #[cfg(target_arch = "wasm32")]
 use js_sys;
@@ -224,6 +226,8 @@ async fn submit_opening_request(_name: String) -> Result<(), String> {
 #[component]
 pub fn SetupScreen(
     on_start: impl Fn(Color, Opening, u16, Vec<OpeningEntry>, usize, GroupKey) + 'static,
+    on_start_drill: impl Fn(Color, usize) + 'static + Copy,
+    on_start_study: impl Fn(Color, usize) + 'static + Copy,
 ) -> impl IntoView {
 
     // ── Async load (needed for the random variation picker) ──────────────────
@@ -242,6 +246,7 @@ pub fn SetupScreen(
     };
     let rating      = RwSignal::new(1600u16);
     let custom_text = RwSignal::new(String::new());
+    let progress    = RwSignal::new(load_progress());
 
     // ── Action handlers ─────────────────────────────────────────────────────
     let start_opening = move || {
@@ -373,6 +378,15 @@ pub fn SetupScreen(
                         .collect_view()}
                 </div>
             </section>
+
+            // ── Repertoire Trainer (Learn Mode) ─────────────────────────────
+            <div style=format!("width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                <LearnHomeCards
+                    progress=progress
+                    on_start_drill=on_start_drill
+                    on_start_study=on_start_study
+                />
+            </div>
 
             // ── Hierarchy: what the player faces ────────────────────────────
             <section aria-labelledby="sc-browse" style=panel_style()>

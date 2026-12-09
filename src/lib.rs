@@ -32,3 +32,12 @@ pub mod theory;
 
 /// Opening theory in the game screen — Why card, Opening ideas, post-book advice.
 pub mod theory_view;
+
+/// Repertoire trainer data and opening trees.
+pub mod repertoire;
+
+/// Repertoire trainer engine and spaced repetition logic.
+pub mod trainer;
+
+/// Repertoire trainer UI views: Learn cards, drill screen, study mode.
+pub mod trainer_view;

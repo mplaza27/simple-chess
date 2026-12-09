@@ -19,26 +19,29 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
    - `src/setup.rs` — setup screen: "Your priorities" cards, collapsible sections per `Category`, request system UI (structure in `CLAUDE.md`)
    - `src/app.rs` — root component, phase management (Setup <-> Game)
 
-## Current State (after Phase 8 — Curated Packs + Request System)
+## Current State (after Repertoire Trainer "Learn" Mode)
 
-- **Phases 1–5 + Phase 8 complete and working.**
+- **Repertoire Trainer & Opening Trainer complete and working.**
+  - **Repertoire Trainer ("Learn" mode)**:
+    - `src/repertoire.rs`: Tree structures for White Queen's Gambit and Black Modern Defense. Every player move has a `because` thought process; every opponent reply has a `what_trying` description.
+    - `src/trainer.rs`: Mastery tracking (3 consecutive correct without hints = mastered), curriculum levels with unlock gating (>=90%), progress calculations, session generator, persistence via `simple-chess.progress.v1`.
+    - `src/trainer_view.rs`: Learn cards on Setup screen, interactive Drill mode with auto-hints on error, and Study walkthrough mode.
   - Basic chess, opening trainer, performance, Explorer API, rating slider
   - 6 curated opening packs from `families.rs` (4 featured: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
   - Double-move bug fixed (dual guards after each `await` in auto-play)
-  - **Phase 8**: 3,600+ opening browser removed. Curated list of opening
-    groups (6 playable packs, 5 requestable) with search autocomplete. Request system
-    via Formspree (rate-limited 2/week via localStorage). `SelectedEntry::Single` removed.
-- **51 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
-  - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout (selectors in `helpers.ts`)
-  - `navigation.spec.ts` — 7 tests (transitions, headers, round-trips)
-  - `game-screen.spec.ts` — 15 tests (board, buttons, hint square highlights)
-  - `openings.spec.ts` — 10 tests (QG + MD move sequences via featured packs, undo, deviation)
-- **36 Rust unit tests pass** (`~/.cargo/bin/cargo test`)
+- **189 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
+  - `trainer.spec.ts` — Learn home cards, drill with wrong move rejection + hint, Black flipped drill, level gating, study mode, reset progress
+  - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout
+  - `navigation.spec.ts` — transitions, headers, round-trips
+  - `game-screen.spec.ts` — board, buttons, hint square highlights, drill/practice modes, after-book advice
+  - `openings.spec.ts` — QG, MD, Pirc, KID, Italian, Caro-Kann move sequences, undo, deviation
+  - `theory.spec.ts` — Why cards, opening ideas, after-book advice
+- **93 Rust unit tests pass** (`PATH="$HOME/.cargo/bin:$PATH" cargo test`)
 - **Python venv** at `venv/` (created with `--without-pip`; stdlib-only scripts)
 - **App runs** at `localhost:8080` via `python3 serve.py`
-- Build: `~/.cargo/bin/trunk build --release`
+- Build: `PATH="$PATH:$HOME/.cargo/bin" trunk build --release`
 
-## What to Build Next: Phase 6 — Training Modes
+## What to Build Next
 
 ### PRD Section 11 — Training Modes
 - **Drill mode**: check book move *before* applying to game state. Wrong move →

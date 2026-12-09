@@ -26,12 +26,15 @@ use crate::board::ChessBoard;
 use crate::families::GroupKey;
 use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
+use crate::trainer_view::{TrainerDrillScreen, TrainerStudyScreen};
 
-/// The two phases the app can be in.
+/// The phases the app can be in.
 #[derive(Clone, Debug, PartialEq)]
 enum AppPhase {
     Setup,
     Game,
+    TrainerDrill { color: Color, level_idx: usize },
+    TrainerStudy { color: Color, line_idx: usize },
 }
 
 /// Root application component.
@@ -70,9 +73,19 @@ pub fn App() -> impl IntoView {
         phase.set(AppPhase::Game);
     };
 
-    // Called by ChessBoard when user clicks "← Setup".
+    // Called by ChessBoard or Trainer when user clicks "← Setup" / "← Back".
     let on_back = move || {
         phase.set(AppPhase::Setup);
+    };
+
+    // Called when user clicks "Continue Drill" on a repertoire card.
+    let on_start_drill = move |color: Color, level_idx: usize| {
+        phase.set(AppPhase::TrainerDrill { color, level_idx });
+    };
+
+    // Called when user clicks "Study Lines" on a repertoire card.
+    let on_start_study = move |color: Color, line_idx: usize| {
+        phase.set(AppPhase::TrainerStudy { color, line_idx });
     };
 
     // Called by ChessBoard when user clicks "New Game" — picks a different
@@ -104,6 +117,8 @@ pub fn App() -> impl IntoView {
                 AppPhase::Setup => view! {
                     <SetupScreen
                         on_start=on_start
+                        on_start_drill=on_start_drill
+                        on_start_study=on_start_study
                     />
                 }.into_any(),
 
@@ -119,6 +134,27 @@ pub fn App() -> impl IntoView {
                             group=game_group.get_untracked()
                             on_back=on_back
                             on_new_game=on_new_game
+                        />
+                    }.into_any()
+                },
+
+                AppPhase::TrainerDrill { color, level_idx } => {
+                    view! {
+                        <TrainerDrillScreen
+                            color=color
+                            level_idx=level_idx
+                            on_back=on_back
+                        />
+                    }.into_any()
+                },
+
+                AppPhase::TrainerStudy { color, line_idx } => {
+                    view! {
+                        <TrainerStudyScreen
+                            color=color
+                            line_idx=line_idx
+                            on_back=on_back
+                            on_drill=move |lvl| on_start_drill(color, lvl)
                         />
                     }.into_any()
                 },

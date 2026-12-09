@@ -247,6 +247,19 @@ Shown as autocomplete dropdown when user types ≥ 1 character:
 
 ---
 
+## 17. Repertoire Trainer ("Learn" Mode)
+
+- Gamified opening repertoire trainer allowing the user to master ONE opening for White (Queen's Gambit) and ONE for Black (Modern Defense).
+- **Curriculum & Levels**: Split into progressive levels with gating (level unlocks only after >=90% of its nodes are mastered).
+- **Mastery & Spaced Repetition**: Node is mastered after 3 consecutive correct answers without hints; mistakes and hints reset streak to 0.
+- **Thought Process**: Every player move provides a concrete "why" explanation (`because`); opponent moves explain strategic intent (`what_trying`).
+- **Drill & Study Modes**:
+  - Drill: Interactive board drilling weak nodes first, auto-rejecting wrong moves with automatic hint explanation.
+  - Study: Move-by-move walkthrough of both sides with thought annotations.
+- **Persistence**: Progress stored in localStorage under `simple-chess.progress.v1`.
+
+---
+
 ## 7. Success Criteria
 
 ### Already met (Phase 1 — Basic Chess)
