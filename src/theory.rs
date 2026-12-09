@@ -124,10 +124,6 @@ static QUEENS_GAMBIT_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
             kind: AdviceKind::Watch,
             text: "Watch out for Black's freeing pawn breaks ...c5 and ...e5. Keep sufficient tactical control over those critical squares.",
         },
-        AdviceItem {
-            kind: AdviceKind::Endgame,
-            text: "In the endgame, a backward c6 pawn can remain a long-term target, so keep your rooks pressing on it.",
-        },
     ],
 };
 
@@ -399,10 +395,6 @@ static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         AdviceItem {
             kind: AdviceKind::Break,
             text: "Execute the ...c5 pawn break to challenge White's d4 pawn and open the c-file for your rooks.",
-        },
-        AdviceItem {
-            kind: AdviceKind::Trade,
-            text: "Trade minor pieces when convenient; the side with less space usually benefits from exchanges.",
         },
         AdviceItem {
             kind: AdviceKind::Watch,
@@ -937,7 +929,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Nf3", "O-O", "Be2", "e5", "O-O", "Nc6", "d5", "Ne7", "Ne1", "Nd7"],
         annotation: Annotation {
-            explanation: "Black unblocks the f-pawn to prepare the unstoppable ...f5 advance.",
+            explanation: "Black unblocks the f-pawn to prepare the thematic ...f5 advance.",
             alternative: Some("9...Ne8 is another valid way to prepare ...f5."),
         },
     },
@@ -1056,7 +1048,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "f4", "O-O", "Nf3", "c5"],
         annotation: Annotation {
             explanation: "The thematic counter-strike: Black detonates the center with ...c5, exploiting White's lack of development.",
-            alternative: Some("6...Na6 is another way to develop the knight."),
+            alternative: None,
         },
     },
 
@@ -1065,7 +1057,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "kings-indian",
         moves: &["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Be2", "O-O", "Bg5"],
         annotation: Annotation {
-            explanation: "The Averbakh Variation: White prevents Black from playing an easy ...e5 because the d6 pawn would become loose after trades.",
+            explanation: "The Averbakh Variation: the bishop pins the f6 knight, so the usual ...e5 can be met by dxe5 dxe5 Qxd8 and the queens come off.",
             alternative: Some("6.Nf3 leads to the Classical Variation."),
         },
     },
@@ -1614,7 +1606,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5"],
         annotation: Annotation {
             explanation: "White captures the pawn, maintaining pressure on f7.",
-            alternative: Some("5.Bxd5 Nxd5 gives Black the bishop pair and open lines."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1684,7 +1676,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5"],
         annotation: Annotation {
             explanation: "The Capablanca Variation: Black develops the light-squared bishop outside the pawn chain before playing ...e6.",
-            alternative: Some("4...Nd7 (Karpov Variation) or 4...Nf6 (Tartakower Variation)."),
+            alternative: Some("4...Nd7 or 4...Nf6 are other ways to develop the knight."),
         },
     },
     LineAnnotation {
@@ -1692,7 +1684,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3"],
         annotation: Annotation {
             explanation: "White kicks the bishop and frees the e4 square for future piece coordination.",
-            alternative: Some("5.Nc5 or 5.Bd3 are rare."),
+            alternative: Some("Sidelines at move 5 are rare."),
         },
     },
     LineAnnotation {
@@ -1742,7 +1734,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "e5", "Bf5", "Nf3"],
         annotation: Annotation {
             explanation: "The Short System: White develops smoothly and prepares Be2 and O-O.",
-            alternative: Some("4.Nc3 or 4.h4 (Tal Variation) are sharper."),
+            alternative: Some("4.Nc3 or 4.h4 are sharper."),
         },
     },
     LineAnnotation {
@@ -1839,7 +1831,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
                 },
                 AdviceItem {
                     kind: AdviceKind::Watch,
-                    text: "Recapture Bxc4 and maintain control of the key e4 central square while blunting Black's f5 bishop.",
+                    text: "Do not forget to regain the pawn with Bxc4, and keep control of the key e4 square against Black's f5 bishop.",
                 },
                 AdviceItem {
                     kind: AdviceKind::Endgame,
@@ -1935,7 +1927,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "Nf3", "Bg7", "Be2", "O-O", "O-O", "c6", "a4", "a5"],
         after_book: AfterBook {
             position_character: "Quiet semi-open position with White holding more space in the center and Black possessing a rock-solid, harmonious defense.",
-            plan_summary: "Maneuver the knight to a6-b4 or prepare the ...e5 central break to equalize the space deficit.",
+            plan_summary: "Prepare the ...e5 central break to challenge White's space advantage in the center.",
             advice: &[
                 AdviceItem {
                     kind: AdviceKind::Break,
@@ -2384,6 +2376,16 @@ mod tests {
             // correct "half-open c-file" and "semi-open c-file".
             " open c-file",
             "Open c-file",
+            "Tal Variation",
+            "Karpov Variation",
+            "Tartakower Variation",
+            "6...Na6",
+            "bishop pair and open lines",
+            "5.Nc5",
+            "unstoppable ...f5",
+            "a6-b4",
+            "backward c6 pawn can remain",
+            "side with less space usually",
             "Scotch Gambit",
             "Ng3-h5",
             "5.e4 dxe4",
