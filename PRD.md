@@ -55,7 +55,9 @@ Shown on first load and after "Back to Setup" is pressed.
 
 1. **Side selector**: White | Black toggle buttons.
    - Determines which side the human controls and sets board orientation.
-2. **Available Opening Packs** (★ Featured): four curated packs — Queen's Gambit, Modern Defense, Italian Game, and Caro-Kann Defense.
+2. **Available Opening Packs**: six curated packs defined in `src/families.rs` (single source of truth with `Category` taxonomy: `VsE4`, `VsD4`, `Versatile`, `WhiteRepertoire`):
+   - **★ Featured Opening Packs** (priority): Queen's Gambit (White), Modern Defense (Black), Pirc Defense (Black), King's Indian Defense (Black).
+   - **More packs**: Italian Game (White), Caro-Kann Defense (Black).
    - Cards pinned at top. Click to select; "▶ Start Opening" becomes enabled.
    - Each pack randomly picks a variation from the matching dataset subset on game start.
 3. **Action buttons**:
@@ -64,9 +66,9 @@ Shown on first load and after "Back to Setup" is pressed.
 4. **Rating slider** (800–2500): configures opponent difficulty. Default 1600.
 5. **Request an Opening** section (replaces the full dataset browser):
    - Search box: hidden until user types ≥ 1 character.
-   - Autocomplete against a curated list of 10 well-known opening groups.
-   - Available groups (QG, MD, Italian Game, Caro-Kann) show "★ Available" — clicking one selects the featured pack.
-   - Unavailable groups show "Not yet available" — clicking shows a request panel.
+   - Autocomplete against a curated list of opening groups (6 playable packs from `families()` + 5 requestable openings).
+   - Available packs show "★ Available" — clicking one selects the pack.
+   - Unavailable openings show "Not yet available" — clicking shows a request panel.
    - "📩 Request something else" row → free-text request panel.
    - Rate-limited: max 2 requests per user per week (localStorage timestamps).
    - Global queue: developer manually closes requests by setting `REQUESTS_OPEN = false`.
@@ -218,36 +220,22 @@ Pressing Hint again hides the hint.
 ## 16. Featured Opening Packs + Curated Request System
 
 ### Available Packs (playable)
-Four curated "group" entries pinned at the top of the setup screen with a ★ star badge.
+Six curated pack entries defined in `src/families.rs` (the single source of truth for names, colors, blurbs, `GroupKey`, `Category` taxonomy, and matching filters).
 
-**Queen's Gambit Pack** (White)
-- Matches `name.starts_with("Queen's Gambit")` or `name.starts_with("Slav Defense")` or `name.starts_with("Semi-Slav Defense")`.
-- On game start: randomly selects one matching entry from the full loaded dataset.
+**Featured Opening Packs (`priority: true`)**:
+- **Queen's Gambit Pack** (White, `WhiteRepertoire`): matches `name.starts_with("Queen's Gambit")`, `name.starts_with("Slav Defense")`, or `name.starts_with("Semi-Slav Defense")`.
+- **Modern Defense Pack** (Black, `Versatile`): matches `name.starts_with("Modern Defense")` only (covers lines vs 1.e4, 1.d4, 1.c4, 1.Nf3).
+- **Pirc Defense Pack** (Black, `VsE4`): matches `name.starts_with("Pirc Defense")`.
+- **King's Indian Defense Pack** (Black, `VsD4`): matches `name.starts_with("King's Indian Defense")`.
 
-**Modern Defense Pack** (Black)
-- Matches `name.starts_with("Modern Defense")` or `name.starts_with("Pirc Defense")`.
-- Covers lines vs 1.e4, 1.d4, 1.c4, 1.Nf3.
+**More Packs (`priority: false`)**:
+- **Italian Game Pack** (White, `WhiteRepertoire`): matches `name.starts_with("Italian Game")`. Covers Giuoco Piano, Evans Gambit, Two Knights, and more.
+- **Caro-Kann Defense Pack** (Black, `VsE4`): matches `name.starts_with("Caro-Kann Defense")`. Covers Advance, Classical, Exchange, Panov, and more.
 
-**Italian Game Pack** (White)
-- Matches `name.starts_with("Italian Game")`.
-- Covers Giuoco Piano, Evans Gambit, Two Knights, and more.
-
-**Caro-Kann Defense Pack** (Black)
-- Matches `name.starts_with("Caro-Kann Defense")`.
-- Covers Advance, Classical, Exchange, Panov, and more.
-
-### Curated Request List (10 groups)
-Shown as autocomplete dropdown when user types ≥ 1 character. Static list in code:
-1. ★ Queen's Gambit — Available
-2. ★ Modern Defense — Available
-3. Sicilian Defense — Requestable
-4. Ruy Lopez — Requestable
-5. French Defense — Requestable
-6. ★ Caro-Kann Defense — Available
-7. King's Indian Defense — Requestable
-8. Nimzo-Indian Defense — Requestable
-9. ★ Italian Game — Available
-10. London System — Requestable
+### Curated Search / Request List
+Shown as autocomplete dropdown when user types ≥ 1 character:
+- Available packs (derived directly from `families()`): Queen's Gambit, Modern Defense, Pirc Defense, King's Indian Defense, Italian Game, Caro-Kann Defense.
+- Requestable openings: Sicilian Defense, Ruy Lopez, French Defense, Nimzo-Indian Defense, London System.
 
 ### Request System
 - `FORMSPREE_ENDPOINT: &str` — fill in after registering at formspree.io
