@@ -311,7 +311,7 @@ static ITALIAN_THEORY: FamilyTheory = FamilyTheory {
     ],
     plans_for_opponent: &[
         "Counter-attack White's e4 pawn with ...Nf6 (Two Knights Defense) or maintain central balance with ...Bc5.",
-        "Neutralize White's c4 bishop by playing ...Be6 or retreating to a7.",
+        "Neutralize White's c4 bishop by trading it with ...Be6; keep your own bishop safe with ...Ba7.",
         "Achieve the central counter-break ...d5 to contest the center on equal terms.",
         "Maneuver knights to e7 and g6 to support kingside defense and central control.",
     ],
@@ -376,7 +376,7 @@ static CARO_KANN_THEORY: FamilyTheory = FamilyTheory {
     typical_piece_placement: "Pawns on c6 and e6. Light-squared bishop on f5 or g4 (often exchanged for White's bishop on d3). Dark-squared bishop on e7. Knights on d7 and f6. King castled to g8.",
     common_mistakes: &[
         "Playing ...e6 before developing the light-squared bishop, turning the position into an inferior French Defense.",
-        "Trapping the f5-bishop after White plays h4-h5 in the Classical Variation.",
+        "Letting White trap the bishop with h4-h5 because ...h6 was not played.",
         "Neglecting the ...c5 break in the Advance Variation, allowing White to maintain an unshakeable space bind.",
         "Allowing White's knight to settle uncontested on the e5 outpost.",
     ],
@@ -1300,7 +1300,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "d6", "d4", "Nf6", "Nc3"],
         annotation: Annotation {
             explanation: "White develops the knight to protect the e4 pawn and control d5.",
-            alternative: Some("3.Bd3 defends e4 but blocks the d-pawn."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1449,7 +1449,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         family_id: "pirc",
         moves: &["e4", "d6", "d4", "Nf6", "Nc3", "g6", "Be3", "c6", "Qd2"],
         annotation: Annotation {
-            explanation: "White forms a battery on the c1-h6 diagonal, intending to trade off Black's g7 bishop with Bh6.",
+            explanation: "White forms a battery on the c1-h6 diagonal, intending Bh6 to trade off Black's bishop once it reaches g7.",
             alternative: Some("5.f3 supports e4 first."),
         },
     },
@@ -1664,7 +1664,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4"],
         annotation: Annotation {
             explanation: "White recaptures with the knight, establishing an active central piece.",
-            alternative: Some("4.Bc4 is an uncommon sideline."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -1680,7 +1680,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3"],
         annotation: Annotation {
             explanation: "White kicks the bishop and frees the e4 square for future piece coordination.",
-            alternative: Some("Sidelines at move 5 are rare."),
+            alternative: None,
         },
     },
     LineAnnotation {
@@ -2398,6 +2398,8 @@ mod tests {
             "5.Nc3 d6 transposes",
             "execute the ...c5 counter-break",
             "Use Rf7 followed by",
+            "blocks the d-pawn",
+            "retreating to a7",
         ];
 
         // Check all family overviews
