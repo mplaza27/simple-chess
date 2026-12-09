@@ -570,6 +570,69 @@ test.describe('Phone layout (375px)', () => {
     await expect(SEARCH(page)).toBeInViewport({ ratio: 1 });
     await expect(START(page)).toBeInViewport({ ratio: 1 });
   });
+
+  test('the sticky bar is full-bleed, so cards do not scroll past its sides', async ({ page }) => {
+    await gotoSetup(page);
+    await selectPack(page, PACKS[0]);
+    const bar = (await page.locator('.sc-action').boundingBox())!;
+    expect(bar.x).toBeCloseTo(0, 0);
+    expect(bar.width).toBeCloseTo(375, 0);
+  });
+
+  test('a Tab-focused control is never hidden behind the sticky bar', async ({ page }) => {
+    await gotoSetup(page);
+    await selectPack(page, PACKS[0]);
+    await expectTabFocusClearOfBar(page);
+  });
+});
+
+/**
+ * Presses Tab through the whole page and checks every focused control sits fully
+ * inside the viewport and does not overlap the `.sc-action` bar (the bar's own
+ * controls are skipped).
+ */
+async function expectTabFocusClearOfBar(page: Page) {
+  let visited = 0;
+  for (let i = 0; i < 80; i++) {
+    await page.keyboard.press('Tab');
+    const result = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      const bar = document.querySelector('.sc-action');
+      if (!el || el === document.body || !bar) return null;
+      if (bar.contains(el)) return { inBar: true };
+      const r = el.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      return {
+        inBar: false,
+        label: (el.textContent || el.getAttribute('aria-label') || el.tagName).slice(0, 40),
+        inViewport: r.top >= 0 && r.bottom <= window.innerHeight,
+        clearOfBar: r.bottom <= b.top + 0.5 || r.top >= b.bottom - 0.5,
+      };
+    });
+    if (!result || result.inBar) continue;
+    visited++;
+    expect(result.inViewport, `"${result.label}" is inside the viewport`).toBe(true);
+    expect(result.clearOfBar, `"${result.label}" is not covered by the bar`).toBe(true);
+  }
+  expect(visited, 'the loop reached many controls').toBeGreaterThan(30);
+}
+
+test.describe('Landscape phone layout (844x390)', () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+
+  test('Start is on screen right after tapping a card, in a sticky bar', async ({ page }) => {
+    await gotoSetup(page);
+    await selectPack(page, PACKS[0]);
+    await expect(page.locator('.sc-action')).toHaveCSS('position', 'sticky');
+    await expect(START(page)).toBeEnabled();
+    await expect(START(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('a Tab-focused control is never hidden behind the sticky bar', async ({ page }) => {
+    await gotoSetup(page);
+    await selectPack(page, PACKS[0]);
+    await expectTabFocusClearOfBar(page);
+  });
 });
 
 test.describe('Desktop layout', () => {

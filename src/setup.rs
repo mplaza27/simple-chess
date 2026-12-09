@@ -56,15 +56,24 @@ const FONT: &str        = "'Courier New', monospace";
 /// - Hover brightness is limited to devices that really hover, so a tap does
 ///   not leave the last card brighter.
 /// - `.sc-action` (selection summary + Start) is the in-flow block on desktop
-///   and a sticky bottom bar up to 640px wide, with safe-area padding. The long
-///   pack description is dropped there to keep the bar short.
+///   and a sticky bottom bar on phones (up to 640px wide, or up to 500px tall
+///   for landscape), with safe-area padding. The long pack description is
+///   dropped there to keep the bar short.
+/// - The bar is full-bleed: negative margins cancel the page gutter
+///   (`--sc-gutter`, set on the page div), so cards never scroll past its sides.
+/// - `scroll-padding-bottom` (bar height of about 6rem, plus the 5px focus
+///   ring) makes the browser scroll a Tab-focused control clear of the bar.
 const SETUP_CSS: &str = "\
 .sc-card:focus-visible,.sc-toggle:focus-visible,.sc-row:focus-visible,\
 .sc-btn:focus-visible,.sc-field:focus-visible{outline:3px solid #f0d9b5;outline-offset:2px;}\
 @media (hover:hover){.sc-card:hover,.sc-toggle:hover,.sc-row:hover{filter:brightness(1.2);}}\
-@media (max-width:640px){\
+@media (max-width:640px),(max-height:500px){\
+html{scroll-padding-bottom:7rem;}\
 .sc-action{position:sticky;bottom:0;z-index:10;box-sizing:border-box;background:#1a0e0a;\
-border-top:1px solid #6b3a2a;padding:0.6rem 0.75rem calc(0.6rem + env(safe-area-inset-bottom));}\
+width:calc(100% + 2 * var(--sc-gutter)) !important;max-width:none !important;\
+margin:0 calc(-1 * var(--sc-gutter));\
+border-top:1px solid #6b3a2a;\
+padding:0.6rem var(--sc-gutter) calc(0.6rem + env(safe-area-inset-bottom));}\
 .sc-desc{display:none;}}";
 
 // ── Request system constants ────────────────────────────────────────────────
@@ -278,9 +287,10 @@ pub fn SetupScreen(
     view! {
         <style>{SETUP_CSS}</style>
         <div style=format!(
-            "display:flex; flex-direction:column; align-items:center; \
+            "--sc-gutter:clamp(0.75rem, 3vw, 2rem); \
+             display:flex; flex-direction:column; align-items:center; \
              font-family:{FONT}; background:{BG}; \
-             min-height:100vh; padding:clamp(0.75rem, 3vw, 2rem); gap:1.25rem; color:{TEXT};"
+             min-height:100vh; padding:var(--sc-gutter); gap:1.25rem; color:{TEXT};"
         )>
 
             // ── Title ───────────────────────────────────────────────────────

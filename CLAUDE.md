@@ -105,7 +105,7 @@ Top to bottom the screen is:
    with the label and "N pack(s)". Sections holding a featured pack start expanded. Listed featured cards say "Featured", not "★".
    Collapsing uses `display:none`, so a collapsed card is not in the accessibility tree.
 4. `div.sc-action`: `role=status` selection summary ("Selected: X · you play Black" + description) and "▶ Start Opening".
-   Up to 640px wide it is a sticky bottom bar (safe-area padding, description hidden); wider, it stays in the page flow.
+   Up to 640px wide, or up to 500px tall (landscape phones), it is a full-bleed sticky bottom bar (safe-area padding, description hidden, `html{scroll-padding-bottom:7rem}` keeps Tab-focused controls clear of it); otherwise it stays in the page flow.
 5. "Request an Opening": search (`aria-label="Search openings"`), result rows (`button.sc-row`, show the category label), request panels.
 
 Every pack appears twice (priorities row and its section) and selection is mirrored: both cards are `aria-pressed="true"`.
@@ -168,7 +168,7 @@ Key constraints:
   (priorities row + its section), so scope `packCard(...)` to one region. Only `.sc-action` is selected by class (sticky-bar tests).
 - Other screens have no CSS classes/IDs — selectors use Unicode button text, ARIA roles, structural locators
 - Tests must not assume which variation is drawn: match the opening family prefix (`PackInfo.openingName`)
-- Phone tests use `test.use({ viewport: { width: 375, height: 800 } })`; Start is sticky there, so do not scroll to it
+- Phone tests use `test.use({ viewport: { width: 375, height: 800 } })`; Start is sticky there, so do not scroll to it; landscape tests use 844x390. `expectTabFocusClearOfBar` (setup-screen.spec.ts) guards focus visibility
 - `↩ Undo` uses `opacity:0.4` in style (not `disabled` attr) — check `toHaveAttribute('style', /opacity:0\.4/)`
 - Two-phase WASM load: heading appears first, then TSV data loads — `gotoSetup()` waits for hidden `[data-loaded="true"]` marker
 - No visible opening list — data loads invisibly for pack random picker only (a failed load shows an alert, see above)
