@@ -26,3 +26,6 @@ pub mod board;
 
 /// Root component — phase management (Setup ↔ Game).
 pub mod app;
+
+/// Opening theory content and move annotations.
+pub mod theory;
