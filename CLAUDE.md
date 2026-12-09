@@ -93,6 +93,30 @@ if current.outcome() != Outcome::InProgress { return; }
 The 3,600+ opening browser was removed. `setup.rs` now displays curated packs from `families.rs`
 (4 featured packs: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann; 5 requestable) and a Formspree-backed request form.
 
+### Setup screen structure (`setup.rs` + `families.rs`)
+`families.rs` is the single source of truth. `Category` (`PlayAsWhite`, `VsE4`, `VsD4`, `Versatile`)
+gives each pack its section heading (`label()`), its colour (`player_color()`, derived — a pack has no
+colour field) and the White first move it answers (`answers()`). `Family.covers` feeds the "Covers: …" line;
+`test_covers_match_dataset` requires each term to start a name segment (split on `:` / `,`) of a real TSV line.
+Top to bottom the screen is:
+1. Opponent rating slider (`#sc-rating`, labelled "Opponent Rating").
+2. `<section>` "Your priorities" (h2): the four `priority: true` packs as prominent cards, titled "★ Name".
+3. `<section>` "Browse by what you face" (h2): one `<section>` per `Category`, each `h3 > button.sc-toggle[aria-expanded][aria-controls]`
+   with the label and "N pack(s)". Sections holding a featured pack start expanded. Listed featured cards say "Featured", not "★".
+   Collapsing uses `display:none`, so a collapsed card is not in the accessibility tree.
+4. `div.sc-action`: `role=status` selection summary ("Selected: X · you play Black" + description) and "▶ Start Opening".
+   Up to 640px wide it is a sticky bottom bar (safe-area padding, description hidden); wider, it stays in the page flow.
+5. "Request an Opening": search (`aria-label="Search openings"`), result rows (`button.sc-row`, show the category label), request panels.
+
+Every pack appears twice (priorities row and its section) and selection is mirrored: both cards are `aria-pressed="true"`.
+A card is a `<button class="sc-card" aria-pressed>` with a visible "✓ Selected" text. Data load failure shows `role=alert`
+instead of the hidden `[data-loaded="true"]` marker; Start on a pack with no loaded lines shows a `role=alert` too.
+
+### CSS classes (setup screen)
+Styling is inline except `SETUP_CSS` in `setup.rs` (one `<style>` block): `sc-card`, `sc-toggle`, `sc-row`, `sc-btn`, `sc-field`
+(3px focus ring; hover brightness only inside `@media (hover:hover)`), `sc-action` (sticky bottom bar on phones) and
+`sc-desc` (hidden on phones). Other screens still have no classes.
+
 ### Key constants (top of `setup.rs`):
 - `FORMSPREE_ENDPOINT`: read at compile time via `option_env!("FORMSPREE_ENDPOINT")`. Set as env var
   before building (`export FORMSPREE_ENDPOINT=https://formspree.io/f/YOUR_ID`). When unset, the
@@ -139,11 +163,15 @@ npx playwright show-report     # after failures
 ```
 
 Key constraints:
-- No CSS classes/IDs anywhere — selectors use Unicode button text, ARIA roles, structural locators
-- Featured pack cards are `<div>` not `<button>` — use `page.getByText(...)` to click
+- Setup screen: prefer ARIA roles. Pack cards are `<button aria-pressed>`; use the `helpers.ts` helpers (`prioritiesRegion`,
+  `sectionRegion`, `sectionToggle`, `packCard`, `selectPack`, `PACKS`, `SECTIONS`) instead of raw text. A pack has two cards
+  (priorities row + its section), so scope `packCard(...)` to one region. Only `.sc-action` is selected by class (sticky-bar tests).
+- Other screens have no CSS classes/IDs — selectors use Unicode button text, ARIA roles, structural locators
+- Tests must not assume which variation is drawn: match the opening family prefix (`PackInfo.openingName`)
+- Phone tests use `test.use({ viewport: { width: 375, height: 800 } })`; Start is sticky there, so do not scroll to it
 - `↩ Undo` uses `opacity:0.4` in style (not `disabled` attr) — check `toHaveAttribute('style', /opacity:0\.4/)`
 - Two-phase WASM load: heading appears first, then TSV data loads — `gotoSetup()` waits for hidden `[data-loaded="true"]` marker
-- No visible opening list — data loads invisibly for pack random picker only
+- No visible opening list — data loads invisibly for pack random picker only (a failed load shows an alert, see above)
 - Auto-play delay is 500 ms + optional Explorer HTTP — use 8 s timeout on turn-change assertions
 - `boardCell(page, sq)` helper in `helpers.ts` converts algebraic notation to grid cell locator
 

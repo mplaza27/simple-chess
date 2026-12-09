@@ -113,7 +113,7 @@ pub fn family_for_group(key: GroupKey) -> Family {
         GroupKey::PircDefense => Family {
             key: GroupKey::PircDefense,
             name: "Pirc Defense",
-            covers: &["Austrian", "Classical", "150"],
+            covers: &["Austrian", "Classical", "150 Attack"],
             blurb: "Dynamic ...d6, ...Nf6, ...g6 setup against 1.e4",
             description: "★ Pirc Defense Pack — randomly selects from all Pirc Defense (...d6, ...Nf6, ...g6) lines. White plays realistic weighted-random responses.",
             category: Category::VsE4,
@@ -122,7 +122,7 @@ pub fn family_for_group(key: GroupKey) -> Family {
         GroupKey::KingsIndian => Family {
             key: GroupKey::KingsIndian,
             name: "King's Indian Defense",
-            covers: &["Classical", "Sämisch", "Fianchetto", "Four Pawns"],
+            covers: &["Classical", "Orthodox", "Sämisch", "Fianchetto", "Four Pawns"],
             blurb: "Aggressive hypermodern counterattack against 1.d4",
             description: "★ King's Indian Defense Pack — randomly selects from all King's Indian Defense lines. White plays realistic weighted-random responses.",
             category: Category::VsD4,
@@ -274,7 +274,9 @@ mod tests {
         assert_eq!(Category::VsD4.answers(), Some("1.d4"));
     }
 
-    /// Every "Covers:" term must name a line that really exists in the pack's data.
+    /// Every "Covers:" term must start a name segment of a line in the pack's data.
+    /// Segments are the parts of an opening name between ':' and ',', so "Classical"
+    /// is not satisfied by "Semi-Classical Variation".
     #[test]
     fn test_covers_match_dataset() {
         let names: Vec<&str> = [
@@ -294,7 +296,8 @@ mod tests {
             for &term in family.covers {
                 let found = names.iter().any(|&n| {
                     let e = OpeningEntry { eco: String::new(), name: n.into(), pgn: String::new() };
-                    entry_in_group(family.key, &e) && n.contains(term)
+                    entry_in_group(family.key, &e)
+                        && n.split([':', ',']).any(|segment| segment.trim().starts_with(term))
                 });
                 assert!(found, "{:?}: no dataset line matches cover '{}'", family.key, term);
             }

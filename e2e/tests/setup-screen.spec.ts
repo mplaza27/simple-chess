@@ -530,14 +530,54 @@ test.describe('Phone layout (375px)', () => {
   test('a pack can be selected and started on a phone', async ({ page }) => {
     await gotoSetup(page);
     await selectPack(page, PACKS.find(p => p.name === "King's Indian Defense")!);
-    await START(page).scrollIntoViewIfNeeded();
     await START(page).click();
     await waitForGameScreen(page);
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
   });
+
+  test('Start and the selection summary are on screen right after tapping a card, no scrolling', async ({ page }) => {
+    await gotoSetup(page);
+    const qg = PACKS.find(p => p.name === "Queen's Gambit")!;
+    const card = packCard(prioritiesRegion(page), qg.name);
+    // The card is already on screen, so tapping it needs no scroll.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    await card.click();
+
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(START(page)).toBeEnabled();
+    await expect(START(page)).toBeInViewport({ ratio: 1 });
+    const summary = page.getByText("Selected: Queen's Gambit · you play White");
+    await expect(summary).toBeInViewport({ ratio: 1 });
+
+    // Pinned to the bottom edge of the viewport, with room for a home indicator.
+    const box = (await START(page).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(800);
+    expect(box.y + box.height).toBeGreaterThan(800 - 40);
+    await expect(page.locator('.sc-action')).toHaveCSS('position', 'sticky');
+  });
+
+  test('the sticky bar does not cover the last card or the controls below it', async ({ page }) => {
+    await gotoSetup(page);
+    await selectPack(page, PACKS[0]);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const bar = (await page.locator('.sc-action').boundingBox())!;
+    const lastToggle = (await sectionToggle(page, SECTIONS.versatile).boundingBox())!;
+    const lastCard = (await packCard(sectionRegion(page, SECTIONS.versatile), 'Modern Defense').boundingBox())!;
+    expect(lastCard.y + lastCard.height).toBeLessThanOrEqual(bar.y);
+    expect(lastToggle.y + lastToggle.height).toBeLessThanOrEqual(bar.y);
+    await expect(SEARCH(page)).toBeInViewport({ ratio: 1 });
+    await expect(START(page)).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test.describe('Desktop layout', () => {
+  test('Start stays in the page flow, not in a sticky bar', async ({ page }) => {
+    await gotoSetup(page);
+    await expect(page.locator('.sc-action')).toHaveCSS('position', 'static');
+  });
+
   test('the four featured cards share one row', async ({ page }) => {
     await gotoSetup(page);
     const row = prioritiesRegion(page);

@@ -50,11 +50,22 @@ const MUTED: &str       = "#b3a08a";
 const ERROR: &str       = "#ff8a8a";
 const FONT: &str        = "'Courier New', monospace";
 
-/// Focus rings and hover feedback cannot be written as inline styles.
+/// Focus rings, hover feedback and the phone layout cannot be written as inline
+/// styles. The colours repeat `TEXT`, `BG` and `BORDER` above.
+///
+/// - Hover brightness is limited to devices that really hover, so a tap does
+///   not leave the last card brighter.
+/// - `.sc-action` (selection summary + Start) is the in-flow block on desktop
+///   and a sticky bottom bar up to 640px wide, with safe-area padding. The long
+///   pack description is dropped there to keep the bar short.
 const SETUP_CSS: &str = "\
 .sc-card:focus-visible,.sc-toggle:focus-visible,.sc-row:focus-visible,\
 .sc-btn:focus-visible,.sc-field:focus-visible{outline:3px solid #f0d9b5;outline-offset:2px;}\
-.sc-card:hover,.sc-toggle:hover,.sc-row:hover{filter:brightness(1.2);}";
+@media (hover:hover){.sc-card:hover,.sc-toggle:hover,.sc-row:hover{filter:brightness(1.2);}}\
+@media (max-width:640px){\
+.sc-action{position:sticky;bottom:0;z-index:10;box-sizing:border-box;background:#1a0e0a;\
+border-top:1px solid #6b3a2a;padding:0.6rem 0.75rem calc(0.6rem + env(safe-area-inset-bottom));}\
+.sc-desc{display:none;}}";
 
 // ── Request system constants ────────────────────────────────────────────────
 /// Formspree endpoint, read at compile time from the `FORMSPREE_ENDPOINT` env var.
@@ -356,8 +367,10 @@ pub fn SetupScreen(
             </section>
 
             // ── Selection summary + Start ───────────────────────────────────
-            <div style=format!("display:flex; flex-direction:column; align-items:center; \
-                                gap:0.6rem; width:100%; max-width:{PAGE_MAX_WIDTH};")>
+            <div class="sc-action" style=format!(
+                "display:flex; flex-direction:column; align-items:center; \
+                 gap:0.6rem; width:100%; max-width:{PAGE_MAX_WIDTH};"
+            )>
                 <div role="status" style=format!(
                     "color:{TEXT}; font-size:0.82rem; text-align:center; width:100%;"
                 )>
@@ -372,8 +385,8 @@ pub fn SetupScreen(
                                 <p style="margin:0 0 0.3rem 0; font-weight:bold;">
                                     {format!("Selected: {} · you play {side}", family.name)}
                                 </p>
-                                <p style=format!("margin:0; color:{ACCENT}; font-style:italic; \
-                                                  word-break:break-word;")>
+                                <p class="sc-desc" style=format!("margin:0; color:{ACCENT}; \
+                                                  font-style:italic; word-break:break-word;")>
                                     {family.description}
                                 </p>
                             }.into_any()
@@ -514,6 +527,7 @@ pub fn SetupScreen(
                                     state.selected.set(None);
                                     state.search_text.set(String::new());
                                     state.request_status.set(RequestStatus::Idle);
+                                    state.start_failed.set(false);
                                 }
                             >
                                 "📩 Request something else"
