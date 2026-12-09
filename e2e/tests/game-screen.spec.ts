@@ -343,7 +343,7 @@ test.describe('End of book line', () => {
     await playRestOfBookLine(page, 'black');
 
     await endPanel(page).getByRole('button', { name: '← Setup', exact: true }).click();
-    await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your priorities' })).toBeVisible();
   });
 });
 

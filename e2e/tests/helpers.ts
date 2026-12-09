@@ -53,6 +53,82 @@ export async function gotoSetup(page: Page): Promise<void> {
   await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
 }
 
+// ── Setup screen: opening packs ──────────────────────────────────────────────
+
+/** Section headings of the setup hierarchy (from `Category::label()` in families.rs). */
+export const SECTIONS = {
+  white: 'Play as White',
+  e4: 'Defend vs 1.e4 (Black)',
+  d4: 'Defend vs 1.d4 (Black)',
+  versatile: 'Versatile (Black, works vs 1.e4, 1.d4 and more)',
+} as const;
+
+export type PackInfo = {
+  name: string;
+  side: Side;
+  section: string;
+  featured: boolean;
+  /** Text after "Answers " on a Black card; null for White packs. */
+  answers: string | null;
+  /** Text after "Covers: " on the card. */
+  covers: string;
+  /** The started opening's name always begins like this, whichever variation is drawn. */
+  openingName: RegExp;
+};
+
+export const PACKS: PackInfo[] = [
+  { name: "Queen's Gambit", side: 'white', section: SECTIONS.white, featured: true, answers: null,
+    covers: "Queen's Gambit Declined · Queen's Gambit Accepted · Slav · Semi-Slav",
+    openingName: /^(Queen's Gambit|Slav Defense|Semi-Slav Defense)/ },
+  { name: 'Italian Game', side: 'white', section: SECTIONS.white, featured: false, answers: null,
+    covers: 'Giuoco Piano · Evans Gambit · Two Knights', openingName: /^Italian Game/ },
+  { name: 'Pirc Defense', side: 'black', section: SECTIONS.e4, featured: true, answers: '1.e4',
+    covers: 'Austrian · Classical · 150 Attack', openingName: /^Pirc Defense/ },
+  { name: 'Caro-Kann Defense', side: 'black', section: SECTIONS.e4, featured: false, answers: '1.e4',
+    covers: 'Advance · Classical · Exchange · Panov', openingName: /^Caro-Kann Defense/ },
+  { name: "King's Indian Defense", side: 'black', section: SECTIONS.d4, featured: true, answers: '1.d4',
+    covers: 'Classical · Orthodox · Sämisch · Fianchetto · Four Pawns', openingName: /^King's Indian Defense/ },
+  { name: 'Modern Defense', side: 'black', section: SECTIONS.versatile, featured: true,
+    answers: '1.e4, 1.d4 and more',
+    covers: 'Semi-Averbakh · Two Knights · Bishop Attack · Lizard', openingName: /^Modern Defense/ },
+];
+
+export const FEATURED_PACKS = PACKS.filter(p => p.featured);
+
+/** The "Your priorities" row. */
+export function prioritiesRegion(page: Page): Locator {
+  return page.getByRole('region', { name: 'Your priorities', exact: true });
+}
+
+/** One collapsible hierarchy section, found by its heading text. */
+export function sectionRegion(page: Page, label: string): Locator {
+  return page.getByRole('region', { name: label, exact: true });
+}
+
+/** The toggle button inside a section heading. */
+export function sectionToggle(page: Page, label: string): Locator {
+  return sectionRegion(page, label).getByRole('heading').getByRole('button');
+}
+
+/** A pack card inside `scope` (the whole page, the priorities row or a section). */
+export function packCard(scope: Page | Locator, name: string): Locator {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return scope.getByRole('button', { name: new RegExp(`^(?:★\\s*)?${escaped}`) });
+}
+
+/**
+ * Click a pack's card. By default featured packs are picked in "Your priorities"
+ * and the rest in their section; pass `via` to force one.
+ */
+export async function selectPack(
+  page: Page,
+  pack: PackInfo,
+  via: 'priorities' | 'section' = pack.featured ? 'priorities' : 'section',
+): Promise<void> {
+  const scope = via === 'priorities' ? prioritiesRegion(page) : sectionRegion(page, pack.section);
+  await packCard(scope, pack.name).click();
+}
+
 /**
  * Wait for the game screen to be visible (← Setup button is the canary).
  */
