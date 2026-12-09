@@ -57,18 +57,23 @@ const FONT: &str        = "'Courier New', monospace";
 ///   not leave the last card brighter.
 /// - `.sc-action` (selection summary + Start) is the in-flow block on desktop
 ///   and a sticky bottom bar on phones (up to 640px wide, or up to 500px tall
-///   for landscape), with safe-area padding. The long pack description is
-///   dropped there to keep the bar short.
+///   for touchscreen landscape via `pointer:coarse`), with safe-area padding.
+///   The long pack description is dropped there to keep the bar short.
 /// - The bar is full-bleed: negative margins cancel the page gutter
 ///   (`--sc-gutter`, set on the page div), so cards never scroll past its sides.
-/// - `scroll-padding-bottom` (bar height of about 6rem, plus the 5px focus
-///   ring) makes the browser scroll a Tab-focused control clear of the bar.
+/// - `scroll-padding-bottom`: portrait (9.5rem / ~152px) safely covers the invariant
+///   bar height (~110-120px at 320px width with a wrapped summary line and 44px
+///   button) plus the 5px focus ring with ample slack. Landscape phones (6.5rem /
+///   ~104px) cover the single-line ~94px bar while preserving vertical space in short
+///   viewports (e.g. 390px). The TSV failure alert is placed outside `.sc-action` in
+///   normal flow so the bar height never grows.
 const SETUP_CSS: &str = "\
 .sc-card:focus-visible,.sc-toggle:focus-visible,.sc-row:focus-visible,\
 .sc-btn:focus-visible,.sc-field:focus-visible{outline:3px solid #f0d9b5;outline-offset:2px;}\
 @media (hover:hover){.sc-card:hover,.sc-toggle:hover,.sc-row:hover{filter:brightness(1.2);}}\
-@media (max-width:640px),(max-height:500px){\
-html{scroll-padding-bottom:7rem;}\
+@media (max-width:640px){html{scroll-padding-bottom:9.5rem;}}\
+@media (min-width:641px) and (max-height:500px) and (pointer:coarse){html{scroll-padding-bottom:6.5rem;}}\
+@media (max-width:640px), ((max-height:500px) and (pointer:coarse)){\
 .sc-action{position:sticky;bottom:0;z-index:10;box-sizing:border-box;background:#1a0e0a;\
 width:calc(100% + 2 * var(--sc-gutter)) !important;max-width:none !important;\
 margin:0 calc(-1 * var(--sc-gutter));\
@@ -376,6 +381,17 @@ pub fn SetupScreen(
                     .collect_view()}
             </section>
 
+            // ── Error alert (in normal flow above the action bar) ───────────
+            {move || state.start_failed.get().then(|| view! {
+                <p role="alert" style=format!(
+                    "color:{ERROR}; margin:0; font-size:0.82rem; text-align:center; \
+                     width:100%; max-width:{PAGE_MAX_WIDTH};"
+                )>
+                    "⚠ No lines could be loaded for this pack. If the opening data is \
+                     still loading wait a moment, otherwise reload the page."
+                </p>
+            })}
+
             // ── Selection summary + Start ───────────────────────────────────
             <div class="sc-action" style=format!(
                 "display:flex; flex-direction:column; align-items:center; \
@@ -408,13 +424,6 @@ pub fn SetupScreen(
                         }.into_any(),
                     }}
                 </div>
-                {move || state.start_failed.get().then(|| view! {
-                    <p role="alert" style=format!("color:{ERROR}; margin:0; font-size:0.82rem; \
-                                                   text-align:center;")>
-                        "⚠ No lines could be loaded for this pack. If the opening data is \
-                         still loading wait a moment, otherwise reload the page."
-                    </p>
-                })}
                 <button
                     type="button"
                     class="sc-btn"

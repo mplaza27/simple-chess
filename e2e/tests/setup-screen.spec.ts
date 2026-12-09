@@ -579,9 +579,39 @@ test.describe('Phone layout (375px)', () => {
     expect(bar.width).toBeCloseTo(375, 0);
   });
 
-  test('a Tab-focused control is never hidden behind the sticky bar', async ({ page }) => {
+  test('a Tab-focused control is never hidden behind the sticky bar (normal state)', async ({ page }) => {
     await gotoSetup(page);
     await selectPack(page, PACKS[0]);
+    await expectTabFocusClearOfBar(page);
+  });
+
+  test('a Tab-focused control is never hidden behind the sticky bar (error state)', async ({ page }) => {
+    await page.route('**/openings/*.tsv', route => route.abort());
+    await page.goto('/');
+    await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
+    await selectPack(page, PACKS[0]);
+    await START(page).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'No lines could be loaded for this pack' })).toBeVisible();
+    await expectTabFocusClearOfBar(page);
+  });
+});
+
+test.describe('Small phone layout (320x568)', () => {
+  test.use({ viewport: { width: 320, height: 568 } });
+
+  test('a Tab-focused control is never hidden behind the sticky bar (normal state)', async ({ page }) => {
+    await gotoSetup(page);
+    await selectPack(page, PACKS.find(p => p.name === "King's Indian Defense")!);
+    await expectTabFocusClearOfBar(page);
+  });
+
+  test('a Tab-focused control is never hidden behind the sticky bar (error state)', async ({ page }) => {
+    await page.route('**/openings/*.tsv', route => route.abort());
+    await page.goto('/');
+    await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
+    await selectPack(page, PACKS.find(p => p.name === "King's Indian Defense")!);
+    await START(page).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'No lines could be loaded for this pack' })).toBeVisible();
     await expectTabFocusClearOfBar(page);
   });
 });
@@ -618,7 +648,7 @@ async function expectTabFocusClearOfBar(page: Page) {
 }
 
 test.describe('Landscape phone layout (844x390)', () => {
-  test.use({ viewport: { width: 844, height: 390 } });
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
 
   test('Start is on screen right after tapping a card, in a sticky bar', async ({ page }) => {
     await gotoSetup(page);
@@ -638,6 +668,13 @@ test.describe('Landscape phone layout (844x390)', () => {
 test.describe('Desktop layout', () => {
   test('Start stays in the page flow, not in a sticky bar', async ({ page }) => {
     await gotoSetup(page);
+    await expect(page.locator('.sc-action')).toHaveCSS('position', 'static');
+  });
+
+  test('short desktop window (fine pointer) keeps Start in page flow, not sticky', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 480 });
+    await gotoSetup(page);
+    await selectPack(page, PACKS[0]);
     await expect(page.locator('.sc-action')).toHaveCSS('position', 'static');
   });
 
