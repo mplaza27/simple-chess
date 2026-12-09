@@ -7,7 +7,10 @@
 //! - Training modes: Drill (wrong moves blocked) & Practice (any legal move, then deviation feedback)
 //! - Learn mode STOPS at the end of the book: when the line is complete or the human
 //!   leaves it, there is no computer reply and the board is locked; an end-state panel
-//!   (`EndStatePanel`) offers Undo / Try another variation / Back to Setup.
+//!   (`EndStatePanel`) shows the post-book strategy advice and offers
+//!   Undo / Try another variation / Back to Setup.
+//! - Opening theory (`theory_view`): collapsible "Opening ideas" under the header and a
+//!   "Why this move" card under the move list.
 //! - Last-move highlight (warm gold)
 //! - Move list in SAN notation with book line highlighted
 //! - Captured pieces and material balance display
@@ -18,10 +21,13 @@ use leptos::task::spawn_local;
 use gloo_timers::future::TimeoutFuture;
 use shakmaty::{Color, Role, Square};
 
+use crate::families::GroupKey;
 use crate::game::{
     book_end, fullmove_number, pair_moves, BookEnd, GameState, MoveRecord, Outcome, TrainingMode,
 };
 use crate::openings::{Opening, OpeningMove};
+use crate::theory::{after_book, family_theory, AfterBook};
+use crate::theory_view::{theory_id, why_content, AfterBookAdvice, AfterBookSummary, OpeningIdeas, WhyCard};
 
 // ── Colour palette ─────────────────────────────────────────────────────────
 const LIGHT_SQ:       &str = "#f0d9b5"; // cream — light squares
@@ -32,12 +38,12 @@ const HINT_FROM:      &str = "#7b61ff"; // violet — hint: piece to move
 const HINT_TO:        &str = "#a599ff"; // light violet — hint: destination
 const LAST_MOVE_FROM: &str = "#d9be8c"; // warm gold — last move origin
 const LAST_MOVE_TO:   &str = "#e3caa1"; // warm gold — last move destination
-const BORDER:         &str = "#6b3a2a";
-const ACCENT:         &str = "#c9a96e";
+pub(crate) const BORDER:         &str = "#6b3a2a";
+pub(crate) const ACCENT:         &str = "#c9a96e";
 const BG:             &str = "#1a0e0a";
-const PANEL:          &str = "#2a1a12";
+pub(crate) const PANEL:          &str = "#2a1a12";
 const BTN_BG:         &str = "#6b3a2a";
-const TEXT:           &str = "#f0d9b5";
+pub(crate) const TEXT:           &str = "#f0d9b5";
 
 // ── Hint state ─────────────────────────────────────────────────────────────
 
@@ -93,6 +99,8 @@ fn sq_file_rank(sq: Square) -> (u8, u8) {
 /// - `opening`: if `Some`, the computer follows this line and hints/training modes are available.
 ///   If `None`, it's free play (no auto-play, no hints).
 /// - `rating`: opponent rating level.
+/// - `group`: the opening pack being played; selects the theory shown (Why card, Opening
+///   ideas, post-book advice). `None` falls back to generic tips.
 /// - `on_back`: called when the user clicks "Back to Setup."
 /// - `on_new_game`: called when user clicks "New Game".
 #[component]
@@ -104,6 +112,8 @@ pub fn ChessBoard(
     /// Opponent rating level (reserved for Explorer API use).
     #[allow(unused)]
     rating: u16,
+    /// The opening pack being played, if known.
+    group: Option<GroupKey>,
     /// Callback fired when user wants to return to the setup screen.
     on_back: impl Fn() + 'static,
     /// Callback fired when user clicks "New Game" — app picks a new variation
@@ -116,6 +126,11 @@ pub fn ChessBoard(
     let selected       = RwSignal::new(Option::<Square>::None);
     let reachable      = RwSignal::new(Vec::<Square>::new());
     let status_msg     = RwSignal::new(initial_status(player_color, &opening, 0));
+
+    // The game screen replaces the (often scrolled) setup screen: start at the top so a
+    // landscape phone does not land past the header and the board. Runs after mount.
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| window().scroll_to_with_x_and_y(0.0, 0.0));
 
     // Training mode: Drill (default) or Practice.
     let training_mode  = RwSignal::new(TrainingMode::Drill);
@@ -156,6 +171,9 @@ pub fn ChessBoard(
     // fighting the borrow checker. StoredValue is Leptos's way of storing
     // arbitrary non-reactive data inside the reactive system.
     let opening_sv = StoredValue::new(opening);
+
+    // Theory family id for this pack (fixed for this mount).
+    let theory_family: Option<&'static str> = group.map(theory_id);
 
     // Length of the book line (0 when there is no opening). Fixed for this mount.
     let total_moves = opening_sv.with_value(|op| op.as_ref().map(|o| o.moves.len()).unwrap_or(0));
@@ -669,6 +687,19 @@ pub fn ChessBoard(
         view! { <span /> }.into_any()
     };
 
+    // ── Opening theory (only in opening mode) ─────────────────────────────
+    // Collapsible "Opening ideas" under the header, "Why this move" under the move list.
+    let ideas_view = theory_family
+        .and_then(family_theory)
+        .filter(|_| has_opening)
+        .map(|theory| view! { <OpeningIdeas theory=theory /> });
+    let why_view = has_opening.then(|| view! {
+        <WhyCard content=move || {
+            let sans: Vec<String> = move_history.get().into_iter().map(|m| m.san).collect();
+            why_content(theory_family, &sans)
+        } />
+    });
+
     // ── Move list renderer ────────────────────────────────────────────────
     let move_list_view = move || {
         let hist = move_history.get();
@@ -813,6 +844,9 @@ pub fn ChessBoard(
             // Opening ECO + name + move counter (opening mode only)
             {op_header}
 
+            // Collapsible family theory (opening mode only)
+            {ideas_view}
+
             // Status bar
             <div style=format!(
                 "color:{TEXT}; font-size:0.85rem; letter-spacing:0.06em; \
@@ -875,15 +909,24 @@ pub fn ChessBoard(
 
             // End-state panel: shown when the book line is complete or the human
             // left the book. Learn mode stops here: no computer reply, board locked.
-            {move || end_state().map(|es: BookEnd| view! {
-                <EndStatePanel
-                    title=es.title()
-                    // Strategy advice slot: a later task will pass `advice=text` here
-                    // (a String). Omitted for now, so no advice is rendered.
-                    on_undo=do_undo
-                    on_new_game=move || on_new_game_sv.with_value(|f| f())
-                    on_back=move || on_back_sv.with_value(|f| f())
-                />
+            {move || end_state().map(|es: BookEnd| {
+                // Post-book advice for the line played so far (generic family advice
+                // when the exact line has none). Computed once, when the end state first
+                // appears: `move_history` is read untracked so later history changes do
+                // not rebuild the panel (render effects run after the handler that set
+                // the index and the history, so the last move is already in the list).
+                let sans: Vec<String> = move_history.get_untracked().into_iter().map(|m| m.san).collect();
+                let refs: Vec<&str> = sans.iter().map(String::as_str).collect();
+                let after = theory_family.and_then(|id| after_book(id, &refs));
+                view! {
+                    <EndStatePanel
+                        title=es.title()
+                        after=after
+                        on_undo=do_undo
+                        on_new_game=move || on_new_game_sv.with_value(|f| f())
+                        on_back=move || on_back_sv.with_value(|f| f())
+                    />
+                }
             })}
 
             // Move list panel
@@ -898,6 +941,9 @@ pub fn ChessBoard(
             >
                 {move_list_view}
             </div>
+
+            // Why this move (opening mode only)
+            {why_view}
 
             // Control buttons row
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center; max-width:min(90vw, 540px);">
@@ -957,21 +1003,20 @@ pub fn ChessBoard(
 // ── End-state panel ────────────────────────────────────────────────────────
 
 /// Persistent panel shown once learning has stopped (book line complete, or the
-/// human left the book). Offers the three ways forward and has a named slot for
-/// strategy advice.
+/// human left the book). Shows the post-book strategy advice and offers the three
+/// ways forward.
 ///
 /// ## Props
 /// - `title`: headline, e.g. "Book line complete" or
 ///   "You left the book at move N (book was X)" (see `BookEnd::title`).
-/// - `advice`: optional strategy advice text for the position (`advice=text` at the
-///   call site). Rendered under the title when given, nothing when omitted.
-///   Nothing fills it yet.
+/// - `after`: post-book guidance for the line (position character, plan, badged advice
+///   items). `None` (unknown family) renders just the title and buttons.
 /// - `on_undo` / `on_new_game` / `on_back`: Undo, "Try another variation" and
 ///   "← Setup" button actions.
 #[component]
 fn EndStatePanel(
     title: String,
-    #[prop(optional)] advice: Option<String>,
+    after: Option<&'static AfterBook>,
     on_undo: impl Fn() + 'static,
     on_new_game: impl Fn() + 'static,
     on_back: impl Fn() + 'static,
@@ -993,14 +1038,14 @@ fn EndStatePanel(
              min-height:44px; border-radius:3px; touch-action:manipulation;"
         )
     };
-    let advice_view = advice.map(|text| view! {
-        <p style=format!("color:{TEXT}; font-size:0.8rem; margin:0; line-height:1.4;")>{text}</p>
-    });
+    let summary_view = after.map(|a| view! { <AfterBookSummary after=a /> });
+    let advice_view = after.map(|a| view! { <AfterBookAdvice after=a /> });
 
+    // The group holds everything, buttons included. Only the short heading + summary sit
+    // in the polite live region; the advice list is outside it so it is not read out.
     view! {
         <div
-            role="status"
-            aria-live="polite"
+            role="group"
             aria-label="Training result"
             style=format!(
                 "display:flex; flex-direction:column; align-items:center; gap:0.5rem; \
@@ -1009,9 +1054,16 @@ fn EndStatePanel(
                  border-radius:3px;"
             )
         >
-            <h2 style=format!("color:{TEXT}; font-size:0.95rem; margin:0; letter-spacing:0.04em;")>
-                {title}
-            </h2>
+            <div
+                role="status"
+                aria-live="polite"
+                style="display:flex; flex-direction:column; align-items:center; gap:0.5rem; width:100%;"
+            >
+                <h2 style=format!("color:{TEXT}; font-size:0.95rem; margin:0; letter-spacing:0.04em;")>
+                    {title}
+                </h2>
+                {summary_view}
+            </div>
             {advice_view}
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center;">
                 <button node_ref=first_btn style=btn(BTN_BG, TEXT) on:click=move |_| on_undo()>"↩ Undo"</button>

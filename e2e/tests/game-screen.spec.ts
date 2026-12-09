@@ -1,4 +1,5 @@
-import { test, expect, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { gotoSetup, waitForGameScreen, boardCell, findHintedSquares, readBookMove, nonBookMove, playMove, Side, BookMove } from './helpers';
 
 // Board square color constants (must match board.rs)
@@ -68,8 +69,8 @@ async function startCKAsBlack(page: Parameters<typeof gotoSetup>[0]) {
 }
 
 
-/** The end-state panel (book line complete / left the book): a polite live region. */
-const endPanel = (page: Page) => page.getByRole('status', { name: 'Training result' });
+/** The end-state panel (book line complete / left the book). Only its heading + summary are a polite live region. */
+const endPanel = (page: Page) => page.getByRole('group', { name: 'Training result' });
 const moveList = (page: Page) => page.getByRole('region', { name: 'Move list' });
 
 /**
@@ -90,11 +91,19 @@ async function playRestOfBookLine(page: Page, side: Side) {
 async function expectLearningStopped(page: Page, side: Side) {
   const panel = endPanel(page);
   // Announced to screen readers, and keyboard focus moves to the first button.
-  await expect(panel).toHaveAttribute('aria-live', 'polite');
+  const live = panel.getByRole('status');
+  await expect(live).toHaveAttribute('aria-live', 'polite');
+  await expect(live.getByRole('heading')).toBeVisible();
+  // The long advice list is NOT inside the live region (only heading + short summary are).
+  await expect(live.getByRole('list', { name: 'Strategic advice' })).toHaveCount(0);
+  await expect(live.getByRole('button')).toHaveCount(0);
   await expect(panel.getByRole('button', { name: '↩ Undo', exact: true })).toBeFocused();
   await expect(panel.getByRole('button', { name: '↩ Undo', exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Try another variation', exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: '← Setup', exact: true })).toBeVisible();
+
+  // Post-book strategy advice (theory) fills the panel: at least one badged item.
+  await expect(panel.getByRole('list', { name: 'Strategic advice' }).getByRole('listitem').first()).toBeVisible();
 
   // The control row gives up its copies (exactly one visible Undo / Setup, no New Game), hint is gone.
   await expect(page.getByRole('button', { name: '↩ Undo' })).toHaveCount(1);

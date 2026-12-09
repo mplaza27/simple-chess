@@ -29,3 +29,6 @@ pub mod app;
 
 /// Opening theory content and move annotations.
 pub mod theory;
+
+/// Opening theory in the game screen — Why card, Opening ideas, post-book advice.
+pub mod theory_view;
