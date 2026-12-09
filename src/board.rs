@@ -121,6 +121,10 @@ pub fn ChessBoard(
     // True once the human plays a move that isn't in the opening line.
     let deviated       = RwSignal::new(false);
 
+    // "You left the book at move N: book was X" — shown (in both modes) for as
+    // long as `deviated` is true. Cleared when undo restores a non-deviated state.
+    let left_book      = RwSignal::new(Option::<String>::None);
+
     // Three-stage hint: Off → Piece (from-sq only) → Full (from+to).
     let hint_state     = RwSignal::new(HintState::Off);
 
@@ -334,7 +338,8 @@ pub fn ChessBoard(
 
                 if deviation_happened {
                     let move_num = (new_idx / 2) + 1;
-                    status_msg.set(format!("You played {san}. Book move was {book_san}. (Left book at move {move_num})"));
+                    left_book.set(Some(left_book_message(move_num, &book_san)));
+                    status_msg.set(format!("You played {san}. Book move was {book_san}."));
                 } else {
                     status_msg.set(compute_status(&state, player_color, new_idx, total, dev));
                 }
@@ -494,6 +499,13 @@ pub fn ChessBoard(
                              cursor:pointer; aspect-ratio:1; touch-action:manipulation;"
                         )
                         on:click=move |_| on_square_click(sq)
+                        on:keydown=move |ev| {
+                            let key = ev.key();
+                            if key == "Enter" || key == " " {
+                                ev.prevent_default();
+                                on_square_click(sq);
+                            }
+                        }
                     >
                         {dot_html}
                         {ring_html}
@@ -544,7 +556,7 @@ pub fn ChessBoard(
     let hint_btn = if has_opening {
         view! {
             <button
-                aria-label="Get a hint for the next book move"
+                title="Get a hint for the next book move"
                 style=move || {
                     let bg = match hint_state.get() {
                         HintState::Off   => BTN_BG,
@@ -579,7 +591,7 @@ pub fn ChessBoard(
     let mode_btn = if has_opening {
         view! {
             <button
-                aria-label="Toggle training mode between Drill and Practice"
+                title="Toggle training mode between Drill and Practice"
                 style=move || {
                     let mode = training_mode.get();
                     let border_color = if mode == TrainingMode::Drill { ACCENT } else { "#8bc34a" };
@@ -741,6 +753,17 @@ pub fn ChessBoard(
                 {move || status_msg.get()}
             </div>
 
+            // Persistent "left the book" notice (both training modes)
+            {move || left_book.get().filter(|_| deviated.get()).map(|msg| view! {
+                <div style=format!(
+                    "color:{TEXT}; font-size:0.8rem; padding:0.3rem 0.9rem; \
+                     border:1px solid #8bc34a; background:{PANEL}; \
+                     max-width:min(90vw, 540px); text-align:center; box-sizing:border-box;"
+                )>
+                    {msg}
+                </div>
+            })}
+
             // Opponent material bar (top)
             {move || render_player_bar(opponent_color, true)}
 
@@ -807,7 +830,7 @@ pub fn ChessBoard(
                 {hint_btn}
 
                 <button
-                    aria-label="Start new game with different opening variation"
+                    title="Start new game with different opening variation"
                     style=format!(
                         "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
                          padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
@@ -820,7 +843,7 @@ pub fn ChessBoard(
                 </button>
 
                 <button
-                    aria-label="Undo last move"
+                    title="Undo last move"
                     style=move || {
                         let empty = history.get().is_empty();
                         let opacity = if empty { "opacity:0.4; cursor:default;" } else { "" };
@@ -839,6 +862,7 @@ pub fn ChessBoard(
                             game.set(g);
                             op_move_idx.set(idx);
                             deviated.set(dev);
+                            if !dev { left_book.set(None); }
                             move_history.set(hist);
                             last_move.set(prev_last);
                             hint_state.set(HintState::Off);
@@ -853,7 +877,7 @@ pub fn ChessBoard(
                 </button>
 
                 <button
-                    aria-label="Back to setup screen"
+                    title="Back to setup screen"
                     style=format!(
                         "background:{PANEL}; color:{ACCENT}; border:1px solid {BORDER}; \
                          padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
@@ -889,7 +913,7 @@ fn compute_status(
     }
 
     if deviated {
-        return "Opponent deviated — free play from here".into();
+        return "Free play from here — no more book replies".into();
     }
 
     if total > 0 && idx >= total {
@@ -906,6 +930,12 @@ fn compute_status(
     }
 }
 
+/// Persistent notice shown once the human leaves the book line.
+/// `move_num` is the full-move number (1-based); `book_san` is the book move that was expected.
+fn left_book_message(move_num: usize, book_san: &str) -> String {
+    format!("You left the book at move {move_num}: book was {book_san}")
+}
+
 /// Status message shown at the very start of a game.
 fn initial_status(player_color: Color, opening: &Option<Opening>, _idx: usize) -> String {
     let side = if player_color == Color::White { "White" } else { "Black" };
@@ -917,5 +947,16 @@ fn initial_status(player_color: Color, opening: &Option<Opening>, _idx: usize) -
         }
     } else {
         "White to move".into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn left_book_message_format() {
+        assert_eq!(left_book_message(1, "d4"), "You left the book at move 1: book was d4");
+        assert_eq!(left_book_message(3, "Nf3"), "You left the book at move 3: book was Nf3");
     }
 }

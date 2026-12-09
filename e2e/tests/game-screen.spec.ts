@@ -121,6 +121,74 @@ test.describe('Training modes', () => {
 
     // Board accepts the move, status shows deviation feedback with SAN
     await expect(page.getByText(/You played e4\. Book move was d4/)).toBeVisible();
+    // Persistent "left the book" notice
+    await expect(page.getByText('You left the book at move 1: book was d4')).toBeVisible();
+  });
+
+  test('in Drill mode, a non-book move is rejected and no "left the book" notice appears', async ({ page }) => {
+    await startQGAsWhite(page);
+    await boardCell(page, 'e2').click();
+    await boardCell(page, 'e4').click();
+
+    await expect(page.getByText('Not the book move — try again')).toBeVisible();
+    await expect(page.getByText(/You left the book/)).toHaveCount(0);
+    // e4 was not played: e2 still holds the pawn
+    await expect(boardCell(page, 'e2')).toHaveAttribute('aria-label', /white pawn/);
+  });
+
+  test('"left the book" notice stays visible after switching back to Drill', async ({ page }) => {
+    await startQGAsWhite(page);
+    await page.getByRole('button', { name: '🎯 Drill' }).click();
+    await boardCell(page, 'e2').click();
+    await boardCell(page, 'e4').click();
+    await expect(page.getByText('You left the book at move 1: book was d4')).toBeVisible();
+
+    await page.getByRole('button', { name: '📖 Practice' }).click();
+    await expect(page.getByRole('button', { name: '🎯 Drill' })).toBeVisible();
+    await expect(page.getByText('You left the book at move 1: book was d4')).toBeVisible();
+
+    // Undo restores the on-book position and clears the notice
+    await page.getByRole('button', { name: '↩ Undo' }).click();
+    await expect(page.getByText(/You left the book/)).toHaveCount(0);
+  });
+});
+
+// ── Opening name header ───────────────────────────────────────────────────────
+
+test.describe('Opening name header', () => {
+  test('opening name and move counter are shown above the board', async ({ page }) => {
+    await startQGAsWhite(page);
+    const name = page.getByText(/Queen's Gambit/).first();
+    await expect(name).toBeVisible();
+    await expect(page.getByText(/move 0\/\d+/)).toBeVisible();
+
+    const nameBox = await name.boundingBox();
+    const boardBox = await boardCell(page, 'a8').boundingBox();
+    expect(nameBox).not.toBeNull();
+    expect(boardBox).not.toBeNull();
+    expect(nameBox!.y).toBeLessThan(boardBox!.y);
+  });
+});
+
+// ── Accessibility ─────────────────────────────────────────────────────────────
+
+test.describe('Accessibility', () => {
+  test('buttons keep their visible text as accessible name', async ({ page }) => {
+    await startQGAsWhite(page);
+    for (const name of ['New Game', '↩ Undo', '← Setup', '🎯 Drill', '💡 Hint']) {
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+  });
+
+  test('squares can be selected and moved with Enter and Space', async ({ page }) => {
+    await startQGAsWhite(page);
+    await boardCell(page, 'd2').focus();
+    await page.keyboard.press('Enter');
+    await boardCell(page, 'd4').focus();
+    await page.keyboard.press('Space');
+
+    await expect(boardCell(page, 'd4')).toHaveAttribute('aria-label', /white pawn/);
+    await expect(boardCell(page, 'd4')).toHaveAttribute('style', new RegExp(`background:${LAST_MOVE_TO.replace('#', '\\#')}`));
   });
 });
 
@@ -254,6 +322,36 @@ test.describe('Hint highlights — Black (MD/Pirc)', () => {
     await to!.click();
 
     await expect(page.getByRole('button', { name: '💡 Hint' })).toBeVisible();
+  });
+});
+
+// ── Board orientation — Black ─────────────────────────────────────────────────
+
+test.describe('Board orientation (Black)', () => {
+  test('board is flipped: h1 is the first cell, a8 the last, rank 1 on top', async ({ page }) => {
+    await startMDAsBlack(page);
+    const cells = page.locator('div[style*="grid-template-columns:repeat(8,"]').locator('> div');
+    await expect(cells.nth(0)).toHaveAttribute('aria-label', /^h1/);
+    await expect(cells.nth(63)).toHaveAttribute('aria-label', /^a8/);
+
+    // Visually: Black's king (e8) is nearer the bottom than White's king (e1)
+    const e1 = await boardCell(page, 'e1', 'black').boundingBox();
+    const e8 = await boardCell(page, 'e8', 'black').boundingBox();
+    expect(e1!.y).toBeLessThan(e8!.y);
+    // …and a-file is on the right
+    const a1 = await boardCell(page, 'a1', 'black').boundingBox();
+    const h1 = await boardCell(page, 'h1', 'black').boundingBox();
+    expect(a1!.x).toBeGreaterThan(h1!.x);
+  });
+
+  test('flipped board labels run 1→8 top-to-bottom and h→a left-to-right', async ({ page }) => {
+    await startMDAsBlack(page);
+    const one = await page.getByText('1', { exact: true }).first().boundingBox();
+    const eight = await page.getByText('8', { exact: true }).first().boundingBox();
+    expect(one!.y).toBeLessThan(eight!.y);
+    const h = await page.getByText('h', { exact: true }).first().boundingBox();
+    const a = await page.getByText('a', { exact: true }).first().boundingBox();
+    expect(h!.x).toBeLessThan(a!.x);
   });
 });
 
