@@ -9,7 +9,9 @@
  *
  * Uses featured packs:
  *  - Queen's Gambit pack (as White): all variations start 1.d4
- *  - Modern / Pirc Defense pack (as Black): first move varies (g6 or d6) — use hint discovery
+ *  - Modern Defense pack (as Black): first move is 1...g6
+ *  - Pirc Defense pack (as Black): first move is 1...d6
+ *  - King's Indian Defense pack (as Black): first move is 1...Nf6
  */
 
 import { test, expect } from '@playwright/test';
@@ -116,17 +118,15 @@ test.describe("Queen's Gambit pack — playing as White", () => {
   });
 });
 
-// ── Modern / Pirc Defense Pack — playing as Black ───────────────────────────
+// ── Modern Defense Pack — playing as Black ──────────────────────────────────
 //
-// MD/Pirc as Black: computer (White) plays first, then Black plays.
-// First Black move varies by variation (g6 for Modern, d6 for Pirc),
-// so we use findHintedSquares() to discover the correct move dynamically.
+// Modern Defense as Black: computer (White) plays first, then Black plays 1...g6.
 // Board is flipped (Black perspective) → use boardCell(page, sq, 'black').
 
-test.describe('Modern / Pirc Defense pack — playing as Black', () => {
+test.describe('Modern Defense pack — playing as Black', () => {
   test.beforeEach(async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Modern / Pirc Defense').click();
+    await page.getByText('★ Modern Defense').click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
     // Wait for computer (White) to play its first move
@@ -138,7 +138,7 @@ test.describe('Modern / Pirc Defense pack — playing as Black', () => {
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible();
   });
 
-  test('hint shows Black\'s first book move', async ({ page }) => {
+  test('hint shows Black\'s first book move (g6)', async ({ page }) => {
     await page.getByRole('button', { name: '💡 Hint' }).click();
     await page.getByRole('button', { name: '💡 Piece' }).click();
 
@@ -148,7 +148,7 @@ test.describe('Modern / Pirc Defense pack — playing as Black', () => {
   });
 
   test('playing the correct first Black move advances counter to move 2/N', async ({ page }) => {
-    // Use full hint to discover the correct move
+    // Use full hint to discover the correct move (g7→g6)
     await page.getByRole('button', { name: '💡 Hint' }).click();
     await page.getByRole('button', { name: '💡 Piece' }).click();
 
@@ -176,7 +176,7 @@ test.describe('Modern / Pirc Defense pack — playing as Black', () => {
   });
 
   test('wrong move is blocked with "Not the book move" message', async ({ page }) => {
-    // Play e7→e5 — wrong for both Modern (g6) and Pirc (d6)
+    // Play e7→e5 — wrong for Modern (g6)
     await boardCell(page, 'e7', 'black').click();
     await boardCell(page, 'e5', 'black').click();
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
@@ -211,6 +211,108 @@ test.describe('Modern / Pirc Defense pack — playing as Black', () => {
   });
 });
 
+// ── Pirc Defense Pack — playing as Black ─────────────────────────────────────
+//
+// Pirc Defense as Black: computer (White) plays 1.e4 first, then Black plays 1...d6.
+// Board is flipped (Black perspective) → use boardCell(page, sq, 'black').
+
+test.describe('Pirc Defense pack — playing as Black', () => {
+  test.beforeEach(async ({ page }) => {
+    await gotoSetup(page);
+    await page.getByText('★ Pirc Defense').click();
+    await page.getByRole('button', { name: '▶ Start Opening' }).click();
+    await waitForGameScreen(page);
+    // Wait for computer (White) to play its first move
+    await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
+  });
+
+  test('after computer moves, counter is at move 1/N with Black to move', async ({ page }) => {
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+    await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible();
+  });
+
+  test('playing the correct first Black move (d6) advances counter to move 2/N', async ({ page }) => {
+    await boardCell(page, 'd7', 'black').click();
+    await boardCell(page, 'd6', 'black').click();
+    await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
+  });
+
+  test('computer responds to d6 and counter reaches move 3/N within 8s', async ({ page }) => {
+    await boardCell(page, 'd7', 'black').click();
+    await boardCell(page, 'd6', 'black').click();
+    await expect(page.getByText(/move 3\/\d+/)).toBeVisible({ timeout: 8_000 });
+  });
+
+  test('wrong move is blocked with "Not the book move" message', async ({ page }) => {
+    // Play e7→e5 — wrong for Pirc (should be d6)
+    await boardCell(page, 'e7', 'black').click();
+    await boardCell(page, 'e5', 'black').click();
+    await expect(page.getByText('Not the book move — try again')).toBeVisible();
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+  });
+
+  test('Undo after playing correct move restores move 1/N', async ({ page }) => {
+    await boardCell(page, 'd7', 'black').click();
+    await boardCell(page, 'd6', 'black').click();
+    await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '↩ Undo' })).not.toHaveAttribute('style', /opacity:0\.4/);
+
+    await page.getByRole('button', { name: '↩ Undo' }).click();
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+  });
+});
+
+// ── King's Indian Defense Pack — playing as Black ────────────────────────────
+//
+// King's Indian as Black: computer (White) plays 1.d4 first, then Black plays 1...Nf6.
+// Board is flipped (Black perspective) → use boardCell(page, sq, 'black').
+
+test.describe("King's Indian Defense pack — playing as Black", () => {
+  test.beforeEach(async ({ page }) => {
+    await gotoSetup(page);
+    await page.getByText("★ King's Indian Defense").click();
+    await page.getByRole('button', { name: '▶ Start Opening' }).click();
+    await waitForGameScreen(page);
+    // Wait for computer (White) to play its first move
+    await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
+  });
+
+  test('after computer moves, counter is at move 1/N with Black to move', async ({ page }) => {
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+    await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible();
+  });
+
+  test('playing the correct first Black move (Nf6) advances counter to move 2/N', async ({ page }) => {
+    await boardCell(page, 'g8', 'black').click();
+    await boardCell(page, 'f6', 'black').click();
+    await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
+  });
+
+  test('computer responds to Nf6 and counter reaches move 3/N within 8s', async ({ page }) => {
+    await boardCell(page, 'g8', 'black').click();
+    await boardCell(page, 'f6', 'black').click();
+    await expect(page.getByText(/move 3\/\d+/)).toBeVisible({ timeout: 8_000 });
+  });
+
+  test('wrong move is blocked with "Not the book move" message', async ({ page }) => {
+    // Play e7→e5 — wrong for KID (should be Nf6)
+    await boardCell(page, 'e7', 'black').click();
+    await boardCell(page, 'e5', 'black').click();
+    await expect(page.getByText('Not the book move — try again')).toBeVisible();
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+  });
+
+  test('Undo after playing correct move restores move 1/N', async ({ page }) => {
+    await boardCell(page, 'g8', 'black').click();
+    await boardCell(page, 'f6', 'black').click();
+    await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '↩ Undo' })).not.toHaveAttribute('style', /opacity:0\.4/);
+
+    await page.getByRole('button', { name: '↩ Undo' }).click();
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
+  });
+});
+
 // ── Italian Game Pack — playing as White ──────────────────────────────────
 //
 // All Italian Game variations begin 1. e4 e5 2. Nf3 Nc6 3. Bc4.
@@ -219,7 +321,7 @@ test.describe('Modern / Pirc Defense pack — playing as Black', () => {
 test.describe('Italian Game pack — playing as White', () => {
   test.beforeEach(async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Italian Game').click();
+    await page.getByText('Italian Game', { exact: true }).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
   });
@@ -271,7 +373,7 @@ test.describe('Italian Game pack — playing as White', () => {
 test.describe('Caro-Kann Defense pack — playing as Black', () => {
   test.beforeEach(async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Caro-Kann Defense').click();
+    await page.getByText('Caro-Kann Defense', { exact: true }).click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
     // Wait for computer (White) to play its first move

@@ -90,8 +90,8 @@ if current.outcome() != Outcome::InProgress { return; }
 
 ## Opening Request System (Phase 8)
 
-The 3,600+ opening browser was removed. `setup.rs` now has a curated list of 10 groups
-(4 featured packs: QG, MD, Italian Game, Caro-Kann; 6 requestable) and a Formspree-backed request form.
+The 3,600+ opening browser was removed. `setup.rs` now displays curated packs from `families.rs`
+(4 featured packs: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann; 5 requestable) and a Formspree-backed request form.
 
 ### Key constants (top of `setup.rs`):
 - `FORMSPREE_ENDPOINT`: read at compile time via `option_env!("FORMSPREE_ENDPOINT")`. Set as env var
@@ -123,7 +123,7 @@ pub enum SelectedEntry {
 
 ### TSV loading still required:
 Keep `LocalResource::new(fetch_all_entries)` + `Suspense` to populate `all_entries_sv`
-for the QG/MD random variation picker. Just hide the visible list from the Suspend view.
+for the pack random variation picker. Just hide the visible list from the Suspend view.
 
 ---
 
@@ -143,7 +143,7 @@ Key constraints:
 - Featured pack cards are `<div>` not `<button>` — use `page.getByText(...)` to click
 - `↩ Undo` uses `opacity:0.4` in style (not `disabled` attr) — check `toHaveAttribute('style', /opacity:0\.4/)`
 - Two-phase WASM load: heading appears first, then TSV data loads — `gotoSetup()` waits for hidden `[data-loaded="true"]` marker
-- No visible opening list — data loads invisibly for QG/MD random picker only
+- No visible opening list — data loads invisibly for pack random picker only
 - Auto-play delay is 500 ms + optional Explorer HTTP — use 8 s timeout on turn-change assertions
 - `boardCell(page, sq)` helper in `helpers.ts` converts algebraic notation to grid cell locator
 

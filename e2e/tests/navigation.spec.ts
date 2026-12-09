@@ -62,7 +62,7 @@ test.describe('Navigation', () => {
 
   test('MD as Black: game starts with computer thinking', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Modern / Pirc Defense').click();
+    await page.getByText('★ Modern Defense').click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
 

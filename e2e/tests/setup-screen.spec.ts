@@ -10,10 +10,13 @@ test.describe('Initial state', () => {
     await expect(page.getByRole('heading', { name: '♟ Simple Chess ♟' })).toBeVisible();
     await expect(page.getByText('Opening Trainer')).toBeVisible();
     await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
+    await expect(page.getByText('More packs', { exact: true })).toBeVisible();
     await expect(page.getByText("★ Queen's Gambit")).toBeVisible();
-    await expect(page.getByText('★ Modern / Pirc Defense')).toBeVisible();
-    await expect(page.getByText('★ Italian Game')).toBeVisible();
-    await expect(page.getByText('★ Caro-Kann Defense')).toBeVisible();
+    await expect(page.getByText('★ Modern Defense')).toBeVisible();
+    await expect(page.getByText('★ Pirc Defense')).toBeVisible();
+    await expect(page.getByText("★ King's Indian Defense")).toBeVisible();
+    await expect(page.getByText('Italian Game', { exact: true })).toBeVisible();
+    await expect(page.getByText('Caro-Kann Defense', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeVisible();
     await expect(page.getByText('Request an Opening')).toBeVisible();
     await expect(page.getByPlaceholder('Search openings…')).toBeVisible();
@@ -35,31 +38,60 @@ test.describe('Start Opening button state', () => {
   });
 });
 
+// ── Featured vs "More packs" grouping ───────────────────────────────────────
+
+test.describe('Pack grouping', () => {
+  test('priority packs are under Featured, others under More packs', async ({ page }) => {
+    await gotoSetup(page);
+    const featured = page.getByText('★ Featured Opening Packs').locator('..');
+    const more = page.getByText('More packs', { exact: true }).locator('..');
+    for (const name of ["★ Queen's Gambit", '★ Modern Defense', '★ Pirc Defense', "★ King's Indian Defense"]) {
+      await expect(featured.getByText(name, { exact: true })).toBeVisible();
+      await expect(more.getByText(name, { exact: true })).toHaveCount(0);
+    }
+    for (const name of ['Italian Game', 'Caro-Kann Defense']) {
+      await expect(more.getByText(name, { exact: true })).toBeVisible();
+      await expect(featured.getByText(name, { exact: true })).toHaveCount(0);
+    }
+  });
+});
+
 // ── Color badges on pack cards ──────────────────────────────────────────────
 
 test.describe('Color badges', () => {
   test("Queen's Gambit card shows 'Play as ♔ White' badge", async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.getByText('Play as ♔ White').first()).toBeVisible();
+    await expect(page.getByText("★ Queen's Gambit", { exact: true }).locator('..')).toContainText('Play as ♔ White');
   });
 
-  test("Modern / Pirc Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+  test("Modern Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.getByText('Play as ♚ Black').first()).toBeVisible();
+    await expect(page.getByText('★ Modern Defense', { exact: true }).locator('..')).toContainText('Play as ♚ Black');
+  });
+
+  test("Pirc Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+    await gotoSetup(page);
+    await expect(page.getByText('★ Pirc Defense', { exact: true }).locator('..')).toContainText('Play as ♚ Black');
+  });
+
+  test("King's Indian Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+    await gotoSetup(page);
+    await expect(page.getByText("★ King's Indian Defense", { exact: true }).locator('..')).toContainText('Play as ♚ Black');
   });
 
   test("Italian Game card shows 'Play as ♔ White' badge", async ({ page }) => {
     await gotoSetup(page);
+    await expect(page.getByText('Italian Game', { exact: true }).locator('..')).toContainText('Play as ♔ White');
     // There are two "Play as White" badges (QG and Italian Game)
     const whiteBadges = page.getByText('Play as ♔ White');
     await expect(whiteBadges).toHaveCount(2);
   });
 
-  test("Caro-Kann Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
+  test("Black repertoire cards show 'Play as ♚ Black' badge", async ({ page }) => {
     await gotoSetup(page);
-    // There are two "Play as Black" badges (MD and Caro-Kann)
+    // There are four "Play as Black" badges (MD, Pirc, KID, and Caro-Kann)
     const blackBadges = page.getByText('Play as ♚ Black');
-    await expect(blackBadges).toHaveCount(2);
+    await expect(blackBadges).toHaveCount(4);
   });
 });
 
@@ -106,23 +138,37 @@ test.describe('Featured packs', () => {
     await expect(page.getByText(/Queen's Gambit Pack/)).toBeVisible();
   });
 
-  test('clicking Modern / Pirc Defense card enables Start Opening and shows pack description', async ({ page }) => {
+  test('clicking Modern Defense card enables Start Opening and shows pack description', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Modern / Pirc Defense').click();
+    await page.getByText('★ Modern Defense').click();
     await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
-    await expect(page.getByText(/Modern \/ Pirc Defense Pack/)).toBeVisible();
+    await expect(page.getByText(/Modern Defense Pack/)).toBeVisible();
+  });
+
+  test('clicking Pirc Defense card enables Start Opening and shows pack description', async ({ page }) => {
+    await gotoSetup(page);
+    await page.getByText('★ Pirc Defense').click();
+    await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
+    await expect(page.getByText(/Pirc Defense Pack/)).toBeVisible();
+  });
+
+  test('clicking King\'s Indian Defense card enables Start Opening and shows pack description', async ({ page }) => {
+    await gotoSetup(page);
+    await page.getByText("★ King's Indian Defense").click();
+    await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
+    await expect(page.getByText(/King's Indian Defense Pack/)).toBeVisible();
   });
 
   test('clicking Italian Game card enables Start Opening and shows pack description', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Italian Game').click();
+    await page.getByText('Italian Game', { exact: true }).click();
     await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
     await expect(page.getByText(/Italian Game Pack/)).toBeVisible();
   });
 
   test('clicking Caro-Kann Defense card enables Start Opening and shows pack description', async ({ page }) => {
     await gotoSetup(page);
-    await page.getByText('★ Caro-Kann Defense').click();
+    await page.getByText('Caro-Kann Defense', { exact: true }).click();
     await expect(page.getByRole('button', { name: '▶ Start Opening' })).toBeEnabled();
     await expect(page.getByText(/Caro-Kann Defense Pack/)).toBeVisible();
   });
