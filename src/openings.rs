@@ -187,7 +187,7 @@ fn parse_moves(pgn: &str) -> Option<Vec<OpeningMove>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::setup::{
+    use crate::families::{
         is_queens_gambit, is_modern_defense, is_pirc_defense, is_kings_indian,
         is_italian_game, is_caro_kann, color_for_group, GroupKey,
     };

@@ -20,8 +20,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shakmaty::Color;
 
-pub use crate::families::{color_for_group, GroupKey};
-use crate::families::{families, family_for_group};
+use crate::families::{color_for_group, entry_in_group, families, family_for_group, Family, GroupKey};
 use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
 
 #[cfg(target_arch = "wasm32")]
@@ -49,25 +48,29 @@ const MAX_REQUESTS_PER_WEEK: usize = 2;
 
 // ── Curated opening list ────────────────────────────────────────────────────
 
-struct CuratedOpening {
+/// Openings that appear in search but have no pack yet (request-only).
+const UNAVAILABLE_OPENINGS: &[&str] = &[
+    "Sicilian Defense",
+    "Ruy Lopez",
+    "French Defense",
+    "Nimzo-Indian Defense",
+    "London System",
+];
+
+/// A search/autocomplete row: a pack name from `families()` or a request-only opening.
+struct SearchEntry {
     name: &'static str,
-    description: &'static str,
     group_key: Option<GroupKey>,
 }
 
-const CURATED_OPENINGS: &[CuratedOpening] = &[
-    CuratedOpening { name: "Queen's Gambit",      description: "QGD · QGA · Slav · Semi-Slav · Exchange · Tarrasch",     group_key: Some(GroupKey::QueensGambit) },
-    CuratedOpening { name: "Modern Defense",      description: "Modern ...g6 · vs 1.e4 · vs 1.d4",                      group_key: Some(GroupKey::ModernDefense) },
-    CuratedOpening { name: "Pirc Defense",        description: "Dynamic ...d6 · ...Nf6 · ...g6 · vs 1.e4",              group_key: Some(GroupKey::PircDefense) },
-    CuratedOpening { name: "Sicilian Defense",    description: "Open · Najdorf · Dragon · Scheveningen",                group_key: None },
-    CuratedOpening { name: "Ruy Lopez",           description: "Berlin · Morphy · Closed · Exchange",                   group_key: None },
-    CuratedOpening { name: "French Defense",      description: "Winawer · Tarrasch · Advance · Classical",              group_key: None },
-    CuratedOpening { name: "Caro-Kann Defense",   description: "Advance · Classical · Exchange",                        group_key: Some(GroupKey::CaroKann) },
-    CuratedOpening { name: "King's Indian Defense", description: "Classical · Sämisch · Four Pawns",                    group_key: Some(GroupKey::KingsIndian) },
-    CuratedOpening { name: "Nimzo-Indian Defense", description: "Rubinstein · Classical · Hübner",                      group_key: None },
-    CuratedOpening { name: "Italian Game",        description: "Giuoco Piano · Evans Gambit · Two Knights",             group_key: Some(GroupKey::ItalianGame) },
-    CuratedOpening { name: "London System",       description: "Bf4 systems · Anti-everything repertoire",              group_key: None },
-];
+/// Pack names come from `families()` so a rename cannot diverge from the cards.
+fn search_entries() -> Vec<SearchEntry> {
+    families()
+        .into_iter()
+        .map(|f| SearchEntry { name: f.name, group_key: Some(f.key) })
+        .chain(UNAVAILABLE_OPENINGS.iter().map(|&name| SearchEntry { name, group_key: None }))
+        .collect()
+}
 
 // ── Opening Group types ─────────────────────────────────────────────────────
 
@@ -89,38 +92,6 @@ enum RequestStatus {
     RateLimited,
     QueueClosed,
     Error(String),
-}
-
-/// Returns true if an entry belongs to the Queen's Gambit family.
-pub fn is_queens_gambit(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Queen's Gambit")
-        || e.name.starts_with("Slav Defense")
-        || e.name.starts_with("Semi-Slav Defense")
-}
-
-/// Returns true if an entry belongs to the Modern Defense family.
-pub fn is_modern_defense(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Modern Defense")
-}
-
-/// Returns true if an entry belongs to the Pirc Defense family.
-pub fn is_pirc_defense(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Pirc Defense")
-}
-
-/// Returns true if an entry belongs to the King's Indian Defense family.
-pub fn is_kings_indian(e: &OpeningEntry) -> bool {
-    e.name.starts_with("King's Indian Defense")
-}
-
-/// Returns true if an entry belongs to the Italian Game family.
-pub fn is_italian_game(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Italian Game")
-}
-
-/// Returns true if an entry belongs to the Caro-Kann Defense family.
-pub fn is_caro_kann(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Caro-Kann Defense")
 }
 
 /// Random index in [0, n). WASM uses Math.random(); native returns 0.
@@ -214,14 +185,7 @@ pub fn SetupScreen(
             Some(SelectedEntry::Group(key)) => {
                 let color = color_for_group(&key);
                 let matching: Vec<OpeningEntry> = all_entries_sv.with_value(|entries| {
-                    entries.iter().filter(|e| match key {
-                        GroupKey::QueensGambit  => is_queens_gambit(e),
-                        GroupKey::ModernDefense => is_modern_defense(e),
-                        GroupKey::ItalianGame   => is_italian_game(e),
-                        GroupKey::CaroKann      => is_caro_kann(e),
-                        GroupKey::PircDefense   => is_pirc_defense(e),
-                        GroupKey::KingsIndian   => is_kings_indian(e),
-                    }).cloned().collect()
+                    entries.iter().filter(|e| entry_in_group(key, e)).cloned().collect()
                 });
                 if matching.is_empty() { return; }
                 let idx   = random_index(matching.len());
@@ -310,50 +274,18 @@ pub fn SetupScreen(
             </div>
 
             // ── Featured Opening Packs ──────────────────────────────────────
-            <div style=format!("display:flex; flex-direction:column; align-items:center; \
-                                gap:0.5rem; padding:1rem 1.5rem; border:1px solid {BORDER}; \
-                                background:{PANEL}; width:100%; max-width:560px;")>
-                <span style=format!("color:{ACCENT}; font-size:0.8rem; letter-spacing:0.1em; \
-                                     text-transform:uppercase;")>
-                    "★ Featured Opening Packs"
-                </span>
-                <div style="display:flex; gap:0.75rem; flex-wrap:wrap; justify-content:center;">
-                    {families().into_iter().map(|family| {
-                        let key = family.key;
-                        let is_selected = move || selected_entry.get() == Some(SelectedEntry::Group(key));
-                        let badge_text = match family.player_color {
-                            Color::White => "Play as ♔ White",
-                            Color::Black => "Play as ♚ Black",
-                        };
-                        view! {
-                            <div
-                                style=move || featured_card_style(is_selected())
-                                on:click=move |_| {
-                                    selected_entry.set(Some(SelectedEntry::Group(key)));
-                                    request_status.set(RequestStatus::Idle);
-                                    show_custom.set(false);
-                                }
-                            >
-                                <span style=format!("color:{ACCENT}; font-size:0.9rem; \
-                                                     font-weight:bold; letter-spacing:0.05em;")>
-                                    {format!("★ {}", family.name)}
-                                </span>
-                                <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
-                                                     margin-top:0.2rem;")>
-                                    {family.lines_summary}
-                                </span>
-                                <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
-                                    {family.blurb}
-                                </span>
-                                <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
-                                                     margin-top:0.3rem;")>
-                                    {badge_text}
-                                </span>
-                            </div>
-                        }
-                    }).collect_view()}
-                </div>
-            </div>
+            {pack_group(
+                "★ Featured Opening Packs",
+                families().into_iter().filter(|f| f.priority).collect(),
+                selected_entry, request_status, show_custom,
+            )}
+
+            // ── More packs (non-priority families) ──────────────────────────
+            {pack_group(
+                "More packs",
+                families().into_iter().filter(|f| !f.priority).collect(),
+                selected_entry, request_status, show_custom,
+            )}
 
             // ── Action buttons ──────────────────────────────────────────────
             <div style="display:flex; gap:1rem;">
@@ -415,9 +347,9 @@ pub fn SetupScreen(
                         return view! { <div style="display:none;" /> }.into_any();
                     }
 
-                    let matches: Vec<(usize, &'static CuratedOpening)> = CURATED_OPENINGS.iter()
-                        .enumerate()
-                        .filter(|(_, c)| c.name.to_lowercase().contains(&query))
+                    let matches: Vec<SearchEntry> = search_entries()
+                        .into_iter()
+                        .filter(|c| c.name.to_lowercase().contains(&query))
                         .collect();
 
                     view! {
@@ -425,11 +357,10 @@ pub fn SetupScreen(
                             "border:1px solid {BORDER}; background:{PANEL}; \
                              font-size:0.8rem; max-height:280px; overflow-y:auto;"
                         )>
-                            {matches.into_iter().map(|(_idx, curated)| {
+                            {matches.into_iter().map(|curated| {
                                 let name = curated.name;
-                                let _desc = curated.description;
                                 let is_available = curated.group_key.is_some();
-                                let group_key = curated.group_key.clone();
+                                let group_key = curated.group_key;
 
                                 view! {
                                     <div
@@ -504,8 +435,8 @@ pub fn SetupScreen(
                                 </div>
                             }.into_any()
                         }
-                        Some(SelectedEntry::Group(ref key)) => {
-                            let family = family_for_group(*key);
+                        Some(SelectedEntry::Group(key)) => {
+                            let family = family_for_group(key);
                             view! {
                                 <div style=format!(
                                     "border:1px solid {BORDER}; background:{PANEL}; \
@@ -566,6 +497,67 @@ pub fn SetupScreen(
             </p>
         </div>
     }
+}
+
+// ── Pack cards ─────────────────────────────────────────────────────────────
+
+/// A titled panel of pack cards, rendered from `Family` data. Empty lists render nothing.
+fn pack_group(
+    heading: &'static str,
+    group: Vec<Family>,
+    selected_entry: RwSignal<Option<SelectedEntry>>,
+    request_status: RwSignal<RequestStatus>,
+    show_custom: RwSignal<bool>,
+) -> impl IntoView {
+    if group.is_empty() {
+        return view! { <div style="display:none;" /> }.into_any();
+    }
+    view! {
+        <div style=format!("display:flex; flex-direction:column; align-items:center; \
+                            gap:0.5rem; padding:1rem 1.5rem; border:1px solid {BORDER}; \
+                            background:{PANEL}; width:100%; max-width:560px;")>
+            <span style=format!("color:{ACCENT}; font-size:0.8rem; letter-spacing:0.1em; \
+                                 text-transform:uppercase;")>
+                {heading}
+            </span>
+            <div style="display:flex; gap:0.75rem; flex-wrap:wrap; justify-content:center;">
+                {group.into_iter().map(|family| {
+                    let key = family.key;
+                    let is_selected = move || selected_entry.get() == Some(SelectedEntry::Group(key));
+                    let badge_text = match family.player_color {
+                        Color::White => "Play as ♔ White",
+                        Color::Black => "Play as ♚ Black",
+                    };
+                    view! {
+                        <div
+                            style=move || featured_card_style(is_selected())
+                            on:click=move |_| {
+                                selected_entry.set(Some(SelectedEntry::Group(key)));
+                                request_status.set(RequestStatus::Idle);
+                                show_custom.set(false);
+                            }
+                        >
+                            <span style=format!("color:{ACCENT}; font-size:0.9rem; \
+                                                 font-weight:bold; letter-spacing:0.05em;")>
+                                {format!("★ {}", family.name)}
+                            </span>
+                            <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.8; \
+                                                 margin-top:0.2rem;")>
+                                {family.lines_summary}
+                            </span>
+                            <span style=format!("color:{TEXT}; font-size:0.7rem; opacity:0.7;")>
+                                {family.blurb}
+                            </span>
+                            <span style=format!("color:{ACCENT}; font-size:0.65rem; opacity:0.6; \
+                                                 margin-top:0.3rem;")>
+                                {badge_text}
+                            </span>
+                        </div>
+                    }
+                }).collect_view()}
+            </div>
+        </div>
+    }.into_any()
 }
 
 // ── Request panel inner view ────────────────────────────────────────────────

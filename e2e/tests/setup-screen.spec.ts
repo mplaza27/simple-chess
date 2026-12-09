@@ -10,6 +10,7 @@ test.describe('Initial state', () => {
     await expect(page.getByRole('heading', { name: '♟ Simple Chess ♟' })).toBeVisible();
     await expect(page.getByText('Opening Trainer')).toBeVisible();
     await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
+    await expect(page.getByText('More packs', { exact: true })).toBeVisible();
     await expect(page.getByText("★ Queen's Gambit")).toBeVisible();
     await expect(page.getByText('★ Modern Defense')).toBeVisible();
     await expect(page.getByText('★ Pirc Defense')).toBeVisible();
@@ -37,31 +38,50 @@ test.describe('Start Opening button state', () => {
   });
 });
 
+// ── Featured vs "More packs" grouping ───────────────────────────────────────
+
+test.describe('Pack grouping', () => {
+  test('priority packs are under Featured, others under More packs', async ({ page }) => {
+    await gotoSetup(page);
+    const featured = page.getByText('★ Featured Opening Packs').locator('..');
+    const more = page.getByText('More packs', { exact: true }).locator('..');
+    for (const name of ["★ Queen's Gambit", '★ Modern Defense', '★ Pirc Defense', "★ King's Indian Defense"]) {
+      await expect(featured.getByText(name, { exact: true })).toBeVisible();
+      await expect(more.getByText(name, { exact: true })).toHaveCount(0);
+    }
+    for (const name of ['★ Italian Game', '★ Caro-Kann Defense']) {
+      await expect(more.getByText(name, { exact: true })).toBeVisible();
+      await expect(featured.getByText(name, { exact: true })).toHaveCount(0);
+    }
+  });
+});
+
 // ── Color badges on pack cards ──────────────────────────────────────────────
 
 test.describe('Color badges', () => {
   test("Queen's Gambit card shows 'Play as ♔ White' badge", async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.getByText('Play as ♔ White').first()).toBeVisible();
+    await expect(page.getByText("★ Queen's Gambit", { exact: true }).locator('..')).toContainText('Play as ♔ White');
   });
 
   test("Modern Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.getByText('Play as ♚ Black').first()).toBeVisible();
+    await expect(page.getByText('★ Modern Defense', { exact: true }).locator('..')).toContainText('Play as ♚ Black');
   });
 
   test("Pirc Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.getByText('Play as ♚ Black').nth(1)).toBeVisible();
+    await expect(page.getByText('★ Pirc Defense', { exact: true }).locator('..')).toContainText('Play as ♚ Black');
   });
 
   test("King's Indian Defense card shows 'Play as ♚ Black' badge", async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.getByText('Play as ♚ Black').nth(2)).toBeVisible();
+    await expect(page.getByText("★ King's Indian Defense", { exact: true }).locator('..')).toContainText('Play as ♚ Black');
   });
 
   test("Italian Game card shows 'Play as ♔ White' badge", async ({ page }) => {
     await gotoSetup(page);
+    await expect(page.getByText('★ Italian Game', { exact: true }).locator('..')).toContainText('Play as ♔ White');
     // There are two "Play as White" badges (QG and Italian Game)
     const whiteBadges = page.getByText('Play as ♔ White');
     await expect(whiteBadges).toHaveCount(2);

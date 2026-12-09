@@ -1,15 +1,25 @@
 use shakmaty::Color;
 
-/// Which featured opening pack is selected.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub enum GroupKey {
-    QueensGambit,
-    ModernDefense,
-    ItalianGame,
-    CaroKann,
-    PircDefense,
-    KingsIndian,
+use crate::openings::OpeningEntry;
+
+/// Defines `GroupKey` together with `GroupKey::ALL`, so the list of keys used
+/// by `families()` and the tests is generated from the enum itself.
+macro_rules! group_keys {
+    ($($variant:ident),+ $(,)?) => {
+        /// Which featured opening pack is selected.
+        #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+        pub enum GroupKey {
+            $($variant),+
+        }
+
+        impl GroupKey {
+            /// Every key, in display order.
+            pub const ALL: &'static [GroupKey] = &[$(GroupKey::$variant),+];
+        }
+    };
 }
+
+group_keys!(QueensGambit, ModernDefense, PircDefense, KingsIndian, ItalianGame, CaroKann);
 
 /// Category of chess opening families.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -33,10 +43,13 @@ pub struct Family {
     pub priority: bool,
 }
 
-/// Returns the complete list of opening families.
-pub fn families() -> Vec<Family> {
-    vec![
-        Family {
+/// Returns the opening family definition for a group key.
+///
+/// The `match` is exhaustive, so adding a `GroupKey` variant without a family
+/// is a compile error and lookup can never fail.
+pub fn family_for_group(key: GroupKey) -> Family {
+    match key {
+        GroupKey::QueensGambit => Family {
             key: GroupKey::QueensGambit,
             name: "Queen's Gambit",
             lines_summary: "QGD · QGA · Slav · Semi-Slav",
@@ -46,7 +59,7 @@ pub fn families() -> Vec<Family> {
             category: Category::WhiteRepertoire,
             priority: true,
         },
-        Family {
+        GroupKey::ModernDefense => Family {
             key: GroupKey::ModernDefense,
             name: "Modern Defense",
             lines_summary: "Modern Defense ...g6",
@@ -56,7 +69,7 @@ pub fn families() -> Vec<Family> {
             category: Category::Versatile,
             priority: true,
         },
-        Family {
+        GroupKey::PircDefense => Family {
             key: GroupKey::PircDefense,
             name: "Pirc Defense",
             lines_summary: "Pirc Defense ...d6",
@@ -66,7 +79,7 @@ pub fn families() -> Vec<Family> {
             category: Category::VsE4,
             priority: true,
         },
-        Family {
+        GroupKey::KingsIndian => Family {
             key: GroupKey::KingsIndian,
             name: "King's Indian Defense",
             lines_summary: "Classical · Sämisch · Four Pawns",
@@ -76,7 +89,7 @@ pub fn families() -> Vec<Family> {
             category: Category::VsD4,
             priority: true,
         },
-        Family {
+        GroupKey::ItalianGame => Family {
             key: GroupKey::ItalianGame,
             name: "Italian Game",
             lines_summary: "Giuoco Piano · Evans Gambit",
@@ -86,7 +99,7 @@ pub fn families() -> Vec<Family> {
             category: Category::WhiteRepertoire,
             priority: false,
         },
-        Family {
+        GroupKey::CaroKann => Family {
             key: GroupKey::CaroKann,
             name: "Caro-Kann Defense",
             lines_summary: "Advance · Classical · Exchange",
@@ -96,20 +109,61 @@ pub fn families() -> Vec<Family> {
             category: Category::VsE4,
             priority: false,
         },
-    ]
+    }
 }
 
-/// Finds the opening family definition for a group key.
-pub fn family_for_group(key: GroupKey) -> Family {
-    families()
-        .into_iter()
-        .find(|f| f.key == key)
-        .expect("Every GroupKey must have an associated Family")
+/// Returns the complete list of opening families, in `GroupKey::ALL` order.
+pub fn families() -> Vec<Family> {
+    GroupKey::ALL.iter().copied().map(family_for_group).collect()
 }
 
 /// Returns the player color for a given opening group key.
 pub fn color_for_group(key: &GroupKey) -> Color {
     family_for_group(*key).player_color
+}
+
+/// Returns true if an entry belongs to the Queen's Gambit family.
+pub fn is_queens_gambit(e: &OpeningEntry) -> bool {
+    e.name.starts_with("Queen's Gambit")
+        || e.name.starts_with("Slav Defense")
+        || e.name.starts_with("Semi-Slav Defense")
+}
+
+/// Returns true if an entry belongs to the Modern Defense family.
+pub fn is_modern_defense(e: &OpeningEntry) -> bool {
+    e.name.starts_with("Modern Defense")
+}
+
+/// Returns true if an entry belongs to the Pirc Defense family.
+pub fn is_pirc_defense(e: &OpeningEntry) -> bool {
+    e.name.starts_with("Pirc Defense")
+}
+
+/// Returns true if an entry belongs to the King's Indian Defense family.
+pub fn is_kings_indian(e: &OpeningEntry) -> bool {
+    e.name.starts_with("King's Indian Defense")
+}
+
+/// Returns true if an entry belongs to the Italian Game family.
+pub fn is_italian_game(e: &OpeningEntry) -> bool {
+    e.name.starts_with("Italian Game")
+}
+
+/// Returns true if an entry belongs to the Caro-Kann Defense family.
+pub fn is_caro_kann(e: &OpeningEntry) -> bool {
+    e.name.starts_with("Caro-Kann Defense")
+}
+
+/// Returns true if an entry belongs to the pack identified by `key`.
+pub fn entry_in_group(key: GroupKey, e: &OpeningEntry) -> bool {
+    match key {
+        GroupKey::QueensGambit => is_queens_gambit(e),
+        GroupKey::ModernDefense => is_modern_defense(e),
+        GroupKey::PircDefense => is_pirc_defense(e),
+        GroupKey::KingsIndian => is_kings_indian(e),
+        GroupKey::ItalianGame => is_italian_game(e),
+        GroupKey::CaroKann => is_caro_kann(e),
+    }
 }
 
 /// Filters the opening families by category.
@@ -135,17 +189,11 @@ mod tests {
 
     #[test]
     fn test_every_group_key_in_families() {
-        let all_keys = [
-            GroupKey::QueensGambit,
-            GroupKey::ModernDefense,
-            GroupKey::ItalianGame,
-            GroupKey::CaroKann,
-            GroupKey::PircDefense,
-            GroupKey::KingsIndian,
-        ];
         let fam = families();
-        for key in all_keys {
-            assert!(fam.iter().any(|f| f.key == key), "Missing family for {:?}", key);
+        assert_eq!(fam.len(), GroupKey::ALL.len());
+        for &key in GroupKey::ALL {
+            assert_eq!(family_for_group(key).key, key);
+            assert_eq!(fam.iter().filter(|f| f.key == key).count(), 1, "{:?}", key);
         }
     }
 
@@ -173,5 +221,25 @@ mod tests {
 
         let white_rep = by_category(Category::WhiteRepertoire);
         assert_eq!(white_rep.len(), 2);
+    }
+
+    #[test]
+    fn test_priority_split() {
+        let featured: Vec<_> = families().into_iter().filter(|f| f.priority).map(|f| f.key).collect();
+        assert_eq!(
+            featured,
+            [GroupKey::QueensGambit, GroupKey::ModernDefense, GroupKey::PircDefense, GroupKey::KingsIndian]
+        );
+        let more: Vec<_> = families().into_iter().filter(|f| !f.priority).map(|f| f.key).collect();
+        assert_eq!(more, [GroupKey::ItalianGame, GroupKey::CaroKann]);
+    }
+
+    #[test]
+    fn test_entry_in_group_matches_filters() {
+        let e = |name: &str| OpeningEntry { eco: "A00".into(), name: name.into(), pgn: "1. e4".into() };
+        assert!(entry_in_group(GroupKey::KingsIndian, &e("King's Indian Defense: Sämisch")));
+        assert!(!entry_in_group(GroupKey::KingsIndian, &e("Pirc Defense")));
+        assert!(entry_in_group(GroupKey::PircDefense, &e("Pirc Defense: Austrian Attack")));
+        assert!(!entry_in_group(GroupKey::ModernDefense, &e("Pirc Defense")));
     }
 }
