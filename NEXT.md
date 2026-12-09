@@ -29,7 +29,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
   - Basic chess, opening trainer, performance, Explorer API, rating slider
   - 6 curated opening packs from `families.rs` (4 featured: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
   - Double-move bug fixed (dual guards after each `await` in auto-play)
-- **189 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
+- **190 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
   - `trainer.spec.ts` — Learn home cards, drill with wrong move rejection + hint, Black flipped drill, level gating, percent rise + reload persistence, study mode, reset progress
   - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout
   - `navigation.spec.ts` — transitions, headers, round-trips
