@@ -22,6 +22,7 @@
 // all the complex chess rules for us: legal move generation, check detection, etc.
 use shakmaty::{Chess, Color, EnPassantMode, Move, Position, Role, Square};
 use shakmaty::fen::Fen;
+use shakmaty::san::San;
 
 // ── Re-exports ─────────────────────────────────────────────────────────────
 //
@@ -59,6 +60,97 @@ pub enum Outcome {
     Stalemate,
     /// The game is still being played.
     InProgress,
+}
+
+// ── TrainingMode ───────────────────────────────────────────────────────────
+
+/// Training mode for opening practice.
+///
+/// - `Drill`: Only the exact book move is accepted. Wrong moves are rejected,
+///   the board stays unchanged, and progressive hints/highlights guide the user.
+/// - `Practice`: Any legal move is accepted. Deviations are applied and post-move
+///   feedback is given ("You left the book at move N: book was Y").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrainingMode {
+    Drill,
+    Practice,
+}
+
+impl Default for TrainingMode {
+    fn default() -> Self {
+        Self::Drill
+    }
+}
+
+// ── MoveRecord ─────────────────────────────────────────────────────────────
+
+/// Represents a move played during the game for move list display.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoveRecord {
+    pub from: Square,
+    pub to: Square,
+    pub san: String,
+    pub is_book: bool,
+}
+
+/// Groups a flat move history into `(move number, White's move, Black's reply)` rows.
+///
+/// The history always starts from the initial position, so index 0 is White's
+/// first move. The last row has `None` for Black while Black has not replied yet.
+pub fn pair_moves(moves: &[MoveRecord]) -> Vec<(usize, &MoveRecord, Option<&MoveRecord>)> {
+    moves
+        .chunks(2)
+        .enumerate()
+        .map(|(i, pair)| (i + 1, &pair[0], pair.get(1)))
+        .collect()
+}
+
+// ── BookEnd ────────────────────────────────────────────────────────────────
+
+/// Full-move number (1-based) of the ply that is about to be played, given the
+/// number of plies already played from the initial position.
+///
+/// Plies 0 and 1 are move 1 (White's and Black's), plies 2 and 3 are move 2, etc.
+pub fn fullmove_number(plies_played: usize) -> usize {
+    plies_played / 2 + 1
+}
+
+/// Why learning stopped. There is no computer reply and no engine after either
+/// of these: the UI shows an end-state panel instead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BookEnd {
+    /// Every move of the book line has been played.
+    LineComplete,
+    /// The human played a non-book move (Practice mode) at full move `move_num`.
+    LeftBook { move_num: usize, book_san: String },
+}
+
+impl BookEnd {
+    /// Headline shown in the end-state panel.
+    pub fn title(&self) -> String {
+        match self {
+            BookEnd::LineComplete => "Book line complete".into(),
+            BookEnd::LeftBook { move_num, book_san } => {
+                format!("You left the book at move {move_num} (book was {book_san})")
+            }
+        }
+    }
+}
+
+/// Decides whether learning has ended.
+///
+/// - `left_book`: `Some((move_num, book_san))` once the human deviated.
+/// - `idx`: opening moves applied so far; `total`: length of the book line.
+///
+/// Leaving the book wins over line completion. `total == 0` (no opening) never ends.
+pub fn book_end(left_book: Option<(usize, String)>, idx: usize, total: usize) -> Option<BookEnd> {
+    if let Some((move_num, book_san)) = left_book {
+        Some(BookEnd::LeftBook { move_num, book_san })
+    } else if total > 0 && idx >= total {
+        Some(BookEnd::LineComplete)
+    } else {
+        None
+    }
 }
 
 // ── GameState ──────────────────────────────────────────────────────────────
@@ -242,6 +334,102 @@ impl GameState {
         true
     }
 
+    /// Finds the legal move from `from` to `to`, if any (auto-promoting to Queen).
+    pub fn find_move(&self, from: Square, to: Square) -> Option<Move> {
+        let candidates: Vec<Move> = self
+            .legal_moves_from(from)
+            .into_iter()
+            .filter(|m| m.to() == to)
+            .collect();
+
+        candidates.into_iter().find(|m| match m {
+            Move::Normal { promotion: Some(r), .. } => *r == Role::Queen,
+            _ => true,
+        })
+    }
+
+    /// Converts a legal move from `from` to `to` into its Standard Algebraic Notation (SAN) string.
+    pub fn move_to_san(&self, from: Square, to: Square) -> Option<String> {
+        let m = self.find_move(from, to)?;
+        let san = San::from_move(&self.position, m);
+        Some(san.to_string())
+    }
+
+    /// Calculates total material value on the board for a given color.
+    ///
+    /// Values: Pawn=1, Knight=3, Bishop=3, Rook=5, Queen=9. King=0.
+    pub fn material_value(&self, color: Color) -> i32 {
+        self.all_pieces()
+            .filter(|(_, c, _)| *c == color)
+            .map(|(_, _, role)| role_value(role))
+            .sum()
+    }
+
+    /// Material difference in favor of `color`.
+    /// E.g. if White has 39 and Black has 36, White advantage is +3, Black is -3.
+    pub fn material_advantage(&self, color: Color) -> i32 {
+        let own = self.material_value(color);
+        let opp = self.material_value(color.other());
+        own - opp
+    }
+
+    /// Returns the pieces captured by `capturing_color` (i.e. lost by `capturing_color.other()`).
+    ///
+    /// Sorted descending by value: Queen, Rook, Bishop, Knight, Pawn.
+    pub fn captured_pieces(&self, capturing_color: Color) -> Vec<Role> {
+        let victim_color = capturing_color.other();
+        let mut remaining_pawns = 0usize;
+        let mut remaining_knights = 0usize;
+        let mut remaining_bishops = 0usize;
+        let mut remaining_rooks = 0usize;
+        let mut remaining_queens = 0usize;
+
+        for (_, color, role) in self.all_pieces() {
+            if color == victim_color {
+                match role {
+                    Role::Pawn => remaining_pawns += 1,
+                    Role::Knight => remaining_knights += 1,
+                    Role::Bishop => remaining_bishops += 1,
+                    Role::Rook => remaining_rooks += 1,
+                    Role::Queen => remaining_queens += 1,
+                    Role::King => {}
+                }
+            }
+        }
+
+        let mut captured = Vec::new();
+        for _ in 0..1usize.saturating_sub(remaining_queens) {
+            captured.push(Role::Queen);
+        }
+        for _ in 0..2usize.saturating_sub(remaining_rooks) {
+            captured.push(Role::Rook);
+        }
+        for _ in 0..2usize.saturating_sub(remaining_bishops) {
+            captured.push(Role::Bishop);
+        }
+        for _ in 0..2usize.saturating_sub(remaining_knights) {
+            captured.push(Role::Knight);
+        }
+        for _ in 0..8usize.saturating_sub(remaining_pawns) {
+            captured.push(Role::Pawn);
+        }
+
+        captured
+    }
+
+    /// Formats a list of move records into standard SAN move list notation.
+    /// Example: "1. d4 d5  2. c4 e6  3. Nc3 Nf6"
+    pub fn format_move_list(moves: &[MoveRecord]) -> String {
+        pair_moves(moves)
+            .into_iter()
+            .map(|(num, white, black)| match black {
+                Some(b) => format!("{num}. {} {}", white.san, b.san),
+                None => format!("{num}. {}", white.san),
+            })
+            .collect::<Vec<_>>()
+            .join("  ")
+    }
+
     /// Returns the current game outcome.
     ///
     /// After every move the board component calls this to decide what to
@@ -290,6 +478,18 @@ impl GameState {
             .board()
             .iter()
             .map(|(sq, piece)| (sq, piece.color, piece.role))
+    }
+}
+
+/// Standard piece value helper.
+pub fn role_value(role: Role) -> i32 {
+    match role {
+        Role::Pawn => 1,
+        Role::Knight => 3,
+        Role::Bishop => 3,
+        Role::Rook => 5,
+        Role::Queen => 9,
+        Role::King => 0,
     }
 }
 
@@ -446,6 +646,116 @@ mod tests {
         assert_eq!(
             g.to_fen(),
             "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+        );
+    }
+
+    #[test]
+    fn move_to_san_generation() {
+        let mut g = GameState::new();
+        assert_eq!(g.move_to_san(Square::E2, Square::E4), Some("e4".into()));
+        assert_eq!(g.move_to_san(Square::G1, Square::F3), Some("Nf3".into()));
+        assert_eq!(g.move_to_san(Square::E2, Square::E5), None); // illegal
+
+        g.apply_move(Square::E2, Square::E4);
+        assert_eq!(g.move_to_san(Square::E7, Square::E5), Some("e5".into()));
+    }
+
+    #[test]
+    fn material_and_captured_pieces() {
+        let mut g = GameState::new();
+        // At start: both sides have 39 points (8*1 + 2*3 + 2*3 + 2*5 + 9 = 39)
+        assert_eq!(g.material_value(Color::White), 39);
+        assert_eq!(g.material_value(Color::Black), 39);
+        assert_eq!(g.material_advantage(Color::White), 0);
+        assert!(g.captured_pieces(Color::White).is_empty());
+        assert!(g.captured_pieces(Color::Black).is_empty());
+
+        // 1. e4 d5 2. exd5 (White captures Black pawn)
+        g.apply_move(Square::E2, Square::E4);
+        g.apply_move(Square::D7, Square::D5);
+        g.apply_move(Square::E4, Square::D5);
+
+        assert_eq!(g.material_value(Color::White), 39);
+        assert_eq!(g.material_value(Color::Black), 38);
+        assert_eq!(g.material_advantage(Color::White), 1);
+        assert_eq!(g.material_advantage(Color::Black), -1);
+        assert_eq!(g.captured_pieces(Color::White), vec![Role::Pawn]);
+        assert!(g.captured_pieces(Color::Black).is_empty());
+    }
+
+    fn rec(from: Square, to: Square, san: &str) -> MoveRecord {
+        MoveRecord { from, to, san: san.into(), is_book: true }
+    }
+
+    #[test]
+    fn format_move_list_notation() {
+        let records = vec![
+            rec(Square::D2, Square::D4, "d4"),
+            rec(Square::D7, Square::D5, "d5"),
+            rec(Square::C2, Square::C4, "c4"),
+            rec(Square::E7, Square::E6, "e6"),
+        ];
+        assert_eq!(GameState::format_move_list(&records), "1. d4 d5  2. c4 e6");
+    }
+
+    #[test]
+    fn pair_moves_groups_by_full_move_and_keeps_dangling_white_move() {
+        let records = vec![
+            rec(Square::D2, Square::D4, "d4"),
+            rec(Square::D7, Square::D5, "d5"),
+            rec(Square::C2, Square::C4, "c4"),
+        ];
+        let rows = pair_moves(&records);
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].0, rows[0].1.san.as_str(), rows[0].2.map(|m| m.san.as_str())), (1, "d4", Some("d5")));
+        assert_eq!((rows[1].0, rows[1].1.san.as_str(), rows[1].2.map(|m| m.san.as_str())), (2, "c4", None));
+        assert_eq!(GameState::format_move_list(&records), "1. d4 d5  2. c4");
+        assert!(pair_moves(&[]).is_empty());
+    }
+
+    #[test]
+    fn fullmove_number_matches_ply_for_both_colours() {
+        // White deviates at plies 0, 2, 4 → moves 1, 2, 3.
+        assert_eq!(fullmove_number(0), 1);
+        assert_eq!(fullmove_number(2), 2);
+        assert_eq!(fullmove_number(4), 3);
+        // Black deviates at plies 1, 3, 5 → moves 1, 2, 3 (after White's move N).
+        assert_eq!(fullmove_number(1), 1);
+        assert_eq!(fullmove_number(3), 2);
+        assert_eq!(fullmove_number(5), 3);
+    }
+
+    #[test]
+    fn book_end_titles() {
+        assert_eq!(BookEnd::LineComplete.title(), "Book line complete");
+        assert_eq!(
+            BookEnd::LeftBook { move_num: 1, book_san: "d4".into() }.title(),
+            "You left the book at move 1 (book was d4)"
+        );
+        assert_eq!(
+            BookEnd::LeftBook { move_num: 3, book_san: "Nf3".into() }.title(),
+            "You left the book at move 3 (book was Nf3)"
+        );
+    }
+
+    #[test]
+    fn book_end_states() {
+        // Still in the book.
+        assert_eq!(book_end(None, 0, 10), None);
+        assert_eq!(book_end(None, 9, 10), None);
+        // Line finished (on either side's move).
+        assert_eq!(book_end(None, 10, 10), Some(BookEnd::LineComplete));
+        assert_eq!(book_end(None, 11, 10), Some(BookEnd::LineComplete));
+        // No opening / empty line never ends learning.
+        assert_eq!(book_end(None, 0, 0), None);
+        // Human deviated: LeftBook wins, even if the index also reached the end.
+        assert_eq!(
+            book_end(Some((2, "c4".into())), 3, 10),
+            Some(BookEnd::LeftBook { move_num: 2, book_san: "c4".into() })
+        );
+        assert_eq!(
+            book_end(Some((5, "Bg7".into())), 10, 10),
+            Some(BookEnd::LeftBook { move_num: 5, book_san: "Bg7".into() })
         );
     }
 }

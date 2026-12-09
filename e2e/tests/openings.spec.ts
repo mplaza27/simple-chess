@@ -15,7 +15,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { gotoSetup, waitForGameScreen, boardCell, findHintedSquares } from './helpers';
+import { gotoSetup, waitForGameScreen, boardCell, findHintedSquares, readBookMove, nonBookMove, playMove } from './helpers';
 
 // ── Queen's Gambit Pack — playing as White ───────────────────────────────────
 //
@@ -35,70 +35,70 @@ test.describe("Queen's Gambit pack — playing as White", () => {
     await expect(page.getByText(/Your turn \(White\)/)).toBeVisible();
   });
 
-  test('playing d4 (the correct first book move) advances counter to move 1/N', async ({ page }) => {
-    await boardCell(page, 'd2').click();
-    await boardCell(page, 'd4').click();
+  test('playing correct first book move advances counter to move 1/N', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'white', book);
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 
-  test('computer responds to d4 and counter reaches move 2/N within 8s', async ({ page }) => {
-    await boardCell(page, 'd2').click();
-    await boardCell(page, 'd4').click();
+  test('computer responds to correct first book move and counter reaches move 2/N within 8s', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'white', book);
 
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible({ timeout: 8_000 });
   });
 
   test('1st wrong move is blocked with "Not the book move" message', async ({ page }) => {
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    const book = await readBookMove(page);
+    const bad = nonBookMove('white', book);
+    await playMove(page, 'white', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
     await expect(page.getByText(/move 0\/\d+/)).toBeVisible();
   });
 
   test('2nd wrong move shows piece hint', async ({ page }) => {
+    const book = await readBookMove(page);
+    const bad = nonBookMove('white', book);
     // 1st wrong
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    await playMove(page, 'white', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
     // 2nd wrong
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    await playMove(page, 'white', bad);
     await expect(page.getByText('Try the highlighted piece')).toBeVisible();
     await expect(page.getByRole('button', { name: '💡 Piece' })).toBeVisible();
     await expect(page.getByText(/move 0\/\d+/)).toBeVisible();
   });
 
   test('3rd wrong move shows full move hint', async ({ page }) => {
+    const book = await readBookMove(page);
+    const bad = nonBookMove('white', book);
     // 1st wrong
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    await playMove(page, 'white', bad);
     // 2nd wrong
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    await playMove(page, 'white', bad);
     // 3rd wrong
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    await playMove(page, 'white', bad);
     await expect(page.getByText('Play the highlighted move')).toBeVisible();
     await expect(page.getByRole('button', { name: '💡 Move' })).toBeVisible();
     await expect(page.getByText(/move 0\/\d+/)).toBeVisible();
   });
 
   test('correct move still works after wrong attempts', async ({ page }) => {
+    const book = await readBookMove(page);
+    const bad = nonBookMove('white', book);
     // 1st wrong
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    await playMove(page, 'white', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
-    // Now play correct move d4
-    await boardCell(page, 'd2').click();
-    await boardCell(page, 'd4').click();
+    // Now play correct move
+    await playMove(page, 'white', book);
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
     // Hint should reset
     await expect(page.getByRole('button', { name: '💡 Hint' })).toBeVisible();
   });
 
-  test('Undo after d4 restores move 0/N and re-dims Undo button', async ({ page }) => {
-    await boardCell(page, 'd2').click();
-    await boardCell(page, 'd4').click();
+  test('Undo after correct move restores move 0/N and re-dims Undo button', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'white', book);
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
     await expect(page.getByRole('button', { name: '↩ Undo' })).not.toHaveAttribute('style', /opacity:0\.4/);
 
@@ -107,13 +107,13 @@ test.describe("Queen's Gambit pack — playing as White", () => {
     await expect(page.getByRole('button', { name: '↩ Undo' })).toHaveAttribute('style', /opacity:0\.4/);
   });
 
-  test('playing d4 then c4 (both correct moves) advances to move 3/N', async ({ page }) => {
-    await boardCell(page, 'd2').click();
-    await boardCell(page, 'd4').click();
+  test('playing the first two correct moves advances to move 3/N', async ({ page }) => {
+    const book1 = await readBookMove(page);
+    await playMove(page, 'white', book1);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible({ timeout: 8_000 });
 
-    await boardCell(page, 'c2').click();
-    await boardCell(page, 'c4').click();
+    const book2 = await readBookMove(page);
+    await playMove(page, 'white', book2);
     await expect(page.getByText(/move 3\/\d+/)).toBeVisible();
   });
 });
@@ -148,48 +148,33 @@ test.describe('Modern Defense pack — playing as Black', () => {
   });
 
   test('playing the correct first Black move advances counter to move 2/N', async ({ page }) => {
-    // Use full hint to discover the correct move (g7→g6)
-    await page.getByRole('button', { name: '💡 Hint' }).click();
-    await page.getByRole('button', { name: '💡 Piece' }).click();
-
-    const { from, to } = await findHintedSquares(page);
-    expect(from).not.toBeNull();
-    expect(to).not.toBeNull();
-
-    // Reset hint and play the discovered move
-    await page.getByRole('button', { name: '💡 Move' }).click();
-    await from!.click();
-    await to!.click();
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
   });
 
   test('computer responds to Black\'s move and counter reaches move 3/N within 8s', async ({ page }) => {
-    // Discover and play the correct first Black move
-    await page.getByRole('button', { name: '💡 Hint' }).click();
-    await page.getByRole('button', { name: '💡 Piece' }).click();
-    const { from, to } = await findHintedSquares(page);
-    await page.getByRole('button', { name: '💡 Move' }).click();
-    await from!.click();
-    await to!.click();
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
 
-    await expect(page.getByText(/move 3\/\d+/)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText(/move 3\/\d+/).or(page.getByRole('heading', { name: 'Book line complete' })).first()).toBeVisible({ timeout: 8_000 });
   });
 
   test('wrong move is blocked with "Not the book move" message', async ({ page }) => {
-    // Play e7→e5 — wrong for Modern (g6)
-    await boardCell(page, 'e7', 'black').click();
-    await boardCell(page, 'e5', 'black').click();
+    const book = await readBookMove(page);
+    const bad = nonBookMove('black', book);
+    await playMove(page, 'black', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 
   test('2nd wrong move as Black shows piece hint', async ({ page }) => {
+    const book = await readBookMove(page);
+    const bad = nonBookMove('black', book);
     // 1st wrong
-    await boardCell(page, 'e7', 'black').click();
-    await boardCell(page, 'e5', 'black').click();
+    await playMove(page, 'black', bad);
     // 2nd wrong
-    await boardCell(page, 'e7', 'black').click();
-    await boardCell(page, 'e5', 'black').click();
+    await playMove(page, 'black', bad);
     await expect(page.getByText('Try the highlighted piece')).toBeVisible();
     await expect(page.getByRole('button', { name: '💡 Piece' })).toBeVisible();
   });
@@ -231,29 +216,29 @@ test.describe('Pirc Defense pack — playing as Black', () => {
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible();
   });
 
-  test('playing the correct first Black move (d6) advances counter to move 2/N', async ({ page }) => {
-    await boardCell(page, 'd7', 'black').click();
-    await boardCell(page, 'd6', 'black').click();
+  test('playing the correct first Black move advances counter to move 2/N', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
   });
 
-  test('computer responds to d6 and counter reaches move 3/N within 8s', async ({ page }) => {
-    await boardCell(page, 'd7', 'black').click();
-    await boardCell(page, 'd6', 'black').click();
-    await expect(page.getByText(/move 3\/\d+/)).toBeVisible({ timeout: 8_000 });
+  test('computer responds to correct first Black move and counter reaches move 3/N within 8s', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
+    await expect(page.getByText(/move 3\/\d+/).or(page.getByRole('heading', { name: 'Book line complete' })).first()).toBeVisible({ timeout: 8_000 });
   });
 
   test('wrong move is blocked with "Not the book move" message', async ({ page }) => {
-    // Play e7→e5 — wrong for Pirc (should be d6)
-    await boardCell(page, 'e7', 'black').click();
-    await boardCell(page, 'e5', 'black').click();
+    const book = await readBookMove(page);
+    const bad = nonBookMove('black', book);
+    await playMove(page, 'black', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 
   test('Undo after playing correct move restores move 1/N', async ({ page }) => {
-    await boardCell(page, 'd7', 'black').click();
-    await boardCell(page, 'd6', 'black').click();
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
     await expect(page.getByRole('button', { name: '↩ Undo' })).not.toHaveAttribute('style', /opacity:0\.4/);
 
@@ -282,29 +267,29 @@ test.describe("King's Indian Defense pack — playing as Black", () => {
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible();
   });
 
-  test('playing the correct first Black move (Nf6) advances counter to move 2/N', async ({ page }) => {
-    await boardCell(page, 'g8', 'black').click();
-    await boardCell(page, 'f6', 'black').click();
+  test('playing the correct first Black move advances counter to move 2/N', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
   });
 
-  test('computer responds to Nf6 and counter reaches move 3/N within 8s', async ({ page }) => {
-    await boardCell(page, 'g8', 'black').click();
-    await boardCell(page, 'f6', 'black').click();
-    await expect(page.getByText(/move 3\/\d+/)).toBeVisible({ timeout: 8_000 });
+  test('computer responds to correct first Black move and counter reaches move 3/N within 8s', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
+    await expect(page.getByText(/move 3\/\d+/).or(page.getByRole('heading', { name: 'Book line complete' })).first()).toBeVisible({ timeout: 8_000 });
   });
 
   test('wrong move is blocked with "Not the book move" message', async ({ page }) => {
-    // Play e7→e5 — wrong for KID (should be Nf6)
-    await boardCell(page, 'e7', 'black').click();
-    await boardCell(page, 'e5', 'black').click();
+    const book = await readBookMove(page);
+    const bad = nonBookMove('black', book);
+    await playMove(page, 'black', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 
   test('Undo after playing correct move restores move 1/N', async ({ page }) => {
-    await boardCell(page, 'g8', 'black').click();
-    await boardCell(page, 'f6', 'black').click();
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
     await expect(page.getByRole('button', { name: '↩ Undo' })).not.toHaveAttribute('style', /opacity:0\.4/);
 
@@ -331,34 +316,35 @@ test.describe('Italian Game pack — playing as White', () => {
     await expect(page.getByText(/Your turn \(White\)/)).toBeVisible();
   });
 
-  test('playing e4 (the correct first book move) advances counter to move 1/N', async ({ page }) => {
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+  test('playing correct first book move advances counter to move 1/N', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'white', book);
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 
-  test('computer responds to e4 and counter reaches move 2/N within 8s', async ({ page }) => {
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+  test('computer responds to correct first book move and counter reaches move 2/N within 8s', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'white', book);
 
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible({ timeout: 8_000 });
   });
 
   test('1st wrong move is blocked with "Not the book move" message', async ({ page }) => {
-    await boardCell(page, 'd2').click();
-    await boardCell(page, 'd4').click();
+    const book = await readBookMove(page);
+    const bad = nonBookMove('white', book);
+    await playMove(page, 'white', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
     await expect(page.getByText(/move 0\/\d+/)).toBeVisible();
   });
 
   test('correct move still works after wrong attempts', async ({ page }) => {
+    const book = await readBookMove(page);
+    const bad = nonBookMove('white', book);
     // 1st wrong
-    await boardCell(page, 'd2').click();
-    await boardCell(page, 'd4').click();
+    await playMove(page, 'white', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
-    // Now play correct move e4
-    await boardCell(page, 'e2').click();
-    await boardCell(page, 'e4').click();
+    // Now play correct move
+    await playMove(page, 'white', book);
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
     // Hint should reset
     await expect(page.getByRole('button', { name: '💡 Hint' })).toBeVisible();
@@ -385,30 +371,30 @@ test.describe('Caro-Kann Defense pack — playing as Black', () => {
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible();
   });
 
-  test('playing the correct first Black move (c6) advances counter to move 2/N', async ({ page }) => {
-    await boardCell(page, 'c7', 'black').click();
-    await boardCell(page, 'c6', 'black').click();
+  test('playing the correct first Black move advances counter to move 2/N', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
   });
 
-  test('computer responds to c6 and counter reaches move 3/N within 8s', async ({ page }) => {
-    await boardCell(page, 'c7', 'black').click();
-    await boardCell(page, 'c6', 'black').click();
+  test('computer responds to correct first Black move and counter reaches move 3/N within 8s', async ({ page }) => {
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
 
-    await expect(page.getByText(/move 3\/\d+/)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText(/move 3\/\d+/).or(page.getByRole('heading', { name: 'Book line complete' })).first()).toBeVisible({ timeout: 8_000 });
   });
 
   test('wrong move is blocked with "Not the book move" message', async ({ page }) => {
-    // Play e7→e5 — wrong for Caro-Kann (should be c6)
-    await boardCell(page, 'e7', 'black').click();
-    await boardCell(page, 'e5', 'black').click();
+    const book = await readBookMove(page);
+    const bad = nonBookMove('black', book);
+    await playMove(page, 'black', bad);
     await expect(page.getByText('Not the book move — try again')).toBeVisible();
     await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 
   test('Undo after playing correct move restores move 1/N', async ({ page }) => {
-    await boardCell(page, 'c7', 'black').click();
-    await boardCell(page, 'c6', 'black').click();
+    const book = await readBookMove(page);
+    await playMove(page, 'black', book);
     await expect(page.getByText(/move 2\/\d+/)).toBeVisible();
     await expect(page.getByRole('button', { name: '↩ Undo' })).not.toHaveAttribute('style', /opacity:0\.4/);
 

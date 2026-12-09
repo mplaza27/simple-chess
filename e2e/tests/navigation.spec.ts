@@ -41,6 +41,7 @@ test.describe('Navigation', () => {
     await waitForGameScreen(page);
     await page.getByRole('button', { name: '← Setup' }).click();
     await expect(page.getByText('★ Featured Opening Packs')).toBeVisible();
+    await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
 
     // Second trip
     await page.getByText("★ Queen's Gambit").click();
@@ -60,15 +61,15 @@ test.describe('Navigation', () => {
     await expect(page.getByText(/move \d+\/\d+/)).toBeVisible();
   });
 
-  test('MD as Black: game starts with computer thinking', async ({ page }) => {
+  test('MD as Black: computer (White) moves first, then it is Black\'s turn', async ({ page }) => {
     await gotoSetup(page);
     await page.getByText('★ Modern Defense').click();
     await page.getByRole('button', { name: '▶ Start Opening' }).click();
     await waitForGameScreen(page);
 
-    // Computer (White) should be thinking first
-    await expect(page.getByText('Computer thinking (White)')).toBeVisible();
-    // Then turn passes to Black
+    // The "Computer thinking (White)" text lasts only 500 ms, so assert the end state:
+    // White has made its first move and the turn passed to Black.
     await expect(page.getByText(/Your turn \(Black\)/)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText(/move 1\/\d+/)).toBeVisible();
   });
 });
