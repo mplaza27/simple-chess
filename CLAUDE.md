@@ -151,6 +151,24 @@ for the pack random variation picker. Just hide the visible list from the Suspen
 
 ---
 
+## Opening theory in the game screen (`theory.rs` + `theory_view.rs`)
+
+`theory.rs` is pure content (`family_theory`, `annotate`, `annotate_nearest`, `after_book`, `generic_tip`).
+`theory_view.rs` is the glue to the board:
+- Setup passes the chosen `GroupKey` explicitly: `SetupScreen`'s `on_start(color, opening, rating, entries, idx, group)`
+  → `app.rs` keeps it in `game_group` → `ChessBoard` prop `group: Option<GroupKey>`. Never guess the pack from entry names.
+- `theory_id(GroupKey)` maps a pack to its theory family id (exhaustive `match`; unit test requires `family_theory` to know every key).
+- `WhyCard` (labelled `role=region` "Why this move", deliberately NOT `aria-live`) shows `why_content(...)`: `annotate_nearest` text,
+  the alternative, a muted "Nearest explained position" note on a prefix match, `generic_tip` otherwise. Never empty.
+- `OpeningIdeas` is a collapsible panel (button `aria-expanded`, region "Opening ideas"). It starts collapsed when
+  `innerWidth < 600 || innerHeight < 700` (`ideas_start_collapsed`), follows resize/orientation until the user toggles it, then keeps their choice.
+- `AfterBookView` fills the end-state panel (`EndStatePanel` prop `after: Option<&'static AfterBook>`): position, plan, and a list with a
+  text badge per `AdviceKind` (`advice_badge`). `board.rs` computes it once when the end state first appears (history read untracked).
+- `board.rs` palette consts `BORDER/ACCENT/PANEL/TEXT` are `pub(crate)` so `theory_view.rs` shares the retro brown palette.
+- E2E: `e2e/tests/theory.spec.ts`; book moves are read with `readBookMove` (hint button), never assumed.
+
+---
+
 ## Playwright E2E Tests
 
 Suite lives in `e2e/` (separate npm project, not in Rust workspace).
@@ -185,6 +203,10 @@ game.rs (pure logic, no UI)
 board.rs (Leptos UI component)
   ↑ mounted by
 app.rs (phase manager: Setup ↔ Game)
+
+theory.rs (pure opening theory content)
+  ↑ shown through
+theory_view.rs (Why card, Opening ideas, post-book advice; used by board.rs)
 
 openings.rs (async TSV fetch + PGN parsing)
   ↑ used by

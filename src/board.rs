@@ -906,9 +906,11 @@ pub fn ChessBoard(
             // left the book. Learn mode stops here: no computer reply, board locked.
             {move || end_state().map(|es: BookEnd| {
                 // Post-book advice for the line played so far (generic family advice
-                // when the exact line has none). Reading move_history keeps it in sync
-                // with the last move even if that lands a tick after the index.
-                let sans: Vec<String> = move_history.get().into_iter().map(|m| m.san).collect();
+                // when the exact line has none). Computed once, when the end state first
+                // appears: `move_history` is read untracked so later history changes do
+                // not rebuild the panel (render effects run after the handler that set
+                // the index and the history, so the last move is already in the list).
+                let sans: Vec<String> = move_history.get_untracked().into_iter().map(|m| m.san).collect();
                 let refs: Vec<&str> = sans.iter().map(String::as_str).collect();
                 let after = theory_family.and_then(|id| after_book(id, &refs));
                 view! {

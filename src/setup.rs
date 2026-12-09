@@ -219,10 +219,11 @@ async fn submit_opening_request(_name: String) -> Result<(), String> {
 /// The setup / opening selection screen.
 ///
 /// ## Props
-/// - `on_start`: called with `(color, opening, rating, matching_entries, index)` to begin an opening game.
+/// - `on_start`: called with `(color, opening, rating, matching_entries, index, group)` to begin
+///   an opening game; `group` is the chosen pack, which selects the theory shown in the game.
 #[component]
 pub fn SetupScreen(
-    on_start: impl Fn(Color, Opening, u16, Vec<OpeningEntry>, usize) + 'static,
+    on_start: impl Fn(Color, Opening, u16, Vec<OpeningEntry>, usize, GroupKey) + 'static,
 ) -> impl IntoView {
 
     // ── Async load (needed for the random variation picker) ──────────────────
@@ -258,7 +259,7 @@ pub fn SetupScreen(
             }
             let idx = random_index(matching.len());
             match parse_opening(&matching[idx]) {
-                Some(opening) => on_start(color, opening, r, matching, idx),
+                Some(opening) => on_start(color, opening, r, matching, idx, key),
                 None => state.start_failed.set(true),
             }
         }

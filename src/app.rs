@@ -26,8 +26,6 @@ use crate::board::ChessBoard;
 use crate::families::GroupKey;
 use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
-use crate::theory_view::group_for_entries;
-
 /// The two phases the app can be in.
 #[derive(Clone, Debug, PartialEq)]
 enum AppPhase {
@@ -60,12 +58,11 @@ pub fn App() -> impl IntoView {
     // ── Phase-switching callbacks ──────────────────────────────────────────
 
     // Called by SetupScreen when user clicks "Start Opening".
-    let on_start = move |color: Color, opening: Opening, r: u16, entries: Vec<OpeningEntry>, idx: usize| {
+    let on_start = move |color: Color, opening: Opening, r: u16, entries: Vec<OpeningEntry>, idx: usize, group: GroupKey| {
         player_color.set(color);
         chosen_op.set(Some(opening));
         rating.set(r);
-        // The setup callback passes the pack's entries, not its key: recover the key.
-        game_group.set(group_for_entries(&entries));
+        game_group.set(Some(group));
         game_entries.set(entries);
         game_entry_idx.set(idx);
         game_gen.set(0);

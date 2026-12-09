@@ -12,8 +12,7 @@
 use leptos::prelude::*;
 
 use crate::board::{ACCENT, BORDER, PANEL, TEXT};
-use crate::families::{entry_in_group, GroupKey};
-use crate::openings::OpeningEntry;
+use crate::families::GroupKey;
 use crate::theory::{
     annotate_nearest, generic_tip, AdviceKind, AfterBook, FamilyTheory,
 };
@@ -32,21 +31,6 @@ pub fn theory_id(key: GroupKey) -> &'static str {
         GroupKey::ItalianGame => "italian",
         GroupKey::CaroKann => "caro-kann",
     }
-}
-
-/// The pack a set of entries was drawn from: the first `GroupKey` that every entry
-/// belongs to. `None` for an empty list or a list that matches no single pack.
-///
-/// The setup screen hands `app.rs` the pack's matching entries (not the key itself),
-/// so this recovers the key without changing that callback.
-pub fn group_for_entries(entries: &[OpeningEntry]) -> Option<GroupKey> {
-    if entries.is_empty() {
-        return None;
-    }
-    GroupKey::ALL
-        .iter()
-        .copied()
-        .find(|&k| entries.iter().all(|e| entry_in_group(k, e)))
 }
 
 /// "1. e4" for ply 1 (White's first move), "1... e5" for ply 2, "2. Nf3" for ply 3 …
@@ -118,20 +102,31 @@ pub fn advice_badge(kind: AdviceKind) -> Badge {
     Badge { label, bg, fg: "#1a0e0a" }
 }
 
-/// Phones start with the "Opening ideas" panel collapsed.
+/// Viewports narrower than this (portrait phones) start with "Opening ideas" collapsed.
+const COMPACT_WIDTH: f64 = 600.0;
+/// Viewports shorter than this (landscape phones, short laptops) do too.
+const COMPACT_HEIGHT: f64 = 700.0;
+
+/// Whether the "Opening ideas" panel should start collapsed for a viewport of
+/// `width` x `height` CSS pixels: too narrow OR too short to spare the room.
+pub fn ideas_start_collapsed(width: f64, height: f64) -> bool {
+    width < COMPACT_WIDTH || height < COMPACT_HEIGHT
+}
+
+/// Current `(innerWidth, innerHeight)`; `None` if unavailable.
 #[cfg(target_arch = "wasm32")]
-fn is_narrow_viewport() -> bool {
-    window()
-        .inner_width()
-        .ok()
-        .and_then(|w| w.as_f64())
-        .map(|w| w < 600.0)
-        .unwrap_or(false)
+fn viewport_size() -> Option<(f64, f64)> {
+    let w = window();
+    Some((w.inner_width().ok()?.as_f64()?, w.inner_height().ok()?.as_f64()?))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn is_narrow_viewport() -> bool {
-    false
+fn viewport_size() -> Option<(f64, f64)> {
+    None
+}
+
+fn viewport_collapsed() -> bool {
+    viewport_size().map(|(w, h)| ideas_start_collapsed(w, h)).unwrap_or(false)
 }
 
 // ── Components ─────────────────────────────────────────────────────────────
@@ -188,12 +183,21 @@ fn bullet_list(items: &'static [&'static str]) -> impl IntoView {
     }
 }
 
-/// Collapsible "Opening ideas" panel for a family. Collapsed by default on phones
-/// (viewport narrower than 600 px), open elsewhere; the body scrolls so an open
-/// panel never pushes the board off a short screen.
+/// Collapsible "Opening ideas" panel for a family. Collapsed by default when the
+/// viewport is narrower than 600 px or shorter than 700 px (see
+/// [`ideas_start_collapsed`]), open otherwise. Until the user toggles it, it follows
+/// resize / orientation changes; after that their choice stays. The body scrolls
+/// (max 40vh) so an open panel never pushes the board off a short screen.
 #[component]
 pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
-    let open = RwSignal::new(!is_narrow_viewport());
+    let open = RwSignal::new(!viewport_collapsed());
+    let user_toggled = RwSignal::new(false);
+    // Orientation changes also fire `resize`. The handle removes the listener on cleanup.
+    let _ = window_event_listener(leptos::ev::resize, move |_| {
+        if !user_toggled.get_untracked() {
+            open.set(!viewport_collapsed());
+        }
+    });
     let heading = |t: &'static str| {
         view! { <h3 style=format!("color:{ACCENT}; font-size:0.8rem; margin:0.6rem 0 0.2rem 0;")>{t}</h3> }
     };
@@ -211,7 +215,10 @@ pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
                      font-family:'Courier New', monospace; font-size:0.8rem; letter-spacing:0.08em; \
                      cursor:pointer; min-height:40px; text-align:left; touch-action:manipulation;"
                 )
-                on:click=move |_| open.update(|o| *o = !*o)
+                on:click=move |_| {
+                    user_toggled.set(true);
+                    open.update(|o| *o = !*o);
+                }
             >
                 <span>"Opening ideas"</span>
                 <span aria-hidden="true">{move || if open.get() { "\u{25BE}" } else { "\u{25B8}" }}</span>
@@ -300,15 +307,13 @@ mod tests {
     }
 
     #[test]
-    fn group_for_entries_finds_the_pack() {
-        let e = |name: &str| OpeningEntry { eco: "A00".into(), name: name.into(), pgn: "1. e4".into() };
-        let pirc = vec![e("Pirc Defense"), e("Pirc Defense: Austrian Attack")];
-        assert_eq!(group_for_entries(&pirc), Some(GroupKey::PircDefense));
-        let qg = vec![e("Queen's Gambit Declined"), e("Slav Defense: Exchange")];
-        assert_eq!(group_for_entries(&qg), Some(GroupKey::QueensGambit));
-        assert_eq!(group_for_entries(&[]), None);
-        assert_eq!(group_for_entries(&[e("Sicilian Defense")]), None);
-        assert_eq!(group_for_entries(&[e("Pirc Defense"), e("Caro-Kann Defense")]), None);
+    fn ideas_collapse_rule() {
+        assert!(ideas_start_collapsed(390.0, 844.0)); // portrait phone: narrow
+        assert!(ideas_start_collapsed(844.0, 390.0)); // landscape phone: short
+        assert!(ideas_start_collapsed(1280.0, 650.0)); // short laptop
+        assert!(ideas_start_collapsed(599.0, 900.0));
+        assert!(!ideas_start_collapsed(600.0, 700.0));
+        assert!(!ideas_start_collapsed(1440.0, 900.0));
     }
 
     #[test]
@@ -334,25 +339,29 @@ mod tests {
         let c = why_content(Some("nope"), &sans("e4"));
         assert_eq!(c.explanation, generic_tip("opening"));
 
-        // Every annotated prefix of every family line is explained; exact matches carry no note,
-        // and a nonsense extra move falls back to the nearest prefix with a note.
+        // Known annotated line (theory.rs tests pin 1.d4 d5 2.c4 as annotated): an exact
+        // match shows the annotation, not the generic tip, and carries no note.
         let line = sans("d4 d5 c4");
+        let (ann, matched) = annotate_nearest("queens-gambit", &["d4", "d5", "c4"])
+            .expect("queens-gambit annotates 1.d4 d5 2.c4");
+        assert_eq!(matched, 3);
         let exact = why_content(Some("queens-gambit"), &line);
-        if let Some((ann, matched)) = annotate_nearest("queens-gambit", &["d4", "d5", "c4"]) {
-            assert_eq!(exact.explanation, ann.explanation);
-            assert_eq!(exact.nearest_note.is_some(), matched < 3);
-        }
+        assert_eq!(exact.explanation, ann.explanation);
+        assert_ne!(exact.explanation, generic_tip("opening"));
+        assert!(exact.nearest_note.is_none());
+
+        // An extra unannotated move falls back to the nearest prefix, with a note.
         let mut longer = line.clone();
-        longer.push("Qh5".into());
         longer.push("a6".into());
+        longer.push("h3".into());
+        let (ann2, matched2) = annotate_nearest("queens-gambit", &["d4", "d5", "c4", "a6", "h3"])
+            .expect("prefix of an annotated line");
+        assert_eq!(matched2, 3);
         let c = why_content(Some("queens-gambit"), &longer);
-        assert!(!c.explanation.is_empty());
-        if let Some((_, matched)) = annotate_nearest("queens-gambit", &["d4", "d5", "c4", "Qh5", "a6"]) {
-            assert!(matched < 5);
-            let note = c.nearest_note.expect("prefix match must carry a note");
-            assert!(note.starts_with("Nearest explained position"), "{note}");
-            assert!(note.contains(&ply_label(matched, &longer[matched - 1])), "{note}");
-        }
+        assert_eq!(c.explanation, ann2.explanation);
+        let note = c.nearest_note.expect("prefix match must carry a note");
+        assert!(note.starts_with("Nearest explained position"), "{note}");
+        assert!(note.contains(&ply_label(matched2, &longer[matched2 - 1])), "{note}");
     }
 
     #[test]

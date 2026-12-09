@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { gotoSetup, waitForGameScreen, readBookMove, playMove, Side } from './helpers';
+import { gotoSetup, waitForGameScreen, readBookMove, playMove, boardCell, Side } from './helpers';
 
 /**
  * Opening theory in the game screen: "Why this move" card, collapsible "Opening ideas"
@@ -98,6 +98,23 @@ test.describe('Why this move card', () => {
     }
   });
 
+  test('Italian: after the reply the card shows annotation text, not the generic tip', async ({ page }) => {
+    await startPack(page, 'Italian Game', true);
+    // Before any move the card shows the generic tip.
+    await expect(afterLine(page)).toHaveText('Opening tip');
+    const genericTip = (await explanation(page).innerText()).trim();
+    expect(genericTip.length).toBeGreaterThan(20);
+
+    // Play the book move read from the hint; the computer then replies (ply 2).
+    await playMove(page, 'white', await readBookMove(page));
+    await expect(afterLine(page)).toHaveText(/^After 1\.\.\. \S+$/, { timeout: 8_000 });
+    const annotated = (await explanation(page).innerText()).trim();
+    expect(annotated.length).toBeGreaterThan(20);
+    expect(annotated).not.toBe(genericTip);
+    // An annotated position also has an "Alternative:" line.
+    await expect(whyCard(page).getByText(/^Alternative:/)).toBeVisible();
+  });
+
   test('Undo moves the card back to the previous move', async ({ page }) => {
     await startQGAsWhite(page);
     await playMove(page, 'white', await readBookMove(page));
@@ -164,6 +181,47 @@ test.describe('Opening ideas panel', () => {
     await expect(ideasBody(page)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('landscape phone (844x390): starts collapsed and the board is on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await startQGAsWhite(page);
+    await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(ideasBody(page)).toHaveCount(0);
+    // The game screen keeps the scroll offset of the setup screen, so start from the top.
+    // From there the board must begin on the first screen: its top row is fully visible
+    // (the board itself is taller than 390 px, so only the start can be asked for).
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(ideasButton(page)).toBeInViewport();
+    await expect(boardCell(page, 'a8', 'white')).toBeInViewport({ ratio: 1 });
+    const box = await boardCell(page, 'a8', 'white').boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(390);
+  });
+
+  test('short laptop (1280x650): starts collapsed', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await startQGAsWhite(page);
+    await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('follows resize until the user toggles it, then keeps their choice', async ({ page }) => {
+    await startQGAsWhite(page); // default desktop viewport: open
+    await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'true');
+
+    // Rotating to landscape-phone size before any toggle collapses it ...
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'false');
+    // ... and back to a roomy window opens it again.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'true');
+
+    // After a toggle the choice is the user's: resizing no longer changes it.
+    await ideasButton(page).click();
+    await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'false');
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.waitForTimeout(300);
+    await expect(ideasButton(page)).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('toggling does not disturb the game', async ({ page }) => {
