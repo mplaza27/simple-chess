@@ -4,31 +4,35 @@
 //! - Board orientation (flipped for Black)
 //! - Click-to-select / click-to-move with legal move highlights
 //! - Computer auto-play through the opening line (with 500 ms delay)
-//! - Hint button (shows the human's correct next opening move in violet)
-//! - Opening progress display with progressive wrong-move blocking
+//! - Training modes: Drill (wrong moves blocked) & Practice (free play with deviation feedback)
+//! - Last-move highlight (warm gold)
+//! - Move list in SAN notation with book line highlighted
+//! - Captured pieces and material balance display
+//! - Responsive layout with accessible tap targets and aria labels
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use gloo_timers::future::TimeoutFuture;
 use shakmaty::{Color, Role, Square};
 
-use crate::game::{GameState, Outcome};
+use crate::game::{GameState, MoveRecord, Outcome, TrainingMode};
 use crate::openings::{Opening, OpeningMove};
 
-
 // ── Colour palette ─────────────────────────────────────────────────────────
-const LIGHT_SQ:   &str = "#f0d9b5"; // cream — light squares
-const DARK_SQ:    &str = "#b58863"; // warm brown — dark squares
-const SELECTED:   &str = "#f6f669"; // yellow — selected piece
-const CHECK_SQ:   &str = "#e63946"; // red — king in check
-const HINT_FROM:  &str = "#7b61ff"; // violet — hint: piece to move
-const HINT_TO:    &str = "#a599ff"; // light violet — hint: destination
-const BORDER:     &str = "#6b3a2a";
-const ACCENT:     &str = "#c9a96e";
-const BG:         &str = "#1a0e0a";
-const PANEL:      &str = "#2a1a12";
-const BTN_BG:     &str = "#6b3a2a";
-const TEXT:       &str = "#f0d9b5";
+const LIGHT_SQ:       &str = "#f0d9b5"; // cream — light squares
+const DARK_SQ:        &str = "#b58863"; // warm brown — dark squares
+const SELECTED:       &str = "#f6f669"; // yellow — selected piece
+const CHECK_SQ:       &str = "#e63946"; // red — king in check
+const HINT_FROM:      &str = "#7b61ff"; // violet — hint: piece to move
+const HINT_TO:        &str = "#a599ff"; // light violet — hint: destination
+const LAST_MOVE_FROM: &str = "#d9be8c"; // warm gold — last move origin
+const LAST_MOVE_TO:   &str = "#e3caa1"; // warm gold — last move destination
+const BORDER:         &str = "#6b3a2a";
+const ACCENT:         &str = "#c9a96e";
+const BG:             &str = "#1a0e0a";
+const PANEL:          &str = "#2a1a12";
+const BTN_BG:         &str = "#6b3a2a";
+const TEXT:           &str = "#f0d9b5";
 
 // ── Hint state ─────────────────────────────────────────────────────────────
 
@@ -81,16 +85,18 @@ fn sq_file_rank(sq: Square) -> (u8, u8) {
 /// ## Props
 /// - `player_color`: which side the human controls. Determines board orientation
 ///   and which turns are auto-played.
-/// - `opening`: if `Some`, the computer follows this line and hints are available.
+/// - `opening`: if `Some`, the computer follows this line and hints/training modes are available.
 ///   If `None`, it's free play (no auto-play, no hints).
+/// - `rating`: opponent rating level.
 /// - `on_back`: called when the user clicks "Back to Setup."
+/// - `on_new_game`: called when user clicks "New Game".
 #[component]
 pub fn ChessBoard(
     /// The human's color. White = standard orientation; Black = flipped board.
     player_color: Color,
     /// The selected opening line, or `None` for free play.
     opening: Option<Opening>,
-    /// Opponent rating level (reserved for future Explorer API use).
+    /// Opponent rating level (reserved for Explorer API use).
     #[allow(unused)]
     rating: u16,
     /// Callback fired when user wants to return to the setup screen.
@@ -101,40 +107,46 @@ pub fn ChessBoard(
 ) -> impl IntoView {
 
     // ── Signals ─────────────────────────────────────────────────────────────
-    let game         = RwSignal::new(GameState::new());
-    let selected     = RwSignal::new(Option::<Square>::None);
-    let reachable    = RwSignal::new(Vec::<Square>::new());
-    let status_msg   = RwSignal::new(initial_status(player_color, &opening, 0));
+    let game           = RwSignal::new(GameState::new());
+    let selected       = RwSignal::new(Option::<Square>::None);
+    let reachable      = RwSignal::new(Vec::<Square>::new());
+    let status_msg     = RwSignal::new(initial_status(player_color, &opening, 0));
+
+    // Training mode: Drill (default) or Practice.
+    let training_mode  = RwSignal::new(TrainingMode::Drill);
 
     // How many opening moves have been applied so far (both sides combined).
-    let op_move_idx  = RwSignal::new(0usize);
+    let op_move_idx    = RwSignal::new(0usize);
 
     // True once the human plays a move that isn't in the opening line.
-    let deviated     = RwSignal::new(false);
+    let deviated       = RwSignal::new(false);
 
     // Three-stage hint: Off → Piece (from-sq only) → Full (from+to).
-    let hint_state   = RwSignal::new(HintState::Off);
+    let hint_state     = RwSignal::new(HintState::Off);
 
-    // Consecutive wrong-move attempts for the current book move.
+    // Consecutive wrong-move attempts for the current book move in Drill mode.
     // 1st = silent reject, 2nd = highlight piece, 3rd+ = show full move.
     let wrong_attempts = RwSignal::new(0u32);
 
+    // Moves played so far for move list and SAN display.
+    let move_history   = RwSignal::new(Vec::<MoveRecord>::new());
+
+    // Last move played (from, to) for highlight.
+    let last_move      = RwSignal::new(Option::<(Square, Square)>::None);
+
     // History for undo: snapshots taken BEFORE each human move.
-    let history = RwSignal::new(Vec::<(GameState, usize, bool)>::new());
+    // (GameState, op_move_idx, deviated, move_history, last_move, status_msg)
+    let history = RwSignal::new(Vec::<(GameState, usize, bool, Vec<MoveRecord>, Option<(Square, Square)>, String)>::new());
 
     // Generation counter — incremented on undo/new-game to cancel stale
     // async computer-move tasks (avoids race when user undoes during 500ms delay).
     let generation = RwSignal::new(0u32);
 
     // Wrap the opening in a StoredValue so closures can access it without
-    // fighting the borrow checker. StoredValue is Leptos's way of storing
-    // arbitrary non-reactive data inside the reactive system.
-    let opening_sv   = StoredValue::new(opening);
+    // fighting the borrow checker.
+    let opening_sv = StoredValue::new(opening);
 
     // ── Board orientation ────────────────────────────────────────────────────
-    // `player_color` is a prop (plain value, not a signal) so we compute the
-    // rank/file orders once and capture them in closures below.
-    //
     // White perspective: rank 7 → rank 0 top-to-bottom, file 0 → file 7.
     // Black perspective: rank 0 → rank 7 top-to-bottom, file 7 → file 0.
     let ranks: Vec<u8> = if player_color == Color::White {
@@ -149,13 +161,6 @@ pub fn ChessBoard(
     };
 
     // ── Auto-play Effect ─────────────────────────────────────────────────────
-    //
-    // Key Leptos concept: `Effect`
-    // An `Effect` runs its closure once immediately and again any time a signal
-    // it read with `.get()` changes. Think of it as a reactive subscription.
-    //
-    // Here we watch `game` and `op_move_idx`. Whenever either changes, we check
-    // whether it's the computer's turn and schedule an auto-play if so.
     Effect::new(move |_| {
         let state = game.get();           // subscribe: re-run when game changes
         let idx   = op_move_idx.get();    // subscribe: re-run when idx changes
@@ -184,34 +189,42 @@ pub fn ChessBoard(
         // during the 500 ms delay and abort this task.
         let gen_snapshot = generation.get_untracked();
 
-        // Clone signal handles — these are cheap (just IDs into Leptos's store).
-        let game_h      = game;
-        let idx_h       = op_move_idx;
-        let status_h    = status_msg;
-        let opening_sv2 = opening_sv;
-        let generation_h = generation;
-        let wrong_h     = wrong_attempts;
+        // Clone signal handles for async task.
+        let game_h        = game;
+        let idx_h         = op_move_idx;
+        let status_h      = status_msg;
+        let opening_sv2   = opening_sv;
+        let generation_h  = generation;
+        let wrong_h       = wrong_attempts;
+        let last_move_h   = last_move;
+        let move_hist_h   = move_history;
 
         spawn_local(async move {
             TimeoutFuture::new(500).await;
 
-            // Abort if undo or new-game was pressed during the delay.
+            // Guard 1: Abort if undo or new-game was pressed during the delay.
             if generation_h.get_untracked() != gen_snapshot { return; }
 
-            // Re-verify it's still the computer's turn. The Effect can fire
-            // multiple times if several signals change in the same tick
-            // (e.g. game + op_move_idx), spawning duplicate tasks with the
-            // same gen_snapshot. Only the first task to wake up should act;
-            // the rest will see the turn has already flipped.
+            // Guard 2: Re-verify it's still the computer's turn and game in progress.
             let current = game_h.get_untracked();
             if current.turn() == player_color { return; }
             if current.outcome() != Outcome::InProgress { return; }
 
-            // During the opening, always play the book move so the human can
-            // practice the full line. No Explorer API call — deterministic
-            // and fast.
+            // Get SAN for the computer move before applying.
+            let san = current.move_to_san(book_mv.from, book_mv.to).unwrap_or_else(|| "??".into());
+
+            // Apply computer move.
             game_h.update(|g| { g.apply_move(book_mv.from, book_mv.to); });
             idx_h.update(|i| *i += 1);
+            last_move_h.set(Some((book_mv.from, book_mv.to)));
+            move_hist_h.update(|h| {
+                h.push(MoveRecord {
+                    from: book_mv.from,
+                    to: book_mv.to,
+                    san,
+                    is_book: true,
+                });
+            });
 
             // Update status message after the computer's move.
             let new_idx   = idx_h.get_untracked();
@@ -237,7 +250,7 @@ pub fn ChessBoard(
             let is_target = reachable.get_untracked().contains(&clicked);
 
             if is_target {
-                // ── Check book move BEFORE applying ──────────────────
+                let mode = training_mode.get_untracked();
                 let idx = op_move_idx.get_untracked();
                 let opening_has_moves = opening_sv.with_value(|op| {
                     op.as_ref().map(|o| idx < o.moves.len()).unwrap_or(false)
@@ -247,55 +260,84 @@ pub fn ChessBoard(
                         from == expected.from && clicked == expected.to
                     }).unwrap_or(false)
                 });
+                let is_deviated = deviated.get_untracked();
 
-                // If we're still in the opening and the move is wrong → REJECT it.
-                if opening_has_moves && !is_opening_move && !deviated.get_untracked() {
+                // ── Drill mode: wrong move rejected ──────────────────
+                if mode == TrainingMode::Drill && opening_has_moves && !is_opening_move && !is_deviated {
                     let attempt = wrong_attempts.get_untracked() + 1;
                     wrong_attempts.set(attempt);
                     selected.set(None);
                     reachable.set(vec![]);
 
                     if attempt == 1 {
-                        // 1st wrong: just a status nudge
                         status_msg.set("Not the book move — try again".into());
                     } else if attempt == 2 {
-                        // 2nd wrong: highlight the correct piece
                         hint_state.set(HintState::Piece);
                         status_msg.set("Try the highlighted piece".into());
                     } else {
-                        // 3rd+: show the full move
                         hint_state.set(HintState::Full);
                         status_msg.set("Play the highlighted move".into());
                     }
                     return;
                 }
 
-                // ── Correct move (or past the opening / deviated) ────
-                // Save state for undo before applying the move.
+                // ── Move accepted (Practice mode, correct Drill move, or free play) ──
                 let snap = (
                     game.get_untracked(),
                     op_move_idx.get_untracked(),
                     deviated.get_untracked(),
+                    move_history.get_untracked(),
+                    last_move.get_untracked(),
+                    status_msg.get_untracked(),
                 );
                 history.update(|h| h.push(snap));
 
-                // Apply the human's move.
+                let san = current.move_to_san(from, clicked).unwrap_or_else(|| "??".into());
+                let mut is_book_move = false;
+                let mut deviation_happened = false;
+                let mut book_san = String::new();
+
+                if opening_has_moves && !is_deviated {
+                    if is_opening_move {
+                        is_book_move = true;
+                        op_move_idx.update(|i| *i += 1);
+                    } else {
+                        // Practice mode deviation
+                        deviation_happened = true;
+                        deviated.set(true);
+                        if let Some(expected) = opening_sv.with_value(|op| op.as_ref().and_then(|o| o.moves.get(idx)).cloned()) {
+                            book_san = current.move_to_san(expected.from, expected.to).unwrap_or_else(|| "??".into());
+                        }
+                    }
+                }
+
                 game.update(|g| { g.apply_move(from, clicked); });
                 selected.set(None);
                 reachable.set(vec![]);
                 hint_state.set(HintState::Off);
                 wrong_attempts.set(0);
+                last_move.set(Some((from, clicked)));
 
-                if opening_has_moves && is_opening_move {
-                    op_move_idx.update(|i| *i += 1);
+                move_history.update(|h| {
+                    h.push(MoveRecord {
+                        from,
+                        to: clicked,
+                        san: san.clone(),
+                        is_book: is_book_move,
+                    });
+                });
+
+                let new_idx = op_move_idx.get_untracked();
+                let total   = opening_sv.with_value(|op| op.as_ref().map(|o| o.moves.len()).unwrap_or(0));
+                let state   = game.get_untracked();
+                let dev     = deviated.get_untracked();
+
+                if deviation_happened {
+                    let move_num = (new_idx / 2) + 1;
+                    status_msg.set(format!("You played {san}. Book move was {book_san}. (Left book at move {move_num})"));
+                } else {
+                    status_msg.set(compute_status(&state, player_color, new_idx, total, dev));
                 }
-
-                // Update status.
-                let new_idx   = op_move_idx.get_untracked();
-                let total     = opening_sv.with_value(|op| op.as_ref().map(|o| o.moves.len()).unwrap_or(0));
-                let state     = game.get_untracked();
-                let dev       = deviated.get_untracked();
-                status_msg.set(compute_status(&state, player_color, new_idx, total, dev));
                 return;
             }
 
@@ -333,6 +375,7 @@ pub fn ChessBoard(
         let reach   = reachable.get();
         let hs      = hint_state.get();
         let idx     = op_move_idx.get();
+        let lm      = last_move.get();
 
         // Find the king's square when in check (for red highlight).
         let check_sq: Option<Square> = if state.is_in_check() {
@@ -344,13 +387,6 @@ pub fn ChessBoard(
         };
 
         // Determine hint squares based on hint stage:
-        //   Off   → no highlights
-        //   Piece → only from-square (violet)
-        //   Full  → from + to squares
-        //
-        // Guard: only show hint on the human's turn. During the 500 ms
-        // computer-thinking delay the turn flips, and `idx` would point at
-        // the computer's next move — highlighting the wrong piece.
         let (hint_from_sq, hint_to_sq): (Option<Square>, Option<Square>) = match hs {
             HintState::Off => (None, None),
             HintState::Piece | HintState::Full => {
@@ -382,9 +418,11 @@ pub fn ChessBoard(
                 let is_check     = check_sq == Some(sq);
                 let is_hint_from = hint_from_sq == Some(sq);
                 let is_hint_to   = hint_to_sq == Some(sq);
+                let is_last_from = lm.map(|(f, _)| f == sq).unwrap_or(false);
+                let is_last_to   = lm.map(|(_, t)| t == sq).unwrap_or(false);
 
                 // Priority order for background colour:
-                // selected > check > hint_from/to > normal square colour
+                // selected > check > hint_from/to > last_move > normal square colour
                 let bg = if is_selected {
                     SELECTED.to_string()
                 } else if is_check {
@@ -393,21 +431,25 @@ pub fn ChessBoard(
                     HINT_FROM.to_string()
                 } else if is_hint_to {
                     HINT_TO.to_string()
+                } else if is_last_to {
+                    LAST_MOVE_TO.to_string()
+                } else if is_last_from {
+                    LAST_MOVE_FROM.to_string()
                 } else if is_light {
                     LIGHT_SQ.to_string()
                 } else {
                     DARK_SQ.to_string()
                 };
 
-                // Piece glyph.
-                let piece_html = state.piece_at(sq).map(|(color, role)| {
+                let piece_info = state.piece_at(sq);
+                let piece_html = piece_info.map(|(color, role)| {
                     let glyph = piece_glyph(color, role);
                     let text_color = if color == Color::White { "#fff" } else { "#1a1a1a" };
                     view! {
                         <span style=format!(
-                            "font-size:2.4rem; color:{text_color}; \
+                            "font-size:clamp(1.5rem, 5vw, 2.4rem); color:{text_color}; \
                              text-shadow: 0 1px 3px rgba(0,0,0,0.6); \
-                             user-select:none; pointer-events:none;"
+                             user-select:none; pointer-events:none; line-height:1;"
                         )>
                             {glyph}
                         </span>
@@ -415,7 +457,7 @@ pub fn ChessBoard(
                 });
 
                 // Green dot on empty reachable squares.
-                let dot_html = (is_reachable && state.piece_at(sq).is_none()).then(|| {
+                let dot_html = (is_reachable && piece_info.is_none()).then(|| {
                     view! {
                         <div style="position:absolute; width:33%; height:33%; \
                                     border-radius:50%; background:rgba(0,128,0,0.5); \
@@ -424,7 +466,7 @@ pub fn ChessBoard(
                 });
 
                 // Green ring on occupied reachable squares (capturable pieces).
-                let ring_html = (is_reachable && state.piece_at(sq).is_some()).then(|| {
+                let ring_html = (is_reachable && piece_info.is_some()).then(|| {
                     view! {
                         <div style="position:absolute; inset:0; border-radius:50%; \
                                     box-shadow: inset 0 0 0 4px rgba(0,128,0,0.6); \
@@ -432,12 +474,24 @@ pub fn ChessBoard(
                     }
                 });
 
+                let sq_name = format!("{}{}", (b'a' + file) as char, rank + 1);
+                let aria_label = if let Some((color, role)) = piece_info {
+                    let c_str = if color == Color::White { "white" } else { "black" };
+                    let r_str = format!("{role:?}").to_lowercase();
+                    format!("{sq_name}: {c_str} {r_str}")
+                } else {
+                    sq_name
+                };
+
                 cells.push(view! {
                     <div
+                        role="button"
+                        tabindex="0"
+                        aria-label=aria_label
                         style=format!(
                             "background:{bg}; position:relative; \
                              display:flex; align-items:center; justify-content:center; \
-                             cursor:pointer; aspect-ratio:1;"
+                             cursor:pointer; aspect-ratio:1; touch-action:manipulation;"
                         )
                         on:click=move |_| on_square_click(sq)
                     >
@@ -454,25 +508,27 @@ pub fn ChessBoard(
     };
 
     // ── Rank / file labels (orientation-aware) ────────────────────────────
-    // Labels must mirror the board orientation.
     let rank_labels: Vec<u8> = ranks.iter().map(|&r| r + 1).collect();
     let file_labels: Vec<char> = files.iter().map(|&f| (b'a' + f) as char).collect();
 
     // ── Opening header (only in opening mode) ─────────────────────────────
     let op_header = opening_sv.with_value(|op| {
         op.as_ref().map(|o| {
-            let eco  = o.eco.clone();
-            let name = o.name.clone();
+            let eco   = o.eco.clone();
+            let name  = o.name.clone();
             let total = o.moves.len();
             view! {
                 <div style=format!(
                     "color:{ACCENT}; font-size:0.8rem; letter-spacing:0.08em; \
-                     padding:0.3rem 1rem; border:1px solid {BORDER}; background:{PANEL}; \
-                     display:flex; align-items:center; gap:1rem; max-width:100%;"
+                     padding:0.35rem 0.9rem; border:1px solid {BORDER}; background:{PANEL}; \
+                     display:flex; align-items:center; justify-content:space-between; \
+                     gap:0.75rem; width:100%; max-width:min(90vw, 540px); box-sizing:border-box;"
                 )>
-                    <span style="font-weight:bold;">{eco}</span>
-                    <span style="flex:1;">{name}</span>
-                    <span style="opacity:0.7;">
+                    <div style="display:flex; align-items:center; gap:0.5rem; overflow:hidden;">
+                        <span style="font-weight:bold; white-space:nowrap;">{eco}</span>
+                        <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{name}</span>
+                    </div>
+                    <span style="opacity:0.75; white-space:nowrap; font-size:0.75rem;">
                         {move || {
                             let idx = op_move_idx.get();
                             format!("move {}/{}", idx.min(total), total)
@@ -488,6 +544,7 @@ pub fn ChessBoard(
     let hint_btn = if has_opening {
         view! {
             <button
+                aria-label="Get a hint for the next book move"
                 style=move || {
                     let bg = match hint_state.get() {
                         HintState::Off   => BTN_BG,
@@ -496,8 +553,9 @@ pub fn ChessBoard(
                     };
                     format!(
                         "background:{bg}; color:{TEXT}; border:1px solid {ACCENT}; \
-                         padding:0.4rem 1rem; font-family:'Courier New', monospace; \
-                         font-size:0.85rem; cursor:pointer; letter-spacing:0.08em;"
+                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+                         font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
+                         min-height:40px; border-radius:3px;"
                     )
                 }
                 on:click=move |_| hint_state.update(|h| *h = match *h {
@@ -517,15 +575,156 @@ pub fn ChessBoard(
         view! { <span /> }.into_any()
     };
 
+    // ── Training mode toggle button (only in opening mode) ────────────────
+    let mode_btn = if has_opening {
+        view! {
+            <button
+                aria-label="Toggle training mode between Drill and Practice"
+                style=move || {
+                    let mode = training_mode.get();
+                    let border_color = if mode == TrainingMode::Drill { ACCENT } else { "#8bc34a" };
+                    format!(
+                        "background:{PANEL}; color:{TEXT}; border:1px solid {border_color}; \
+                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+                         font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
+                         min-height:40px; border-radius:3px;"
+                    )
+                }
+                on:click=move |_| {
+                    training_mode.update(|m| *m = match *m {
+                        TrainingMode::Drill => TrainingMode::Practice,
+                        TrainingMode::Practice => TrainingMode::Drill,
+                    });
+                }
+            >
+                {move || match training_mode.get() {
+                    TrainingMode::Drill => "🎯 Drill",
+                    TrainingMode::Practice => "📖 Practice",
+                }}
+            </button>
+        }.into_any()
+    } else {
+        view! { <span /> }.into_any()
+    };
+
+    // ── Move list renderer ────────────────────────────────────────────────
+    let move_list_view = move || {
+        let hist = move_history.get();
+        if hist.is_empty() {
+            return view! {
+                <div style=format!(
+                    "color:{TEXT}; opacity:0.5; font-size:0.75rem; font-style:italic;"
+                )>
+                    "Move history appears here"
+                </div>
+            }.into_any();
+        }
+
+        let mut move_pairs = Vec::new();
+        let mut i = 0;
+        while i < hist.len() {
+            let move_num = (i / 2) + 1;
+            let white_mv = hist[i].clone();
+            let black_mv = if i + 1 < hist.len() {
+                Some(hist[i + 1].clone())
+            } else {
+                None
+            };
+            move_pairs.push((move_num, white_mv, black_mv));
+            i += 2;
+        }
+
+        view! {
+            <div style="display:flex; flex-wrap:wrap; gap:0.25rem 0.6rem; align-items:center;">
+                {move_pairs.into_iter().map(|(num, w, b)| {
+                    let w_color = if w.is_book { ACCENT } else { TEXT };
+                    let w_weight = if w.is_book { "bold" } else { "normal" };
+                    let b_view = b.map(|bm| {
+                        let b_color = if bm.is_book { ACCENT } else { TEXT };
+                        let b_weight = if bm.is_book { "bold" } else { "normal" };
+                        view! {
+                            <span style=format!("color:{b_color}; font-weight:{b_weight}; margin-left:0.2rem;")>
+                                {bm.san}
+                            </span>
+                        }
+                    });
+                    view! {
+                        <span style=format!("font-size:0.8rem; color:{TEXT};")>
+                            <span style="opacity:0.55; margin-right:0.15rem;">{format!("{num}.")}</span>
+                            <span style=format!("color:{w_color}; font-weight:{w_weight};")>{w.san}</span>
+                            {b_view}
+                        </span>
+                    }
+                }).collect_view()}
+            </div>
+        }.into_any()
+    };
+
+    // ── Material & Captured pieces components ─────────────────────────────
+    let opponent_color = player_color.other();
+
+    let render_player_bar = move |bar_color: Color, is_opponent: bool| {
+        let state = game.get();
+        let name = if is_opponent {
+            let c_name = if bar_color == Color::White { "White" } else { "Black" };
+            format!("🤖 {c_name} (Computer)")
+        } else {
+            let c_name = if bar_color == Color::White { "White" } else { "Black" };
+            format!("👤 {c_name} (You)")
+        };
+
+        // Captured pieces by this player (i.e. victim's pieces)
+        let captured = state.captured_pieces(bar_color);
+        let adv = state.material_advantage(bar_color);
+        let adv_str = if adv > 0 { format!("+{adv}") } else { "".into() };
+
+        let victim_color = bar_color.other();
+        let pieces_markup = captured.into_iter().map(move |role| {
+            let glyph = piece_glyph(victim_color, role);
+            let text_color = if victim_color == Color::White { "#ffffff" } else { "#222222" };
+            let shadow = if victim_color == Color::White { "0 0 2px rgba(0,0,0,0.9)" } else { "none" };
+            view! {
+                <span style=format!("color:{text_color}; text-shadow:{shadow}; font-size:1.15rem; line-height:1; user-select:none;")>
+                    {glyph}
+                </span>
+            }
+        }).collect_view();
+
+        view! {
+            <div style=format!(
+                "display:flex; justify-content:space-between; align-items:center; \
+                 width:100%; max-width:min(90vw, 540px); padding:0.25rem 0.5rem; \
+                 font-size:0.8rem; color:{TEXT}; box-sizing:border-box;"
+            )>
+                <span style=format!("color:{ACCENT}; font-weight:bold;")>{name}</span>
+                <div style="display:flex; align-items:center; gap:0.25rem;">
+                    <div style="display:flex; align-items:center; gap:1px;">
+                        {pieces_markup}
+                    </div>
+                    {if !adv_str.is_empty() {
+                        view! {
+                            <span style=format!("color:{ACCENT}; font-weight:bold; font-size:0.75rem; margin-left:0.25rem;")>
+                                {adv_str}
+                            </span>
+                        }.into_any()
+                    } else {
+                        view! { <span /> }.into_any()
+                    }}
+                </div>
+            </div>
+        }
+    };
+
     // ── Full view ─────────────────────────────────────────────────────────
     view! {
         <div style=format!(
             "display:flex; flex-direction:column; align-items:center; \
              font-family:'Courier New', monospace; background:{BG}; \
-             min-height:100vh; padding:2rem; gap:0.75rem;"
+             min-height:100vh; padding:1rem 0.5rem; gap:0.55rem; \
+             max-width:100vw; box-sizing:border-box;"
         )>
             // Title
-            <h1 style=format!("color:{ACCENT}; letter-spacing:0.15em; font-size:1.4rem; \
+            <h1 style=format!("color:{ACCENT}; letter-spacing:0.12em; font-size:1.3rem; \
                                text-transform:uppercase; margin:0;")>
                 "♟ Simple Chess ♟"
             </h1>
@@ -535,21 +734,25 @@ pub fn ChessBoard(
 
             // Status bar
             <div style=format!(
-                "color:{TEXT}; font-size:0.9rem; letter-spacing:0.08em; \
-                 padding:0.4rem 1.2rem; border:1px solid {BORDER}; background:{PANEL}; \
-                 min-width:200px; text-align:center;"
+                "color:{TEXT}; font-size:0.85rem; letter-spacing:0.06em; \
+                 padding:0.4rem 0.9rem; border:1px solid {BORDER}; background:{PANEL}; \
+                 min-width:200px; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box;"
             )>
                 {move || status_msg.get()}
             </div>
 
-            // Board frame + labels
-            <div style=format!("border:6px solid {BORDER}; box-shadow: 0 0 24px rgba(0,0,0,0.8);")>
+            // Opponent material bar (top)
+            {move || render_player_bar(opponent_color, true)}
 
+            // Board frame + labels
+            <div style=format!(
+                "border:4px solid {BORDER}; box-shadow: 0 0 20px rgba(0,0,0,0.8); \
+                 max-width:100%; box-sizing:border-box;"
+            )>
                 // Rank labels + grid side by side
                 <div style="display:grid; grid-template-columns:1.4rem 1fr; gap:0;">
-
                     // Rank labels (1–8 or 8–1 depending on orientation)
-                    <div style="display:grid; grid-template-rows:repeat(8,1fr);">
+                    <div style="display:grid; grid-template-rows:repeat(8,min(10vw,56px));">
                         {rank_labels.iter().map(|&r| view! {
                             <div style=format!(
                                 "display:flex; align-items:center; justify-content:center; \
@@ -562,8 +765,8 @@ pub fn ChessBoard(
 
                     // 8×8 square grid
                     <div style="display:grid; \
-                                grid-template-columns:repeat(8,min(10vw,64px)); \
-                                grid-template-rows:repeat(8,min(10vw,64px));">
+                                grid-template-columns:repeat(8,min(10vw,56px)); \
+                                grid-template-rows:repeat(8,min(10vw,56px));">
                         {squares_view}
                     </div>
                 </div>
@@ -571,7 +774,7 @@ pub fn ChessBoard(
                 // File labels (a–h or h–a depending on orientation)
                 <div style=format!(
                     "display:grid; \
-                     grid-template-columns:1.4rem repeat(8,min(10vw,64px)); \
+                     grid-template-columns:1.4rem repeat(8,min(10vw,56px)); \
                      background:{BG};"
                 )>
                     <div /> // spacer
@@ -586,16 +789,30 @@ pub fn ChessBoard(
                 </div>
             </div>
 
+            // Player material bar (bottom)
+            {move || render_player_bar(player_color, false)}
+
+            // Move list panel
+            <div style=format!(
+                "background:{PANEL}; border:1px solid {BORDER}; padding:0.4rem 0.8rem; \
+                 width:100%; max-width:min(90vw, 540px); min-height:2.2rem; \
+                 box-sizing:border-box; border-radius:3px;"
+            )>
+                {move_list_view}
+            </div>
+
             // Control buttons row
-            <div style="display:flex; gap:0.75rem; flex-wrap:wrap; justify-content:center;">
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center; max-width:min(90vw, 540px);">
+                {mode_btn}
                 {hint_btn}
 
                 <button
+                    aria-label="Start new game with different opening variation"
                     style=format!(
                         "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
-                         padding:0.4rem 1rem; font-family:'Courier New', monospace; \
+                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         text-transform:uppercase;"
+                         text-transform:uppercase; min-height:40px; border-radius:3px;"
                     )
                     on:click=move |_| on_new_game()
                 >
@@ -603,31 +820,32 @@ pub fn ChessBoard(
                 </button>
 
                 <button
+                    aria-label="Undo last move"
                     style=move || {
                         let empty = history.get().is_empty();
                         let opacity = if empty { "opacity:0.4; cursor:default;" } else { "" };
                         format!(
                             "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
-                             padding:0.4rem 1rem; font-family:'Courier New', monospace; \
+                             padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
                              font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                             text-transform:uppercase; {opacity}"
+                             text-transform:uppercase; min-height:40px; border-radius:3px; {opacity}"
                         )
                     }
                     on:click=move |_| {
                         let snap = history.get_untracked().last().cloned();
-                        if let Some((g, idx, dev)) = snap {
+                        if let Some((g, idx, dev, hist, prev_last, prev_status)) = snap {
                             history.update(|h| { h.pop(); });
                             generation.update(|gen| *gen += 1);
                             game.set(g);
                             op_move_idx.set(idx);
                             deviated.set(dev);
+                            move_history.set(hist);
+                            last_move.set(prev_last);
                             hint_state.set(HintState::Off);
                             wrong_attempts.set(0);
                             selected.set(None);
                             reachable.set(vec![]);
-                            let total = opening_sv.with_value(|op| op.as_ref().map(|o| o.moves.len()).unwrap_or(0));
-                            let restored = game.get_untracked();
-                            status_msg.set(compute_status(&restored, player_color, idx, total, dev));
+                            status_msg.set(prev_status);
                         }
                     }
                 >
@@ -635,11 +853,12 @@ pub fn ChessBoard(
                 </button>
 
                 <button
+                    aria-label="Back to setup screen"
                     style=format!(
                         "background:{PANEL}; color:{ACCENT}; border:1px solid {BORDER}; \
-                         padding:0.4rem 1rem; font-family:'Courier New', monospace; \
+                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         text-transform:uppercase;"
+                         text-transform:uppercase; min-height:40px; border-radius:3px;"
                     )
                     on:click=move |_| on_back()
                 >
@@ -653,8 +872,6 @@ pub fn ChessBoard(
 // ── Helper functions ───────────────────────────────────────────────────────
 
 /// Build the status message shown in the status bar.
-///
-/// Priority: game-over states > deviation > opening complete > normal turn.
 fn compute_status(
     state: &GameState,
     player_color: Color,
@@ -696,7 +913,6 @@ fn initial_status(player_color: Color, opening: &Option<Opening>, _idx: usize) -
         if player_color == Color::White {
             format!("Your turn ({side}) — follow the opening!")
         } else {
-            // Black means computer (White) moves first
             "Computer thinking (White)".into()
         }
     } else {

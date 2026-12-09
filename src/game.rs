@@ -22,6 +22,7 @@
 // all the complex chess rules for us: legal move generation, check detection, etc.
 use shakmaty::{Chess, Color, EnPassantMode, Move, Position, Role, Square};
 use shakmaty::fen::Fen;
+use shakmaty::san::San;
 
 // ── Re-exports ─────────────────────────────────────────────────────────────
 //
@@ -59,6 +60,37 @@ pub enum Outcome {
     Stalemate,
     /// The game is still being played.
     InProgress,
+}
+
+// ── TrainingMode ───────────────────────────────────────────────────────────
+
+/// Training mode for opening practice.
+///
+/// - `Drill`: Only the exact book move is accepted. Wrong moves are rejected,
+///   the board stays unchanged, and progressive hints/highlights guide the user.
+/// - `Practice`: Any legal move is accepted. Deviations are applied and post-move
+///   feedback is given ("You left the book at move N: book was Y").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrainingMode {
+    Drill,
+    Practice,
+}
+
+impl Default for TrainingMode {
+    fn default() -> Self {
+        Self::Drill
+    }
+}
+
+// ── MoveRecord ─────────────────────────────────────────────────────────────
+
+/// Represents a move played during the game for move list display.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoveRecord {
+    pub from: Square,
+    pub to: Square,
+    pub san: String,
+    pub is_book: bool,
 }
 
 // ── GameState ──────────────────────────────────────────────────────────────
@@ -242,6 +274,106 @@ impl GameState {
         true
     }
 
+    /// Finds the legal move from `from` to `to`, if any (auto-promoting to Queen).
+    pub fn find_move(&self, from: Square, to: Square) -> Option<Move> {
+        let candidates: Vec<Move> = self
+            .legal_moves_from(from)
+            .into_iter()
+            .filter(|m| m.to() == to)
+            .collect();
+
+        candidates.into_iter().find(|m| match m {
+            Move::Normal { promotion: Some(r), .. } => *r == Role::Queen,
+            _ => true,
+        })
+    }
+
+    /// Converts a legal move from `from` to `to` into its Standard Algebraic Notation (SAN) string.
+    pub fn move_to_san(&self, from: Square, to: Square) -> Option<String> {
+        let m = self.find_move(from, to)?;
+        let san = San::from_move(&self.position, m);
+        Some(san.to_string())
+    }
+
+    /// Calculates total material value on the board for a given color.
+    ///
+    /// Values: Pawn=1, Knight=3, Bishop=3, Rook=5, Queen=9. King=0.
+    pub fn material_value(&self, color: Color) -> i32 {
+        self.all_pieces()
+            .filter(|(_, c, _)| *c == color)
+            .map(|(_, _, role)| role_value(role))
+            .sum()
+    }
+
+    /// Material difference in favor of `color`.
+    /// E.g. if White has 39 and Black has 36, White advantage is +3, Black is -3.
+    pub fn material_advantage(&self, color: Color) -> i32 {
+        let own = self.material_value(color);
+        let opp = self.material_value(color.other());
+        own - opp
+    }
+
+    /// Returns the pieces captured by `capturing_color` (i.e. lost by `capturing_color.other()`).
+    ///
+    /// Sorted descending by value: Queen, Rook, Bishop, Knight, Pawn.
+    pub fn captured_pieces(&self, capturing_color: Color) -> Vec<Role> {
+        let victim_color = capturing_color.other();
+        let mut remaining_pawns = 0usize;
+        let mut remaining_knights = 0usize;
+        let mut remaining_bishops = 0usize;
+        let mut remaining_rooks = 0usize;
+        let mut remaining_queens = 0usize;
+
+        for (_, color, role) in self.all_pieces() {
+            if color == victim_color {
+                match role {
+                    Role::Pawn => remaining_pawns += 1,
+                    Role::Knight => remaining_knights += 1,
+                    Role::Bishop => remaining_bishops += 1,
+                    Role::Rook => remaining_rooks += 1,
+                    Role::Queen => remaining_queens += 1,
+                    Role::King => {}
+                }
+            }
+        }
+
+        let mut captured = Vec::new();
+        for _ in 0..1usize.saturating_sub(remaining_queens) {
+            captured.push(Role::Queen);
+        }
+        for _ in 0..2usize.saturating_sub(remaining_rooks) {
+            captured.push(Role::Rook);
+        }
+        for _ in 0..2usize.saturating_sub(remaining_bishops) {
+            captured.push(Role::Bishop);
+        }
+        for _ in 0..2usize.saturating_sub(remaining_knights) {
+            captured.push(Role::Knight);
+        }
+        for _ in 0..8usize.saturating_sub(remaining_pawns) {
+            captured.push(Role::Pawn);
+        }
+
+        captured
+    }
+
+    /// Formats a list of move records into standard SAN move list notation.
+    /// Example: "1. d4 d5  2. c4 e6  3. Nc3 Nf6"
+    pub fn format_move_list(moves: &[MoveRecord]) -> String {
+        let mut out = String::new();
+        for (i, m) in moves.iter().enumerate() {
+            if i % 2 == 0 {
+                if !out.is_empty() {
+                    out.push_str("  ");
+                }
+                out.push_str(&format!("{}. {}", (i / 2) + 1, m.san));
+            } else {
+                out.push_str(&format!(" {}", m.san));
+            }
+        }
+        out
+    }
+
     /// Returns the current game outcome.
     ///
     /// After every move the board component calls this to decide what to
@@ -290,6 +422,18 @@ impl GameState {
             .board()
             .iter()
             .map(|(sq, piece)| (sq, piece.color, piece.role))
+    }
+}
+
+/// Standard piece value helper.
+pub fn role_value(role: Role) -> i32 {
+    match role {
+        Role::Pawn => 1,
+        Role::Knight => 3,
+        Role::Bishop => 3,
+        Role::Rook => 5,
+        Role::Queen => 9,
+        Role::King => 0,
     }
 }
 
@@ -447,5 +591,50 @@ mod tests {
             g.to_fen(),
             "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
         );
+    }
+
+    #[test]
+    fn move_to_san_generation() {
+        let mut g = GameState::new();
+        assert_eq!(g.move_to_san(Square::E2, Square::E4), Some("e4".into()));
+        assert_eq!(g.move_to_san(Square::G1, Square::F3), Some("Nf3".into()));
+        assert_eq!(g.move_to_san(Square::E2, Square::E5), None); // illegal
+
+        g.apply_move(Square::E2, Square::E4);
+        assert_eq!(g.move_to_san(Square::E7, Square::E5), Some("e5".into()));
+    }
+
+    #[test]
+    fn material_and_captured_pieces() {
+        let mut g = GameState::new();
+        // At start: both sides have 39 points (8*1 + 2*3 + 2*3 + 2*5 + 9 = 39)
+        assert_eq!(g.material_value(Color::White), 39);
+        assert_eq!(g.material_value(Color::Black), 39);
+        assert_eq!(g.material_advantage(Color::White), 0);
+        assert!(g.captured_pieces(Color::White).is_empty());
+        assert!(g.captured_pieces(Color::Black).is_empty());
+
+        // 1. e4 d5 2. exd5 (White captures Black pawn)
+        g.apply_move(Square::E2, Square::E4);
+        g.apply_move(Square::D7, Square::D5);
+        g.apply_move(Square::E4, Square::D5);
+
+        assert_eq!(g.material_value(Color::White), 39);
+        assert_eq!(g.material_value(Color::Black), 38);
+        assert_eq!(g.material_advantage(Color::White), 1);
+        assert_eq!(g.material_advantage(Color::Black), -1);
+        assert_eq!(g.captured_pieces(Color::White), vec![Role::Pawn]);
+        assert!(g.captured_pieces(Color::Black).is_empty());
+    }
+
+    #[test]
+    fn format_move_list_notation() {
+        let records = vec![
+            MoveRecord { from: Square::D2, to: Square::D4, san: "d4".into(), is_book: true },
+            MoveRecord { from: Square::D7, to: Square::D5, san: "d5".into(), is_book: true },
+            MoveRecord { from: Square::C2, to: Square::C4, san: "c4".into(), is_book: true },
+            MoveRecord { from: Square::E7, to: Square::E6, san: "e6".into(), is_book: true },
+        ];
+        assert_eq!(GameState::format_move_list(&records), "1. d4 d5  2. c4 e6");
     }
 }

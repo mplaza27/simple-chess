@@ -2,8 +2,10 @@ import { test, expect } from '@playwright/test';
 import { gotoSetup, waitForGameScreen, boardCell, findHintedSquares } from './helpers';
 
 // Board square color constants (must match board.rs)
-const HINT_FROM = '#7b61ff'; // dark violet — piece to move
-const HINT_TO   = '#a599ff'; // light violet — destination square
+const HINT_FROM      = '#7b61ff'; // dark violet — piece to move
+const HINT_TO        = '#a599ff'; // light violet — destination square
+const LAST_MOVE_FROM = '#d9be8c'; // warm gold — last move origin
+const LAST_MOVE_TO   = '#e3caa1'; // warm gold — last move destination
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -72,11 +74,12 @@ test.describe('Board presence', () => {
 // ── Control buttons ───────────────────────────────────────────────────────────
 
 test.describe('Control buttons', () => {
-  test('New Game, ↩ Undo, and ← Setup are all present', async ({ page }) => {
+  test('New Game, ↩ Undo, ← Setup, and Mode toggle are all present', async ({ page }) => {
     await startQGAsWhite(page);
     await expect(page.getByRole('button', { name: 'New Game' })).toBeVisible();
     await expect(page.getByRole('button', { name: '↩ Undo' })).toBeVisible();
     await expect(page.getByRole('button', { name: '← Setup' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /🎯 Drill|📖 Practice/ })).toBeVisible();
   });
 
   test('↩ Undo is visually dimmed (opacity:0.4) at game start', async ({ page }) => {
@@ -88,6 +91,36 @@ test.describe('Control buttons', () => {
   test('hint button "💡 Hint" is present in opening mode (White\'s turn)', async ({ page }) => {
     await startQGAsWhite(page);
     await expect(page.getByRole('button', { name: '💡 Hint' })).toBeVisible();
+  });
+});
+
+// ── Training Mode Toggle ───────────────────────────────────────────────────────
+
+test.describe('Training modes', () => {
+  test('training mode defaults to Drill and toggles to Practice', async ({ page }) => {
+    await startQGAsWhite(page);
+    const modeBtn = page.getByRole('button', { name: /🎯 Drill|📖 Practice/ });
+    await expect(modeBtn).toHaveText('🎯 Drill');
+
+    await modeBtn.click();
+    await expect(page.getByRole('button', { name: '📖 Practice' })).toBeVisible();
+
+    await page.getByRole('button', { name: '📖 Practice' }).click();
+    await expect(page.getByRole('button', { name: '🎯 Drill' })).toBeVisible();
+  });
+
+  test('in Practice mode, playing a non-book legal move shows deviation feedback', async ({ page }) => {
+    await startQGAsWhite(page);
+    // Switch to Practice mode
+    await page.getByRole('button', { name: '🎯 Drill' }).click();
+    await expect(page.getByRole('button', { name: '📖 Practice' })).toBeVisible();
+
+    // Play 1. e4 in Queen's Gambit (non-book move, book is d4)
+    await boardCell(page, 'e2').click();
+    await boardCell(page, 'e4').click();
+
+    // Board accepts the move, status shows deviation feedback with SAN
+    await expect(page.getByText(/You played e4\. Book move was d4/)).toBeVisible();
   });
 });
 
@@ -112,9 +145,6 @@ test.describe('Hint cycle', () => {
 });
 
 // ── Hint highlights — White side (QG pack) ──────────────────────────────────
-//
-// QG: all variations start 1.d4. White's first book move: d2 → d4.
-// Board is White perspective → boardCell(page, sq, 'white').
 
 test.describe('Hint highlights — White (QG)', () => {
   test.beforeEach(async ({ page }) => {
@@ -150,11 +180,36 @@ test.describe('Hint highlights — White (QG)', () => {
   });
 });
 
+// ── Last-move highlight & Move list in SAN ────────────────────────────────────
+
+test.describe('Last-move highlight & Move list', () => {
+  test('playing d2→d4 highlights squares and adds SAN to move list', async ({ page }) => {
+    await startQGAsWhite(page);
+
+    await boardCell(page, 'd2', 'white').click();
+    await boardCell(page, 'd4', 'white').click();
+
+    // Last move highlight on d2 and d4
+    await expect(boardCell(page, 'd2', 'white')).toHaveAttribute('style', new RegExp(`background:${LAST_MOVE_FROM.replace('#', '\\#')}`));
+    await expect(boardCell(page, 'd4', 'white')).toHaveAttribute('style', new RegExp(`background:${LAST_MOVE_TO.replace('#', '\\#')}`));
+
+    // Move list contains "1. d4"
+    await expect(page.getByText('1.')).toBeVisible();
+    await expect(page.getByText('d4')).toBeVisible();
+  });
+});
+
+// ── Material and Captured pieces ──────────────────────────────────────────────
+
+test.describe('Material and Captured pieces display', () => {
+  test('displays player labels for human and computer', async ({ page }) => {
+    await startQGAsWhite(page);
+    await expect(page.getByText(/👤 White \(You\)/)).toBeVisible();
+    await expect(page.getByText(/🤖 Black \(Computer\)/)).toBeVisible();
+  });
+});
+
 // ── Hint highlights — Black side (MD/Pirc pack) ─────────────────────────────
-//
-// MD/Pirc as Black: computer (White) plays first, then hint shows Black's
-// book move. The first Black move varies by variation (g7→g6 or d7→d6),
-// so we use findHintedSquares() to discover it dynamically.
 
 test.describe('Hint highlights — Black (MD/Pirc)', () => {
   test.beforeEach(async ({ page }) => {
