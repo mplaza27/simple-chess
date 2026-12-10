@@ -338,6 +338,31 @@ test.describe('Phone and accessibility', () => {
     }
   });
 
+  test('scrolling or a layout shift keeps the same card and keeps focus on Next', async ({ page }) => {
+    await open(page);
+    await goToStep(page, 'openings');
+    await expect(nextBtn(page)).toBeFocused();
+    // Mark the live DOM nodes: if the card is rebuilt, the marks are gone.
+    await page.evaluate(() => {
+      document.querySelector('.sc-tour-card')!.setAttribute('data-e2e-mark', '1');
+      document.querySelector('.sc-tour-card button.sc-tour-primary')!.setAttribute('data-e2e-mark', '1');
+      document.querySelector('.sc-tour-card [aria-live]')!.setAttribute('data-e2e-mark', '1');
+    });
+    // Scroll the (inert) page and shift the layout, then give the measure loop time to react.
+    await page.evaluate(() => window.scrollBy(0, 40));
+    await page.evaluate(() => {
+      // Without this, Chrome's scroll anchoring hides the shift and the geometry never changes.
+      document.documentElement.style.overflowAnchor = 'none';
+      document.body.style.overflowAnchor = 'none';
+      const spacer = document.createElement('div');
+      spacer.style.height = '200px';
+      document.body.prepend(spacer);
+    });
+    await page.waitForTimeout(400);
+    await expect(page.locator('[data-e2e-mark]')).toHaveCount(3);
+    await expect(nextBtn(page)).toBeFocused();
+  });
+
   test('dialog semantics and a visible focus ring on Next', async ({ page }) => {
     await open(page);
     await expect(card(page)).toHaveAttribute('aria-modal', 'true');

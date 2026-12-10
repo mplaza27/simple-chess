@@ -145,9 +145,10 @@ pub struct Rect {
     pub h: f64,
 }
 
-/// What the overlay last measured.
+/// What the overlay last measured, and the step it was measured for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Geom {
+    idx: usize,
     spot: Option<Rect>,
     vw: f64,
     vh: f64,
@@ -317,7 +318,7 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                         }
                         last = Some((idx, page_y, s.h));
                     }
-                    let g = Geom { spot, vw, vh };
+                    let g = Geom { idx, spot, vw, vh };
                     if geom.try_get_untracked() != Some(g) {
                         let _ = geom.try_set(g);
                     }
@@ -377,20 +378,25 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                     g.spot.map(|s| view! {
                         <div
                             class="sc-tour-ring"
-                            data-tour-ring=STEPS[ctl.step.get().min(STEPS.len() - 1)].id
+                            data-tour-ring=STEPS[g.idx.min(STEPS.len() - 1)].id
                             style=rect_style(ring_rect(s, g.vw, g.vh))
                         />
                     })
                 }}
+                // Rebuilt only when the step changes. Geometry is read in the `style` closure
+                // alone, so scrolling or a layout shift never recreates the card (that would
+                // drop focus from Next and re-announce the live region).
                 {move || {
                     let idx = ctl.step.get().min(STEPS.len() - 1);
                     let step = &STEPS[idx];
                     let last = idx + 1 == STEPS.len();
-                    let g = geom.get();
-                    let place = if card_at_top(g.spot, g.vh) {
-                        "top:max(0.6rem, env(safe-area-inset-top));"
-                    } else {
-                        "bottom:max(0.6rem, env(safe-area-inset-bottom));"
+                    let place = move || {
+                        let g = geom.get();
+                        if card_at_top(g.spot, g.vh) {
+                            "top:max(0.6rem, env(safe-area-inset-top));"
+                        } else {
+                            "bottom:max(0.6rem, env(safe-area-inset-bottom));"
+                        }
                     };
                     view! {
                         <div
