@@ -165,10 +165,11 @@ pub fn ring_rect(spot: Rect, vw: f64, vh: f64) -> Rect {
     Rect { x: x0, y: y0, w: (x1 - x0).max(0.0), h: (y1 - y0).max(0.0) }
 }
 
-/// The card sits at the top when the target is in the lower part of the screen, otherwise at
-/// the bottom (thumb reach on a phone), so it rarely covers the target.
+/// The card goes on the side of the screen with more free room beside the target (the bottom
+/// when both are equal, within thumb reach on a phone), so it rarely covers the target or its
+/// outline.
 pub fn card_at_top(spot: Option<Rect>, vh: f64) -> bool {
-    spot.map_or(false, |s| s.y + s.h / 2.0 > vh * 0.55)
+    spot.map_or(false, |s| s.y.max(0.0) > (vh - (s.y + s.h)).max(0.0))
 }
 
 /// True when the target starts inside the viewport (a target taller than most of the screen
@@ -255,7 +256,7 @@ width:min(94vw,30rem);box-sizing:border-box;max-height:48vh;overflow-y:auto;back
 color:#f0d9b5;border:1px solid #c9a96e;padding:0.8rem 1rem;box-shadow:0 4px 16px rgba(0,0,0,0.5);}\
 .sc-tour-card h2{margin:0 0 0.3rem 0;color:#c9a96e;font-size:1rem;}\
 .sc-tour-card p{margin:0 0 0.35rem 0;font-size:0.9rem;line-height:1.4;}\
-.sc-tour-card p.sc-tour-count{color:#b3a08a;font-size:0.75rem;margin:0;}\
+.sc-tour-card p.sc-tour-count{color:#b3a08a;font-size:0.75rem;margin:0 0 0.6rem 0;}\
 .sc-tour-btn{min-height:44px;min-width:44px;padding:0.4rem 1rem;font-size:0.85rem;\
 letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;border:1px solid #6b3a2a;\
 background:transparent;color:#c9a96e;}\
@@ -282,17 +283,23 @@ fn rect_style(r: Rect) -> String {
 pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
     let geom = RwSignal::new(Geom::default());
     let next_ref = NodeRef::<html::Button>::new();
+    // Counts measure loops, so a loop from an earlier open stops at once when a new one starts.
+    let loop_id = StoredValue::new(0u32);
 
     // Measure the target (it moves with layout, scrolling and data loading).
     // Started when the tour opens, parked completely when the tour closes.
     Effect::new(move |_| {
         let active = ctl.active.get();
+        loop_id.update_value(|n| *n = n.wrapping_add(1));
+        let mine = loop_id.get_value();
         if active {
             spawn_local(async move {
                 // Document-space top and height of the target at the last measurement, and
                 // the step they belong to. Used to tell layout moves from the user's scrolling.
                 let mut last: Option<(usize, f64, f64)> = None;
-                while ctl.active.try_get_untracked() == Some(true) {
+                while ctl.active.try_get_untracked() == Some(true)
+                    && loop_id.try_get_value() == Some(mine)
+                {
                     let idx = ctl.step.get_untracked().min(STEPS.len() - 1);
                     let step = &STEPS[idx];
                     let (vw, vh) = dom::viewport();
@@ -391,7 +398,6 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                             role="dialog"
                             aria-modal="true"
                             aria-labelledby="sc-tour-title"
-                            aria-describedby="sc-tour-body"
                             data-tour-step=step.id
                             data-tour-spot=step.spot
                             style=place
@@ -400,7 +406,7 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                                 <h2 id="sc-tour-title">{step.title}</h2>
                                 <p id="sc-tour-body">{step.body}</p>
                             </div>
-                            <p class="sc-tour-count" style="margin:0 0 0.6rem 0;">
+                            <p class="sc-tour-count">
                                 {format!("Step {} of {}", idx + 1, STEPS.len())}
                             </p>
                             <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
@@ -660,6 +666,14 @@ mod tests {
         assert!(!card_at_top(Some(high), 800.0));
         assert!(card_at_top(Some(low), 800.0));
         assert!(!card_at_top(None, 800.0));
+        // The card takes the side with more free room, even for a target taller than half the
+        // screen whose centre is on the other side.
+        let tall_low = Rect { x: 0.0, y: 300.0, w: 100.0, h: 450.0 };
+        assert!(card_at_top(Some(tall_low), 800.0));
+        let tall_high = Rect { x: 0.0, y: 0.0, w: 100.0, h: 500.0 };
+        assert!(!card_at_top(Some(tall_high), 800.0));
+        // Equal room: the bottom.
+        assert!(!card_at_top(Some(Rect { x: 0.0, y: 300.0, w: 100.0, h: 200.0 }), 800.0));
     }
 
     #[test]

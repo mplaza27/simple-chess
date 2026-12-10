@@ -308,7 +308,10 @@ test.describe('Phone and accessibility', () => {
     await expect.poll(() => ringOnScreen(page, spot)).toBe('ok');
     // Late layout shift: a tall block appears above the target (as late-rendering cards would),
     // which moves the target far below the screen without the user scrolling.
+    // Chrome's scroll anchoring would otherwise keep the target in view and hide the shift.
     await page.evaluate(() => {
+      document.documentElement.style.overflowAnchor = 'none';
+      document.body.style.overflowAnchor = 'none';
       const spacer = document.createElement('div');
       spacer.id = 'e2e-spacer';
       spacer.style.height = '3000px';
@@ -317,11 +320,32 @@ test.describe('Phone and accessibility', () => {
     await expect.poll(() => ringOnScreen(page, spot), { message: 'ring caught up after the shift' }).toBe('ok');
   });
 
+  test('landscape phone (844x390): part of the outline stays outside the card on every step', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await open(page);
+    for (const id of STEP_IDS) {
+      await expectStep(page, id);
+      await expectRingAroundTarget(page);
+      // The card and the outline must not fully overlap: some of the outline stays visible.
+      await expect.poll(() => page.evaluate(() => {
+        const c = document.querySelector('.sc-tour-card')!.getBoundingClientRect();
+        const r = document.querySelector('.sc-tour-ring')!.getBoundingClientRect();
+        const outside = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)
+          - Math.max(0, Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top)));
+        return outside > 0 ? 'ok' : 'ring hidden behind the card';
+      }), { message: `${id}: outline visible beside the card` }).toBe('ok');
+      if (id !== 'ready') await nextBtn(page).click();
+    }
+  });
+
   test('dialog semantics and a visible focus ring on Next', async ({ page }) => {
     await open(page);
     await expect(card(page)).toHaveAttribute('aria-modal', 'true');
     await expect(card(page)).toHaveAttribute('aria-labelledby', 'sc-tour-title');
-    await expect(card(page)).toHaveAttribute('aria-describedby', 'sc-tour-body');
+    // One live region announces each step; no describedby, so the body is not read twice.
+    await expect(card(page)).not.toHaveAttribute('aria-describedby', /.+/);
+    await expect(card(page).locator('[aria-live="polite"]')).toHaveCount(1);
+    await expect(card(page).locator('.sc-tour-count')).toHaveCSS('margin-bottom', '9.6px');
     await page.keyboard.press('Tab');
     const outline = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
     expect(outline).not.toBe('none');
