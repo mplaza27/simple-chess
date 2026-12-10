@@ -238,6 +238,17 @@ Key constraints:
 
 ---
 
+## Random pool (`pool.rs` + `pool_view.rs`)
+
+- Learn home button "🎲 Random pool" (`AppPhase::Pool`, `on_start_pool` through `SetupScreen` -> `LearnHomeCards`). One screen with three stages: setup (side White/Black/Both, `#pool-size` number input + presets 5/10/20/50/All, "▶ Start pool"), playing, finished ("New pool" / "Back").
+- `pool.rs` is pure and takes an injected `rng(n) -> index`. `collection(side)` = every player-move node of the chosen repertoire(s), locked levels included. `sample` is a partial Fisher-Yates (no replacement, size clamped by `clamp_size`). `Pool::next` never repeats the last question unless one position is left. A position leaves the pool after `POOL_STREAK` (3) correct answers in a row; a wrong move or a hint sets its streak to 0, counts one miss per question, and the correct move that follows earns nothing (`AnswerResult::Uncredited`). `hardest(n)` lists positions asked more than 3 times.
+- Session state is in memory only: it never touches `simple-chess.progress.v1` (Learn progress), and no unfinished session is persisted (the optional `simple-chess.pool.v1` was not built).
+- `pool_view.rs` shows each question by loading `node.fen_before` (stand-alone position, no opponent auto-play). Its 64 squares are created once; the board orientation follows the question's colour (Both flips). Correct answer: banner (`role=status`), input ignored (`busy`) for `opponent_delay_ms(true)` (1050 ms), then the next question. Exactly one `await`, one guard point (`alive` + generation `try_get_untracked`). Wrong: `role=alert` with the book move + `because`, the hint squares light up, the pool keeps it. Status block `min-height:6.2rem`, banner slot `height:9rem`; no scroll calls.
+- Test hooks: `data-testid` `pool-board` (carries `data-book="e2-e4"`, the book move of the question), `pool-left` ("14 left of 20"), `pool-counts`, `pool-dot` (`data-filled`), `pool-streak`, `pool-line-id`, `pool-summary`, `pool-hardest`. E2E: `e2e/tests/pool.spec.ts` (waits for the "✓ Correct" banner to clear before the next answer, because input is ignored during the hold).
+- The trainer palette, `btn_style`, `piece_glyph`, `display_order` etc. in `trainer_view.rs` are `pub(crate)` so the pool screen reuses them.
+
+---
+
 ## Guided Tutorial (`tutorial_view.rs`)
 
 - A plain click-through: 6 steps (purpose, openings, request, Learn as White, progress and levels, ready), each at most two short sentences (unit-tested). The card has only Back / Next (Done on the last step) and a small "Skip tour" link. No step asks the user to click anything in the app.

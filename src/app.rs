@@ -24,6 +24,7 @@ use shakmaty::Color;
 
 use crate::board::{ChessBoard, FONT};
 use crate::families::GroupKey;
+use crate::pool_view::PoolScreen;
 use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
 use crate::trainer_view::{TrainerDrillScreen, TrainerStudyScreen};
@@ -36,6 +37,7 @@ enum AppPhase {
     Game,
     TrainerDrill { color: Color, level_idx: usize },
     TrainerStudy { color: Color, line_idx: usize },
+    Pool,
 }
 
 /// Root application component.
@@ -84,6 +86,11 @@ pub fn App() -> impl IntoView {
         game_entry_idx.set(idx);
         game_gen.set(0);
         phase.set(AppPhase::Game);
+    };
+
+    // Called when user clicks "Random pool" on the Learn home.
+    let on_start_pool = move || {
+        phase.set(AppPhase::Pool);
     };
 
     // Called by ChessBoard or Trainer when user clicks "← Setup" / "← Back".
@@ -141,6 +148,7 @@ pub fn App() -> impl IntoView {
                         on_start=on_start
                         on_start_drill=on_start_drill
                         on_start_study=on_start_study
+                        on_start_pool=on_start_pool
                     />
                 }.into_any(),
 
@@ -169,6 +177,8 @@ pub fn App() -> impl IntoView {
                         />
                     }.into_any()
                 },
+
+                AppPhase::Pool => view! { <PoolScreen on_back=on_back /> }.into_any(),
 
                 AppPhase::TrainerStudy { color, line_idx } => {
                     view! {

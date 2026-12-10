@@ -36,22 +36,22 @@ use crate::trainer::{
 };
 
 // ── Palette constants ───────────────────────────────────────────────────────
-const PANEL: &str = "#2a1a12";
-const BORDER: &str = "#6b3a2a";
-const ACCENT: &str = "#c9a96e";
-const TEXT: &str = "#f0d9b5";
+pub(crate) const PANEL: &str = "#2a1a12";
+pub(crate) const BORDER: &str = "#6b3a2a";
+pub(crate) const ACCENT: &str = "#c9a96e";
+pub(crate) const TEXT: &str = "#f0d9b5";
 const BTN_BG: &str = "#6b3a2a";
-const MUTED: &str = "#b3a08a";
-const LIGHT_SQ: &str = "#f0d9b5";
-const DARK_SQ: &str = "#b58863";
-const SELECTED: &str = "#f6f669";
-const HINT_FROM: &str = "#7b61ff";
-const HINT_TO: &str = "#a599ff";
-const LAST_MOVE_FROM: &str = "#d9be8c";
-const LAST_MOVE_TO: &str = "#e3caa1";
+pub(crate) const MUTED: &str = "#b3a08a";
+pub(crate) const LIGHT_SQ: &str = "#f0d9b5";
+pub(crate) const DARK_SQ: &str = "#b58863";
+pub(crate) const SELECTED: &str = "#f6f669";
+pub(crate) const HINT_FROM: &str = "#7b61ff";
+pub(crate) const HINT_TO: &str = "#a599ff";
+pub(crate) const LAST_MOVE_FROM: &str = "#d9be8c";
+pub(crate) const LAST_MOVE_TO: &str = "#e3caa1";
 
 /// Focus rings and disabled look for the trainer's controls (rendered on every trainer screen).
-const TRAINER_CSS: &str = "\
+pub(crate) const TRAINER_CSS: &str = "\
 .sc-filebtn:focus-within{outline:3px solid #f6f669;outline-offset:2px;}\
 .sc-btn:focus-visible,.sc-select:focus-visible{outline:3px solid #f6f669;outline-offset:2px;}\
 .sc-sq:focus-visible{outline:3px solid #f6f669;outline-offset:-3px;}\
@@ -66,7 +66,7 @@ const OPPONENT_DELAY_MS: u32 = 450;
 
 /// Delay before the opponent replies. When feedback for the player's move is showing, the reply
 /// (which clears it) waits `FEEDBACK_HOLD_MS` plus a small margin for timer jitter.
-fn opponent_delay_ms(feedback_visible: bool) -> u32 {
+pub(crate) fn opponent_delay_ms(feedback_visible: bool) -> u32 {
     if feedback_visible {
         FEEDBACK_HOLD_MS + 50
     } else {
@@ -74,7 +74,7 @@ fn opponent_delay_ms(feedback_visible: bool) -> u32 {
     }
 }
 
-fn btn_style(primary: bool) -> String {
+pub(crate) fn btn_style(primary: bool) -> String {
     let (bg, fg, edge) = if primary { (BTN_BG, TEXT, ACCENT) } else { ("transparent", ACCENT, BORDER) };
     format!(
         "background:{bg};color:{fg};border:1px solid {edge};padding:0.4rem 1rem;min-height:44px;\
@@ -84,9 +84,9 @@ fn btn_style(primary: bool) -> String {
 
 /// Each board square is at least 44px; below ~375px of viewport the board scrolls sideways
 /// instead of shrinking the squares under the 44px tap-target minimum.
-const GRID_STYLE: &str = "display:grid;grid-template-columns:repeat(8, clamp(44px, 11vw, 56px));grid-template-rows:repeat(8, clamp(44px, 11vw, 56px));";
+pub(crate) const GRID_STYLE: &str = "display:grid;grid-template-columns:repeat(8, clamp(44px, 11vw, 56px));grid-template-rows:repeat(8, clamp(44px, 11vw, 56px));";
 
-fn piece_glyph(color: Color, role: Role) -> &'static str {
+pub(crate) fn piece_glyph(color: Color, role: Role) -> &'static str {
     match (color, role) {
         (Color::White, Role::King) => "♔",
         (Color::White, Role::Queen) => "♕",
@@ -103,7 +103,7 @@ fn piece_glyph(color: Color, role: Role) -> &'static str {
     }
 }
 
-fn coords_to_sq(file: u8, rank: u8) -> Square {
+pub(crate) fn coords_to_sq(file: u8, rank: u8) -> Square {
     Square::from_coords(
         shakmaty::File::new(file.into()),
         shakmaty::Rank::new(rank.into()),
@@ -111,7 +111,7 @@ fn coords_to_sq(file: u8, rank: u8) -> Square {
 }
 
 /// Display order (file, rank) of the 64 squares, from the viewpoint of `color`.
-fn display_order(color: Color) -> Vec<(u8, u8)> {
+pub(crate) fn display_order(color: Color) -> Vec<(u8, u8)> {
     let ranks: Vec<u8> = if color == Color::White {
         (0u8..8).rev().collect()
     } else {
@@ -128,7 +128,7 @@ fn display_order(color: Color) -> Vec<(u8, u8)> {
         .collect()
 }
 
-fn is_light_square(file: u8, rank: u8) -> bool {
+pub(crate) fn is_light_square(file: u8, rank: u8) -> bool {
     (file + rank) % 2 == 1
 }
 
@@ -282,6 +282,7 @@ pub fn LearnHomeCards(
     progress: RwSignal<Progress>,
     on_start_drill: impl Fn(Color, usize) + 'static + Copy,
     on_start_study: impl Fn(Color, usize) + 'static + Copy,
+    on_start_pool: impl Fn() + 'static + Copy,
 ) -> impl IntoView {
     let show_reset_confirm = RwSignal::new(false);
 
@@ -363,6 +364,20 @@ pub fn LearnHomeCards(
             <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr));gap:0.75rem;">
                 {rep_card(Color::White, progress, drill_sv, study_sv)}
                 {rep_card(Color::Black, progress, drill_sv, study_sv)}
+            </div>
+
+            // Random pool: a free quiz over random repertoire positions (no Learn progress).
+            <div style=format!("display:flex;align-items:center;gap:0.8rem;flex-wrap:wrap;margin-top:0.75rem;border-top:1px solid {BORDER};padding-top:0.75rem;")>
+                <button
+                    class="sc-btn"
+                    style=btn_style(false)
+                    on:click=move |_| on_start_pool()
+                >
+                    "🎲 Random pool"
+                </button>
+                <span style=format!("color:{MUTED};font-size:0.8rem;")>
+                    "A random sample of positions. Three right in a row removes one. Does not change your progress."
+                </span>
             </div>
 
             <ProgressRow progress=progress />
