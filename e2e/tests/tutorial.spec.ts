@@ -281,19 +281,25 @@ test.describe('Phone and accessibility', () => {
       await expectStep(page, id);
       const spot = (await card(page).getAttribute('data-tour-spot'))!;
       // The Learn cards render after data loads, so the outline may need a moment to settle.
-      await expect.poll(async () => page.evaluate((sel) => {
-        const ringEl = document.querySelector('.sc-tour-ring');
-        const target = document.querySelector(sel);
-        if (!ringEl || !target) return 'missing';
-        const vh = window.innerHeight;
-        const r = ringEl.getBoundingClientRect();
-        const t = target.getBoundingClientRect();
-        if (t.top < 0 || t.top >= vh) return `target top ${t.top} outside 0..${vh}`;
-        if (r.top < 0 || r.top >= vh) return `ring top ${r.top} outside 0..${vh}`;
-        return 'ok';
-      }, spot), { message: `${id}: ring in viewport` }).toBe('ok');
+      await expect.poll(() => ringOnScreen(page, spot), { message: `${id}: ring in viewport` }).toBe('ok');
       if (id === 'learn') await nextBtn(page).click();
     }
+  });
+
+  test('phone: the outline follows a target that layout pushes off-screen after the first scroll', async ({ page }) => {
+    await open(page);
+    await goToStep(page, 'learn');
+    const spot = (await card(page).getAttribute('data-tour-spot'))!;
+    await expect.poll(() => ringOnScreen(page, spot)).toBe('ok');
+    // Late layout shift: a tall block appears above the target (as late-rendering cards would),
+    // which moves the target far below the screen without the user scrolling.
+    await page.evaluate(() => {
+      const spacer = document.createElement('div');
+      spacer.id = 'e2e-spacer';
+      spacer.style.height = '3000px';
+      document.body.prepend(spacer);
+    });
+    await expect.poll(() => ringOnScreen(page, spot), { message: 'ring caught up after the shift' }).toBe('ok');
   });
 
   test('dialog semantics and a visible focus ring on Next', async ({ page }) => {

@@ -78,8 +78,8 @@ pub const STEPS: &[StepDef] = &[
     },
     StepDef {
         id: "openings",
-        title: "Free practice openings",
-        body: "Free practice lists openings to play against the computer. Pick one, then press Start Opening.",
+        title: "Pick an opening",
+        body: "Your priorities are the featured openings to play against the computer. Pick one, then press Start Opening.",
         spot: "[data-tour=\"packs\"]",
     },
     StepDef {
