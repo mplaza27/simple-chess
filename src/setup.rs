@@ -366,53 +366,53 @@ pub fn SetupScreen(
                     </p>
                 </div>
 
-            // ── Rating slider ───────────────────────────────────────────────
-            <div style=panel_style()>
-                <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
-                                                      letter-spacing:0.1em; text-transform:uppercase;")>
-                    "Opponent Rating"
-                </label>
-                <div style="display:flex; align-items:center; gap:1rem; width:100%;">
-                    <span style=format!("color:{MUTED}; font-size:0.75rem;")>"800"</span>
-                    <input
-                        id="sc-rating"
-                        class="sc-field"
-                        type="range"
-                        min="800"
-                        max="2500"
-                        step="100"
-                        prop:value=move || rating.get().to_string()
-                        style=format!("flex:1; min-height:44px; accent-color:{ACCENT};")
-                        on:input=move |e| {
-                            if let Ok(v) = event_target_value(&e).parse::<u16>() {
-                                rating.set(v);
+                // ── Rating slider ───────────────────────────────────────────────
+                <div style=panel_style()>
+                    <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
+                                                          letter-spacing:0.1em; text-transform:uppercase;")>
+                        "Opponent Rating"
+                    </label>
+                    <div style="display:flex; align-items:center; gap:1rem; width:100%;">
+                        <span style=format!("color:{MUTED}; font-size:0.75rem;")>"800"</span>
+                        <input
+                            id="sc-rating"
+                            class="sc-field"
+                            type="range"
+                            min="800"
+                            max="2500"
+                            step="100"
+                            prop:value=move || rating.get().to_string()
+                            style=format!("flex:1; min-height:44px; accent-color:{ACCENT};")
+                            on:input=move |e| {
+                                if let Ok(v) = event_target_value(&e).parse::<u16>() {
+                                    rating.set(v);
+                                }
                             }
-                        }
-                    />
-                    <span style=format!("color:{MUTED}; font-size:0.75rem;")>"2500"</span>
+                        />
+                        <span style=format!("color:{MUTED}; font-size:0.75rem;")>"2500"</span>
+                    </div>
+                    <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
+                        {move || format!("{}", rating.get())}
+                    </span>
                 </div>
-                <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
-                    {move || format!("{}", rating.get())}
-                </span>
-            </div>
 
-            // ── Your priorities (featured packs) ────────────────────────────
-            <section aria-labelledby="sc-priorities" style=panel_style()>
-                <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
-                <div style=card_grid_style(170)>
-                    {families().into_iter().filter(|f| f.priority)
-                        .map(|f| pack_card(f, state, true))
+                // ── Your priorities (featured packs) ────────────────────────────
+                <section aria-labelledby="sc-priorities" style=panel_style()>
+                    <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
+                    <div style=card_grid_style(170)>
+                        {families().into_iter().filter(|f| f.priority)
+                            .map(|f| pack_card(f, state, true))
+                            .collect_view()}
+                    </div>
+                </section>
+
+                // ── Hierarchy: what the player faces ────────────────────────────
+                <section aria-labelledby="sc-browse" style=panel_style()>
+                    <h3 id="sc-browse" style=heading_style()>"Browse by what you face"</h3>
+                    {Category::ALL.into_iter()
+                        .map(|c| category_section(c, state))
                         .collect_view()}
-                </div>
-            </section>
-
-            // ── Hierarchy: what the player faces ────────────────────────────
-            <section aria-labelledby="sc-browse" style=panel_style()>
-                <h3 id="sc-browse" style=heading_style()>"Browse by what you face"</h3>
-                {Category::ALL.into_iter()
-                    .map(|c| category_section(c, state))
-                    .collect_view()}
-            </section>
+                </section>
             </section>
 
             // ── Error alert (in normal flow above the action bar) ───────────
@@ -728,7 +728,7 @@ fn category_section(category: Category, state: SetupState) -> impl IntoView {
 
     view! {
         <section aria-labelledby=label_id.clone() style="margin-top:0.5rem;">
-            <h3 style="margin:0;">
+            <h4 style="margin:0;">
                 <button
                     type="button"
                     class="sc-toggle"
@@ -749,7 +749,7 @@ fn category_section(category: Category, state: SetupState) -> impl IntoView {
                         {format!("{count} pack{}", if count == 1 { "" } else { "s" })}
                     </span>
                 </button>
-            </h3>
+            </h4>
             <div
                 id=body_id.clone()
                 style=move || if expanded.get() {

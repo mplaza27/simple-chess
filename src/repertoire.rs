@@ -343,7 +343,7 @@ fn raw_queens_gambit() -> RawNode {
 
                 // 2...c5 (Symmetrical Defense)
                 op("c5", "Black immediately challenges my d4 pawn with a counter-strike.", vec![
-                    pl("cxd5", "I trade my c-pawn for Black's d-pawn. Black can recapture on d5 with the queen or a piece, or open the centre with ...cxd4.", vec![
+                    pl("cxd5", "I take Black's d5 pawn with my c-pawn. Black can recapture on d5 with the queen or a piece, or open the centre with ...cxd4.", vec![
                         op("Nf6", "Black avoids an early queen recapture and seeks to regain d5 with a piece.", vec![
                             pl("Nf3", "I develop and maintain control over the central squares.", vec![
                                 op("cxd4", "Black takes on d4 to open the centre.", vec![

@@ -464,6 +464,10 @@ pub fn levels_for_color(color: Color) -> Vec<Level> {
 }
 
 /// Checks whether level `level_idx` is unlocked under the current progress.
+///
+/// Level unlocking is transitive: level `n` is unlocked only if EVERY previous level
+/// (0..n) is currently complete (>=90% mastered). If an earlier level drops below 90%
+/// (e.g. after a hint or miss on a trunk move), all subsequent levels re-lock.
 pub fn is_level_unlocked(color: Color, level_idx: usize, progress: &Progress) -> bool {
     if level_idx == 0 {
         return true;
@@ -472,7 +476,15 @@ pub fn is_level_unlocked(color: Color, level_idx: usize, progress: &Progress) ->
     if level_idx >= levels.len() {
         return false;
     }
-    levels[level_idx - 1].is_complete(progress)
+    (0..level_idx).all(|idx| levels[idx].is_complete(progress))
+}
+
+/// Checks whether a node is creditable under the current progress.
+/// A node can only earn streak credit if its owning level is currently unlocked.
+pub fn is_node_creditable(color: Color, node_id: &str, progress: &Progress) -> bool {
+    let levels = levels_for_color(color);
+    level_of_node(&levels, node_id)
+        .map_or(false, |lvl_idx| is_level_unlocked(color, lvl_idx, progress))
 }
 
 /// Computes the overall mastery percentage (0..=100) across all nodes for a colour.
@@ -1549,6 +1561,54 @@ mod drill_tests {
     #[test]
     fn test_hint_resets_note_wording() {
         assert!(HINT_RESETS_NOTE.starts_with("A hint resets that move"));
+    }
+
+    /// Level unlocking is transitive: every earlier level must be complete.
+    /// If an earlier level drops below 90%, all subsequent levels re-lock consistently,
+    /// and a locked level can never credit or unlock the next level.
+    #[test]
+    fn test_level_unlocking_is_transitive_across_the_whole_chain() {
+        for color in [Color::White, Color::Black] {
+            let levels = levels_for_color(color);
+            if levels.len() < 3 {
+                continue;
+            }
+
+            // Master level 1 and level 2 -> level 3 is unlocked
+            let mut p = mastered_through(&levels, 2);
+            assert!(levels[0].is_complete(&p));
+            assert!(levels[1].is_complete(&p));
+            assert!(is_level_unlocked(color, 0, &p));
+            assert!(is_level_unlocked(color, 1, &p));
+            assert!(is_level_unlocked(color, 2, &p));
+
+            // Hint a move in level 1: level 1 drops below 90%
+            let lvl1_node = &levels[0].node_ids[0];
+            p.record_hint(lvl1_node);
+            assert!(!levels[0].is_complete(&p));
+
+            // Both level 2 and level 3 must now be locked!
+            assert!(!is_level_unlocked(color, 1, &p), "Level 2 should be locked when Level 1 is incomplete");
+            assert!(!is_level_unlocked(color, 2, &p), "Level 3 should be locked when Level 1 is incomplete");
+
+            // Level 2 nodes are not creditable while Level 2 is locked
+            let lvl2_node = &levels[1].node_ids[0];
+            assert!(!is_node_creditable(color, lvl2_node, &p));
+
+            // Level 1 nodes ARE creditable (Level 1 is index 0, always unlocked)
+            assert!(is_node_creditable(color, lvl1_node, &p));
+
+            // Re-master level 1
+            for _ in 0..MASTERY_STREAK {
+                p.record_success(lvl1_node);
+            }
+            assert!(levels[0].is_complete(&p));
+
+            // Now level 2 and level 3 are unlocked again (since level 2 was already complete)
+            assert!(is_level_unlocked(color, 1, &p));
+            assert!(is_level_unlocked(color, 2, &p));
+            assert!(is_node_creditable(color, lvl2_node, &p));
+        }
     }
 
 }

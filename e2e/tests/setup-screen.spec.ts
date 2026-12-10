@@ -447,7 +447,7 @@ test.describe('Accessibility', () => {
 
   test('section headings are real headings wrapping a button with aria-expanded', async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.locator('h3 > button[aria-expanded]')).toHaveCount(4);
+    await expect(page.locator('h4 > button[aria-expanded]')).toHaveCount(4);
     await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3); // repertoire trainer, free practice, request
   });
 
@@ -488,7 +488,7 @@ test.describe('Accessibility', () => {
 async function expectTapTargets(page: Page) {
   const targets = [
     ...await page.locator('button[aria-pressed]').all(),
-    ...await page.locator('h3 > button').all(),
+    ...await page.locator('h4 > button').all(),
     START(page),
     SEARCH(page),
   ];

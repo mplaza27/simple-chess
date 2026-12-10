@@ -27,9 +27,10 @@ use crate::setup::random_index;
 use crate::trainer::{
     choose_opponent_branch, click_matches_node, current_active_level, display_targets, display_to,
     drill_level_for_line, expected_player_node, extract_lines, first_line_for_level,
-    is_beyond_level, is_level_unlocked, levels_for_color, load_progress, normalize_castle_target,
-    off_book_after_player_move, off_book_message, overall_percentage, reset_progress,
-    save_progress, Attempt, Progress, FREE_PRACTICE_POINTER, HINT_RESETS_NOTE, ONE_REPLY_NOTE,
+    is_beyond_level, is_level_unlocked, is_node_creditable, levels_for_color, load_progress,
+    normalize_castle_target, off_book_after_player_move, off_book_message, overall_percentage,
+    reset_progress, save_progress, Attempt, Progress, FREE_PRACTICE_POINTER, HINT_RESETS_NOTE,
+    ONE_REPLY_NOTE,
 };
 
 // ── Palette constants ───────────────────────────────────────────────────────
@@ -555,11 +556,20 @@ pub fn TrainerDrillScreen(
             let mut att = attempt.get_untracked();
             let assisted = att.is_assisted();
             let cur_lvl = active_lvl_idx.get_untracked();
-            let was_complete = levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
-            att.correct(&mut p, &target.id);
-            attempt.set(att);
+            let was_unlocked_and_complete = is_level_unlocked(color, cur_lvl, &p)
+                && levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
+            let creditable = is_node_creditable(color, &target.id, &p);
+
+            if !creditable && !assisted {
+                p.record_assisted_correct(&target.id);
+                attempt.set(Attempt::default());
+            } else {
+                att.correct(&mut p, &target.id);
+                attempt.set(att);
+            }
             save_progress(&p);
-            let is_complete_now = levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
+            let is_unlocked_and_complete_now = is_level_unlocked(color, cur_lvl, &p)
+                && levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
             progress.set(p);
 
             deselect();
@@ -572,6 +582,11 @@ pub fn TrainerDrillScreen(
                         "✓ Correct! (No streak credit: you used a hint or missed this move.) {}",
                         target.because
                     )
+                } else if !creditable {
+                    format!(
+                        "✓ Correct! (No streak credit: earlier levels are not yet mastered.) {}",
+                        target.because
+                    )
                 } else {
                     format!("✓ Correct! {}", target.because)
                 },
@@ -579,7 +594,7 @@ pub fn TrainerDrillScreen(
             current_node.set(Some(target.clone()));
             game.set(g);
 
-            if !was_complete && is_complete_now {
+            if !was_unlocked_and_complete && is_unlocked_and_complete_now {
                 level_celebration.set(Some(if cur_lvl + 1 < level_count {
                     (
                         format!(
@@ -863,23 +878,25 @@ pub fn TrainerDrillScreen(
             }}
 
             // Feedback Message Banner
-            {move || {
-                feedback_msg.get().map(|(is_ok, msg)| {
-                    let (bg, border, fg) = if is_ok {
-                        ("#1b4332", "#52b788", "#d8f3dc")
-                    } else {
-                        ("#491111", "#e63946", "#ffccd5")
-                    };
-                    view! {
-                        <div
-                            role=if is_ok { "status" } else { "alert" }
-                            style=format!("background:{bg};color:{fg};border:1px solid {border};padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;")
-                        >
-                            {msg}
-                        </div>
-                    }
-                })
-            }}
+            <div aria-live="polite" aria-atomic="true">
+                {move || {
+                    feedback_msg.get().map(|(is_ok, msg)| {
+                        let (bg, border, fg) = if is_ok {
+                            ("#1b4332", "#52b788", "#d8f3dc")
+                        } else {
+                            ("#491111", "#e63946", "#ffccd5")
+                        };
+                        view! {
+                            <div
+                                role=if is_ok { "status" } else { "alert" }
+                                style=format!("background:{bg};color:{fg};border:1px solid {border};padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;")
+                            >
+                                {msg}
+                            </div>
+                        }
+                    })
+                }}
+            </div>
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
             <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">

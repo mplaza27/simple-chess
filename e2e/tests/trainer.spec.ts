@@ -530,4 +530,17 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(correctBanner(page)).toHaveCount(0);
   });
 
+  test('Level unlocking is transitive: resetting level 1 locks level 2 and level 3', async ({ page }) => {
+    await seed(page, { ...allMastered(W_L1), ...allMastered(W_L2) });
+    await gotoSetup(page);
+    await expect(trainer(page).getByText(/Level 3 of 6/).first()).toBeVisible();
+
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await page.getByRole('button', { name: '💡 Hint' }).click();
+    expect(await streakOf(page, 'w:d4')).toBe(0);
+
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await expect(trainer(page).getByText(/Level 1 of 6/).first()).toBeVisible();
+  });
+
 });

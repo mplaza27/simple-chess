@@ -101,7 +101,7 @@ colour field) and the White first move it answers (`answers()`). `Family.covers`
 Top to bottom the screen is: the Learn trainer (`LearnHomeCards`, see below), then a `<section>` "Free practice" (h2) holding the opening picker:
 1. Opponent rating slider (`#sc-rating`, labelled "Opponent Rating").
 2. `<section>` "Your priorities" (h3): the four `priority: true` packs as prominent cards, titled "★ Name".
-3. `<section>` "Browse by what you face" (h3): one `<section>` per `Category`, each `h3 > button.sc-toggle[aria-expanded][aria-controls]`
+3. `<section>` "Browse by what you face" (h3): one `<section>` per `Category`, each `h4 > button.sc-toggle[aria-expanded][aria-controls]`
    with the label and "N pack(s)". Sections holding a featured pack start expanded. Listed featured cards say "Featured", not "★".
    Collapsing uses `display:none`, so a collapsed card is not in the accessibility tree.
 4. `div.sc-action`: `role=status` selection summary ("Selected: X · you play Black" + description) and "▶ Start Opening".
@@ -201,7 +201,7 @@ Key constraints:
 ## Repertoire Trainer ("Learn" Mode)
 
 - `repertoire.rs`: Pure data and tree structures for the two curated repertoires (White Queen's Gambit, Black Modern Defense). Every player move has a `because` thought process; every opponent move has a `what_trying` description.
-- `trainer.rs`: Pure engine logic: disjoint levels (a move belongs to the first level that claims it), streak-based mastery (3 consecutive correct answers with no hint and no miss on that move; a hinted or missed move never earns credit, tracked by `Attempt`), unlock gating (>=90% mastered in a level), `choose_opponent_branch` (the drill's opponent reply: among the active level's unmastered branches, weighted toward the lowest streaks, random tie-break, no branch starved), castling input helpers (shakmaty reports castling as king square -> **rook** square, so the drill accepts king -> g/c file or king -> rook), and `drill_level_for_line` / `first_line_for_level` (Study -> Drill links). The drill stops before a move of a still-locked level (`is_beyond_level`) so locked levels earn no credit. Progress JSON uses `#[serde(default)]`: missing or unknown fields (e.g. the old `active_level_*`) still load.
+- `trainer.rs`: Pure engine logic: disjoint levels (a move belongs to the first level that claims it), streak-based mastery (3 consecutive correct answers with no hint and no miss on that move; a hinted or missed move never earns credit, tracked by `Attempt`), unlock gating (>=90% mastered in a level, transitive across all prior levels: level `n` is unlocked iff every level `0..n` is complete; a drop in an earlier level re-locks subsequent levels and prevents locked levels from gaining streak credit), `choose_opponent_branch` (the drill's opponent reply: among the active level's unmastered branches, weighted toward the lowest streaks, random tie-break, no branch starved), castling input helpers (shakmaty reports castling as king square -> **rook** square, so the drill accepts king -> g/c file or king -> rook), and `drill_level_for_line` / `first_line_for_level` (Study -> Drill links). The drill stops before a move of a still-locked level (`is_beyond_level`) so locked levels earn no credit. Progress JSON uses `#[serde(default)]`: missing or unknown fields (e.g. the old `active_level_*`) still load.
 - `trainer_view.rs`: UI components for Learn home cards on setup screen (`LearnHomeCards`), interactive drill board (`TrainerDrillScreen`), and study walkthrough (`TrainerStudyScreen`).
   - The drill's 64 squares are created once and styled reactively, so keyboard focus survives a move (Enter/Space play a square). The grid style must keep the literal `grid-template-columns:repeat(8,` and each square must be a direct child `div` (the e2e `boardCell` helper relies on both). Squares are >= 44px; below ~375px wide the board scrolls sideways.
   - Opponent auto-play keeps the double-move guards (generation counter checked after the `TimeoutFuture`, plus a `turn() == color` re-check). Never remove them. It also checks an `alive` flag cleared in `on_cleanup` (and reads the generation with `try_get_untracked`), so leaving the drill with an opponent move pending never touches disposed signals (that used to panic in wasm).
@@ -212,6 +212,9 @@ Key constraints:
   - Both colour cards come from one `rep_card` function. Level count is `levels.len()`, not a literal.
 - `examples/dump_repertoire.rs`: `cargo run --example dump_repertoire > .agents/repertoire-lines.md` prints every line, every `because`/`what_trying` text and the levels.
 - Persistence: Stored as a serde_json string (serde was already a dependency) in localStorage under key `'simple-chess.progress.v1'`. Deserialization gracefully falls back to empty defaults on missing or corrupt data.
+- **Lines to double-check on the Lichess explorer**:
+  - *Not independently verified*: Modern Defense `4.Be3 a6 5.Qd2 Nd7 6.O-O-O b5` (150 Attack) and `4.Bc4 Nf6 5.Qe2 O-O` (vs 6.e5).
+  - *Web-confirmed* (Wikipedia, Chess.com, 365chess): Albin Counter-Gambit `5.g3 Be6 6.Nbd2 Qd7 7.Bg2` and Pirc Classical `6...c6`.
 
 ---
 
