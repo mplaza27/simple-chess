@@ -21,6 +21,21 @@ macro_rules! group_keys {
 
 group_keys!(QueensGambit, ModernDefense, PircDefense, KingsIndian, ItalianGame, CaroKann);
 
+impl GroupKey {
+    /// Fixed short ID of the pack (`P1`..). Exhaustive `match`: a new pack cannot compile
+    /// without one. NEVER renumber or reuse an ID; a new pack takes the next free number.
+    pub fn id(self) -> &'static str {
+        match self {
+            GroupKey::QueensGambit => "P1",
+            GroupKey::ModernDefense => "P2",
+            GroupKey::PircDefense => "P3",
+            GroupKey::KingsIndian => "P4",
+            GroupKey::ItalianGame => "P5",
+            GroupKey::CaroKann => "P6",
+        }
+    }
+}
+
 /// What the player faces: the top level of the setup-screen hierarchy.
 ///
 /// The category decides the colour the player takes, so the two can never disagree.
@@ -295,7 +310,7 @@ mod tests {
             assert!(!family.covers.is_empty(), "{:?} has no covers", family.key);
             for &term in family.covers {
                 let found = names.iter().any(|&n| {
-                    let e = OpeningEntry { eco: String::new(), name: n.into(), pgn: String::new() };
+                    let e = OpeningEntry { row: 0, eco: String::new(), name: n.into(), pgn: String::new() };
                     entry_in_group(family.key, &e)
                         && n.split([':', ',']).any(|segment| segment.trim().starts_with(term))
                 });
@@ -341,10 +356,22 @@ mod tests {
 
     #[test]
     fn test_entry_in_group_matches_filters() {
-        let e = |name: &str| OpeningEntry { eco: "A00".into(), name: name.into(), pgn: "1. e4".into() };
+        let e = |name: &str| OpeningEntry { row: 0, eco: "A00".into(), name: name.into(), pgn: "1. e4".into() };
         assert!(entry_in_group(GroupKey::KingsIndian, &e("King's Indian Defense: Sämisch")));
         assert!(!entry_in_group(GroupKey::KingsIndian, &e("Pirc Defense")));
         assert!(entry_in_group(GroupKey::PircDefense, &e("Pirc Defense: Austrian Attack")));
         assert!(!entry_in_group(GroupKey::ModernDefense, &e("Pirc Defense")));
+    }
+
+    #[test]
+    fn pack_ids_are_unique_and_well_formed() {
+        let mut seen = std::collections::HashSet::new();
+        for &k in GroupKey::ALL {
+            let id = k.id();
+            let b = id.as_bytes();
+            assert!(b.len() == 2 && b[0] == b'P' && b[1].is_ascii_digit(), "bad pack id {id}");
+            assert!(seen.insert(id), "duplicate pack id {id}");
+        }
+        assert_eq!(GroupKey::QueensGambit.id(), "P1");
     }
 }

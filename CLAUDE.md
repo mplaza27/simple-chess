@@ -172,6 +172,25 @@ for the pack random variation picker. Just hide the visible list from the Suspen
 
 ---
 
+## Stable IDs (never renumber)
+
+- **Learn lines**: `W01..` / `B01..` live in the const tables `WHITE_LINE_IDS` / `BLACK_LINE_IDS` (`repertoire.rs`), keyed by the line's move text (`RepertoireLine::title()`), not by position. A new line takes the next free number; never renumber or reuse. `RepertoireLine::id(color)` reads them; shown as `data-testid="line-id"` badges in Study (header + `W01 · ...` options) and the drill header (`line_badge_text`: several candidate IDs until the walk reaches one leaf).
+- **Free-play lines**: `D35 #0412` = ECO + 1-based data row in its TSV (`OpeningEntry::row`, `opening_id`). The TSVs are append-only: never reorder or delete rows. Shown in the game header (`Line D35 #0412`, the drawn variation).
+- **Packs**: `GroupKey::id()` (`P1..P6`, `families.rs`), on the pack cards (`data-testid="pack-id"`) and at the end of "Selected: ...".
+- Unit tests pin uniqueness and format for all three.
+
+## Flat screen (no vertical jumping)
+
+- Areas above or around the board have a fixed height and scroll inside: game status bar (`min-height`), material bars (`height:2.2rem`), move list, Why card (`14rem`), drill banner slot (`.sc-banner-slot`, 12rem), study step card (`.sc-step-slot`, 10rem), drill level header (`min-height`). Do not let a banner mount into the flow above the board.
+- Never call a scroll API on a move; the only scroll is scroll-to-top on mount. `EndStatePanel` focuses with `preventScroll`. `e2e/tests/stable-ids.spec.ts` asserts board top and `scrollY` stay within 1px (it dispatches the hint clicks, because a real click would scroll).
+
+## Saving and moving progress
+
+- Key `simple-chess.progress.v1` holds `Progress` (`nodes` plus `saved_at`, JS ms, `#[serde(default)]`; set by `save_progress`).
+- "Download progress" writes `simple-chess-progress.json`: `{"app":"simple-chess","version":1,"progress":{...}}` (`wrap_progress`). "Restore progress" runs `unwrap_progress` (accepts the wrapper or a bare old-format `Progress`; rejects wrong app/version, corrupt, over 512 KB) and asks inline before replacing existing progress. DOM glue is in `progress_io.rs` (wasm-gated).
+
+---
+
 ## Playwright E2E Tests
 
 Suite lives in `e2e/` (separate npm project, not in Rust workspace).

@@ -72,6 +72,9 @@ gloo-net = { version = "0.6", features = ["http"] }
 # gloo-storage — localStorage wrapper for caching Explorer API responses.
 gloo-storage = "0.3"
 
+# wasm-bindgen-futures — awaits a JS Promise (reading the chosen progress file in Restore).
+wasm-bindgen-futures = "0.4"
+
 # js-sys — raw JS API bindings. Used for Math.random() in weighted move selection.
 js-sys = "0.3"
 
@@ -79,7 +82,9 @@ js-sys = "0.3"
 # guided tutorial (tutorial_view.rs) to measure/scroll elements and read localStorage.
 web-sys = { version = "0.3", features = [
     "console", "Window", "Document", "Element", "DomRect", "Node", "NodeList",
-    "HtmlElement", "Storage", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior",
+    "HtmlElement", "Storage", "FocusOptions",
+    "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "HtmlInputElement", "FileList", "File",
+    "Event", "EventTarget", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior",
 ] }
 
 # ── Build profiles ───────────────────────────────────────────────────────────

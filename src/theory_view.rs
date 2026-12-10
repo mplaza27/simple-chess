@@ -148,7 +148,8 @@ pub fn WhyCard(content: impl Fn() -> WhyContent + 'static) -> impl IntoView {
             style=format!(
                 "border-top:1px solid {BORDER}; padding:0.5rem 0.2rem 0 0.2rem; \
                  width:100%; max-width:min(90vw, 540px); box-sizing:border-box; \
-                 color:{TEXT}; text-align:left;"
+                 color:{TEXT}; text-align:left; \
+                 height:14rem; overflow-y:auto;"
             )
         >
             <h2 style=format!("color:{ACCENT}; font-size:0.8rem; margin:0 0 0.3rem 0; letter-spacing:0.06em;")>

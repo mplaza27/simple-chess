@@ -882,6 +882,67 @@ pub fn repertoire_for_color(color: Color) -> Repertoire {
     }
 }
 
+// ── Stable line IDs ─────────────────────────────────────────────────────────
+
+// Every study/drill line has a fixed, speakable ID. The table is keyed by the line's move text
+// (`RepertoireLine::title()`), NOT by its position, so reordering the tree never renames a line.
+// NEVER renumber or reuse an ID. A new line gets the next free number (W18.., B27..).
+
+pub const WHITE_LINE_IDS: &[(&str, &str)] = &[
+    ("1.d4 d5 2.c4 e6 3.Nc3 Nf6 4.cxd5 exd5 5.Bg5 Be7 6.e3 c6 7.Bd3 O-O 8.Qc2 Nbd7 9.Nge2 Re8 10.O-O", "W01"),
+    ("1.d4 d5 2.c4 dxc4 3.Nf3 Nf6 4.e3 e6 5.Bxc4 c5 6.O-O a6 7.a4 Nc6 8.Qe2", "W02"),
+    ("1.d4 d5 2.c4 c6 3.Nf3 Nf6 4.Nc3 e6 5.e3 Nbd7 6.Bd3", "W03"),
+    ("1.d4 d5 2.c4 c6 3.Nf3 Nf6 4.Nc3 dxc4 5.a4 Bf5 6.e3 e6 7.Bxc4 Bb4 8.O-O", "W04"),
+    ("1.d4 d5 2.c4 e5 3.dxe5 d4 4.Nf3 Nc6 5.g3 Be6 6.Nbd2 Qd7 7.Bg2", "W05"),
+    ("1.d4 d5 2.c4 c5 3.cxd5 Nf6 4.Nf3 cxd4 5.Nxd4 Nxd5 6.e4", "W06"),
+    ("1.d4 d5 2.c4 Bf5 3.cxd5 Bxb1 4.Qa4+ c6 5.Rxb1 Qxd5 6.Nf3", "W07"),
+    ("1.d4 d5 2.c4 Nc6 3.Nf3 Bg4 4.cxd5 Bxf3 5.gxf3 Qxd5 6.e3", "W08"),
+    ("1.d4 Nf6 2.c4 e6 3.Nf3 Bb4+ 4.Bd2 Bxd2+ 5.Qxd2", "W09"),
+    ("1.d4 Nf6 2.c4 e6 3.Nf3 b6 4.g3 Bb7 5.Bg2 Be7 6.O-O", "W10"),
+    ("1.d4 Nf6 2.c4 e6 3.Nf3 d5 4.Nc3 Be7 5.Bg5", "W11"),
+    ("1.d4 Nf6 2.c4 g6 3.Nc3 Bg7 4.e4 d6 5.Nf3 O-O 6.Be2", "W12"),
+    ("1.d4 Nf6 2.c4 c5 3.d5 e6 4.Nc3 exd5 5.cxd5", "W13"),
+    ("1.d4 e6 2.c4 d5 3.Nc3", "W14"),
+    ("1.d4 f5 2.c4 Nf6 3.Nc3 e6 4.g3", "W15"),
+    ("1.d4 c5 2.d5 e6 3.c4", "W16"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4", "W17"),
+];
+
+pub const BLACK_LINE_IDS: &[(&str, &str)] = &[
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.f4 Nf6 5.Nf3 O-O 6.Bd3 Na6", "B01"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Nf3 Nf6 5.Be2 O-O 6.O-O c6", "B02"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Be3 a6 5.Qd2 Nd7 6.O-O-O b5", "B03"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Bc4 Nf6 5.Qe2 O-O", "B04"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.g3 Nf6 5.Bg2 O-O", "B05"),
+    ("1.e4 g6 2.d4 Bg7 3.Nf3 d6 4.c3 Nf6 5.Bd3 O-O", "B06"),
+    ("1.e4 g6 2.d4 Bg7 3.c4 d6 4.Nc3 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6", "B07"),
+    ("1.e4 g6 2.d4 Bg7 3.c4 d6 4.Nc3 Nf6 5.Nf3 O-O 6.Be2 e5 7.dxe5 dxe5 8.Qxd8 Rxd8", "B08"),
+    ("1.e4 g6 2.d4 Bg7 3.c3 d6 4.Nf3 Nf6 5.Bd3 O-O", "B09"),
+    ("1.e4 g6 2.d4 Bg7 3.f4 d6 4.Nf3 Nf6 5.Bd3 O-O", "B10"),
+    ("1.e4 g6 2.c4 Bg7 3.Nc3 d6 4.d4 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6", "B11"),
+    ("1.e4 g6 2.c4 Bg7 3.Nc3 d6 4.d4 Nf6 5.Nf3 O-O 6.Be2 e5 7.dxe5 dxe5 8.Qxd8 Rxd8", "B12"),
+    ("1.e4 g6 2.Nf3 Bg7 3.d4 d6 4.c3 Nf6", "B13"),
+    ("1.e4 g6 2.Bc4 Bg7 3.Nf3 d6 4.d4 Nf6", "B14"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6", "B15"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.Nf3 O-O 6.Be2 e5 7.dxe5 dxe5 8.Qxd8 Rxd8", "B16"),
+    ("1.d4 g6 2.e4 Bg7 3.Nc3 d6", "B17"),
+    ("1.d4 g6 2.Nf3 Bg7 3.c4 d6 4.Nc3 Nf6 5.e4 O-O 6.Be2 e5 7.O-O Nc6", "B18"),
+    ("1.d4 g6 2.Nf3 Bg7 3.c4 d6 4.Nc3 Nf6 5.e4 O-O 6.Be2 e5 7.dxe5 dxe5 8.Qxd8 Rxd8", "B19"),
+    ("1.d4 g6 2.Bf4 Bg7 3.e3 d6 4.Nf3 Nd7", "B20"),
+    ("1.c4 g6 2.Nc3 Bg7 3.g3 d6 4.Bg2 e5 5.d3 f5 6.e3 Nf6 7.Nge2 O-O", "B21"),
+    ("1.c4 g6 2.d4 Bg7", "B22"),
+    ("1.Nf3 g6 2.d4 Bg7 3.c4 d6 4.Nc3 Nf6 5.e4 O-O 6.Be2 e5 7.O-O Nc6", "B23"),
+    ("1.Nf3 g6 2.d4 Bg7 3.c4 d6 4.Nc3 Nf6 5.e4 O-O 6.Be2 e5 7.dxe5 dxe5 8.Qxd8 Rxd8", "B24"),
+    ("1.Nf3 g6 2.c4 Bg7 3.Nc3 d6 4.e4 e5", "B25"),
+    ("1.Nf3 g6 2.g3 Bg7 3.Bg2 d6 4.O-O e5 5.d3 f5", "B26"),
+];
+
+/// The fixed ID of the line whose move text is `title` for the repertoire of `color`.
+pub fn line_id_for(color: Color, title: &str) -> Option<&'static str> {
+    let table = if color == Color::White { WHITE_LINE_IDS } else { BLACK_LINE_IDS };
+    table.iter().find(|(t, _)| *t == title).map(|(_, id)| *id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
