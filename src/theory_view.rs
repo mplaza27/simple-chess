@@ -187,7 +187,7 @@ fn bullet_list(items: &'static [&'static str]) -> impl IntoView {
 /// viewport is narrower than 600 px or shorter than 700 px (see
 /// [`ideas_start_collapsed`]), open otherwise. Until the user toggles it, it follows
 /// resize / orientation changes; after that their choice stays. The body scrolls
-/// (max 40vh) so an open panel never pushes the board off a short screen.
+/// (max 32vh) so an open panel never pushes the board off a short screen.
 #[component]
 pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
     let open = RwSignal::new(!viewport_collapsed());

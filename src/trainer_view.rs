@@ -184,7 +184,7 @@ where
                 >
                 // Progress Bar
                 <div>
-                    <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:0.3rem;">
+                    <div style="display:flex;justify-content:space-between;gap:0.6rem;font-size:0.8rem;margin-bottom:0.3rem;">
                         <span style=format!("color:{TEXT};")>
                             {format!("Level {} of {}: {}", active_idx + 1, total_levels, short_title)}
                         </span>
@@ -793,7 +793,7 @@ pub fn TrainerDrillScreen(
 
     view! {
         <style>{TRAINER_CSS}</style>
-        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;color:{TEXT};font-family:{FONT};")>
+        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;font-family:{FONT};")>
             // Header bar
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
                 <button
@@ -1080,7 +1080,7 @@ pub fn TrainerStudyScreen(
 
     view! {
         <style>{TRAINER_CSS}</style>
-        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;color:{TEXT};font-family:{FONT};")>
+        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;font-family:{FONT};")>
             // Header bar
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
                 <button

@@ -9,8 +9,8 @@
 //!   leaves it, there is no computer reply and the board is locked; an end-state panel
 //!   (`EndStatePanel`) shows the post-book strategy advice and offers
 //!   Undo / Try another variation / Back to Setup.
-//! - Opening theory (`theory_view`): collapsible "Opening ideas" under the header and a
-//!   "Why this move" card under the move list.
+//! - Opening theory (`theory_view`): a "Why this move" card and the collapsible "Opening ideas"
+//!   below the board and its controls.
 //! - Last-move highlight (warm gold)
 //! - Move list in SAN notation with book line highlighted
 //! - Captured pieces and material balance display
@@ -690,7 +690,7 @@ pub fn ChessBoard(
     };
 
     // ── Opening theory (only in opening mode) ─────────────────────────────
-    // Collapsible "Opening ideas" under the header, "Why this move" under the move list.
+    // "Why this move" and the collapsible "Opening ideas" go below the board controls.
     let ideas_view = theory_family
         .and_then(family_theory)
         .filter(|_| has_opening)
@@ -846,9 +846,6 @@ pub fn ChessBoard(
             // Opening ECO + name + move counter (opening mode only)
             {op_header}
 
-            // Collapsible family theory (opening mode only)
-            {ideas_view}
-
             // Status bar
             <div style=format!(
                 "color:{TEXT}; font-size:0.9rem; letter-spacing:0.08em; \
@@ -944,9 +941,6 @@ pub fn ChessBoard(
                 {move_list_view}
             </div>
 
-            // Why this move (opening mode only)
-            {why_view}
-
             // Control buttons row
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center; max-width:min(90vw, 540px);">
                 {mode_btn}
@@ -998,6 +992,11 @@ pub fn ChessBoard(
                     "← Setup"
                 </button>
             </div>
+
+            // Why this move, then the collapsible family theory (opening mode only). Both sit
+            // below the board and the controls so the board stays near the top of the screen.
+            {why_view}
+            {ideas_view}
         </div>
     }
 }
