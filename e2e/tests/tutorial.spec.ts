@@ -63,6 +63,21 @@ async function expectRingAroundTarget(page: Page): Promise<void> {
   }, spot), { message: `ring around ${spot}` }).toBe('ok');
 }
 
+/** 'ok' when both the target and the outline start inside the viewport, else a reason. */
+function ringOnScreen(page: Page, spot: string): Promise<string> {
+  return page.evaluate((sel) => {
+    const ringEl = document.querySelector('.sc-tour-ring');
+    const target = document.querySelector(sel);
+    if (!ringEl || !target) return 'missing';
+    const vh = window.innerHeight;
+    const r = ringEl.getBoundingClientRect();
+    const t = target.getBoundingClientRect();
+    if (t.top < 0 || t.top >= vh) return `target top ${t.top} outside 0..${vh}`;
+    if (r.top < 0 || r.top >= vh) return `ring top ${r.top} outside 0..${vh}`;
+    return 'ok';
+  }, spot);
+}
+
 function sentenceCount(text: string): number {
   return text.split(/[.!?]/).map(s => s.trim()).filter(Boolean).length;
 }
