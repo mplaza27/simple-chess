@@ -255,8 +255,12 @@ pub fn LearnHomeCards(
     on_start_study: impl Fn(Color, usize) + 'static + Copy,
 ) -> impl IntoView {
     let show_reset_confirm = RwSignal::new(false);
+    let tour = use_context::<TutorialCtl>();
 
     let handle_reset = move || {
+        if tour.as_ref().map_or(false, |t| t.is_active()) {
+            return;
+        }
         reset_progress();
         progress.set(Progress::default());
         show_reset_confirm.set(false);
@@ -321,7 +325,12 @@ pub fn LearnHomeCards(
                                 <button
                                     class="sc-btn"
                                     style=format!("background:transparent;color:{MUTED};border:1px solid {BORDER};padding:0.4rem 0.8rem;border-radius:6px;cursor:pointer;font-size:0.8rem;min-height:44px;")
-                                    on:click=move |_| show_reset_confirm.set(true)
+                                    on:click=move |_| {
+                                        if tour.as_ref().map_or(false, |t| t.is_active()) {
+                                            return;
+                                        }
+                                        show_reset_confirm.set(true);
+                                    }
                                 >
                                     "↺ Reset progress"
                                 </button>
@@ -472,13 +481,17 @@ pub fn TrainerDrillScreen(
         }
 
         // Pick among the level's unmastered branches (weighted to the lowest streaks, random
-        // tie-break; no branch is ever starved).
-        let p = progress.get_untracked();
-        let roll = random_index(1_000_000) as u32;
-        let idx = levels
-            .with_value(|all| choose_opponent_branch(&candidates, color, all, lvl_i, &p, roll))
-            .unwrap_or(0);
-        let chosen = candidates[idx].clone();
+        // tie-break; no branch is ever starved). In the tutorial sandbox, always pick branch 0 (deterministic 1...d5 / 2...e6).
+        let chosen = if sandbox {
+            candidates[0].clone()
+        } else {
+            let p = progress.get_untracked();
+            let roll = random_index(1_000_000) as u32;
+            let idx = levels
+                .with_value(|all| choose_opponent_branch(&candidates, color, all, lvl_i, &p, roll))
+                .unwrap_or(0);
+            candidates[idx].clone()
+        };
 
         let alive = Arc::clone(&alive);
         spawn_local(async move {
@@ -693,16 +706,12 @@ pub fn TrainerDrillScreen(
         if let Some(target) = target_for(current_node.get_untracked()) {
             hint_active.set(true);
             let mut att = attempt.get_untracked();
-            // Only the first assist of an attempt is recorded (a second press, or a press after
-            // a miss, shows the hint again but changes no counter).
-            if !att.is_assisted() {
-                let mut p = progress.get_untracked();
-                let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
-                att.hint_gated(&mut p, &target.id, creditable);
-                attempt.set(att);
-                save_failed.set(!persist(&p));
-                progress.set(p);
-            }
+            let mut p = progress.get_untracked();
+            let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
+            att.hint_gated(&mut p, &target.id, creditable);
+            attempt.set(att);
+            save_failed.set(!persist(&p));
+            progress.set(p);
             feedback_msg.set(Some((
                 false,
                 format!(
@@ -732,6 +741,17 @@ pub fn TrainerDrillScreen(
                 }
             }
             n
+        });
+
+        // Track when opponent reply is pending to disable the tour Next button and debounce.
+        Effect::new(move |_| {
+            let state = game.get();
+            let complete = line_complete.get();
+            let is_busy = state.outcome() == Outcome::InProgress && !complete && state.turn() != color;
+            t.busy.set(is_busy);
+        });
+        on_cleanup(move || {
+            t.busy.set(false);
         });
     }
 
@@ -779,8 +799,11 @@ pub fn TrainerDrillScreen(
                     class="sc-sq"
                     role="button"
                     tabindex="0"
-                    data-sq=sq.to_string()
+                    data-sq=if sandbox { Some(sq.to_string()) } else { None }
                     data-tour=move || {
+                        if !sandbox {
+                            return None;
+                        }
                         let (from, to) = hint_squares.get();
                         if from == Some(sq) {
                             Some("next-from")

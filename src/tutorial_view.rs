@@ -225,7 +225,7 @@ pub const STEPS: &[StepDef] = &[
         spot: "[data-tour=\"hint-btn\"]",
         pointer: Some("[data-tour=\"hint-btn\"]"),
         tap_label: "Tap here",
-        advance_on: Some(TourEvent::HintUsed),
+        advance_on: None,
         jump: None,
         autoplay: false,
     },
@@ -386,6 +386,8 @@ pub struct TutorialCtl {
     pub autoplay: RwSignal<u32>,
     /// True while `App` shows the sandbox drill that belongs to the tour.
     pub sandbox_drill: RwSignal<bool>,
+    /// True while an autoplay move or reply is animating/pending, to disable Next and debounce.
+    pub busy: RwSignal<bool>,
 }
 
 impl TutorialCtl {
@@ -395,6 +397,7 @@ impl TutorialCtl {
             step: RwSignal::new(0),
             autoplay: RwSignal::new(0),
             sandbox_drill: RwSignal::new(false),
+            busy: RwSignal::new(false),
         }
     }
 
@@ -409,12 +412,14 @@ impl TutorialCtl {
     /// Opens the tour at the first step.
     pub fn start(&self) {
         self.step.set(0);
+        self.busy.set(false);
         self.active.set(true);
     }
 
     /// Closes the tour (finished or skipped) and remembers it.
     pub fn finish(&self) {
         mark_tutorial_seen();
+        self.busy.set(false);
         self.active.set(false);
     }
 
@@ -431,10 +436,11 @@ impl TutorialCtl {
     /// The Next button. On an autoplay step it plays the highlighted drill move instead; the
     /// drill then reports `MovePlayed`, which advances the tour.
     pub fn next(&self) {
-        if !self.is_active() {
+        if !self.is_active() || self.busy.get_untracked() {
             return;
         }
         if self.current().autoplay {
+            self.busy.set(true);
             self.autoplay.update(|n| *n += 1);
         } else {
             self.advance();
@@ -442,6 +448,9 @@ impl TutorialCtl {
     }
 
     pub fn back(&self) {
+        if self.busy.get_untracked() {
+            return;
+        }
         if let Some(t) = back_target(self.step.get_untracked()) {
             self.step.set(t);
         }
@@ -528,32 +537,46 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
     let next_ref = NodeRef::<html::Button>::new();
 
     // Measure the spotlight (it moves with layout, scrolling and data loading).
-    spawn_local(async move {
-        let mut scrolled_for: Option<usize> = None;
-        loop {
-            TimeoutFuture::new(60).await;
-            let Some(active) = ctl.active.try_get_untracked() else { break };
-            if !active {
-                scrolled_for = None;
-                continue;
-            }
-            let idx = ctl.step.get_untracked().min(STEPS.len() - 1);
-            let step = &STEPS[idx];
-            let (vw, vh) = dom::viewport();
-            let spot = dom::union(step.spot);
-            if scrolled_for != Some(idx) && spot.is_some() {
-                dom::scroll_into_view(step.spot, spot.map_or(false, |s| s.h > vh * 0.7));
-                scrolled_for = Some(idx);
-            }
-            let pointer = step.pointer.and_then(dom::first);
-            let g = Geom { spot, pointer, vw, vh };
-            if geom.try_get_untracked() != Some(g) {
-                let _ = geom.try_set(g);
-            }
+    // Started when the tour opens, parked completely when the tour closes.
+    Effect::new(move |_| {
+        let active = ctl.active.get();
+        if active {
+            spawn_local(async move {
+                let mut scrolled_for: Option<usize> = None;
+                while ctl.active.try_get_untracked() == Some(true) {
+                    let idx = ctl.step.get_untracked().min(STEPS.len() - 1);
+                    let step = &STEPS[idx];
+                    let (vw, vh) = dom::viewport();
+                    let spot = dom::union(step.spot);
+                    if scrolled_for != Some(idx) && spot.is_some() {
+                        dom::scroll_into_view(step.spot, spot.map_or(false, |s| s.h > vh * 0.7));
+                        scrolled_for = Some(idx);
+                    }
+                    let pointer = step.pointer.and_then(dom::first);
+                    let g = Geom { spot, pointer, vw, vh };
+                    if geom.try_get_untracked() != Some(g) {
+                        let _ = geom.try_set(g);
+                    }
+                    TimeoutFuture::new(60).await;
+                }
+            });
         }
     });
 
-    // Escape skips the tour.
+    // Escape skips the tour; Tab / Shift-Tab traps focus within tour card and interactive spotlight.
+    #[cfg(target_arch = "wasm32")]
+    let esc = window_event_listener(leptos::ev::keydown, move |ev: web_sys::KeyboardEvent| {
+        if ctl.active.try_get_untracked() != Some(true) {
+            return;
+        }
+        let key = ev.key();
+        if key == "Escape" {
+            ctl.finish();
+        } else if key == "Tab" {
+            dom::handle_tab_key(&ev);
+        }
+    });
+    #[cfg(not(target_arch = "wasm32"))]
     let esc = window_event_listener(leptos::ev::keydown, move |ev| {
         if ev.key() == "Escape" && ctl.active.try_get_untracked() == Some(true) {
             ctl.finish();
@@ -632,7 +655,7 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                         <div
                             class="sc-tour-card"
                             role="dialog"
-                            aria-modal="false"
+                            aria-modal="true"
                             aria-labelledby="sc-tour-title"
                             aria-describedby="sc-tour-body"
                             data-tour-step=step.id
@@ -662,8 +685,8 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                                     type="button"
                                     class="sc-tour-btn"
                                     aria-label="Back"
-                                    disabled=back_target(idx).is_none()
-                                    style=if back_target(idx).is_none() { "opacity:0.45;" } else { "" }
+                                    disabled=move || back_target(idx).is_none() || ctl.busy.get()
+                                    style=move || if back_target(idx).is_none() || ctl.busy.get() { "opacity:0.45;" } else { "" }
                                     on:click=move |_| ctl.back()
                                 >
                                     {BACK_LABEL}
@@ -673,6 +696,8 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                                     node_ref=next_ref
                                     class="sc-tour-btn sc-tour-primary"
                                     aria-label=if last { "Done" } else { "Next" }
+                                    disabled=move || ctl.busy.get()
+                                    style=move || if ctl.busy.get() { "opacity:0.6;cursor:wait;" } else { "" }
                                     on:click=move |_| if last { ctl.finish() } else { ctl.next() }
                                 >
                                     {if last { DONE_LABEL } else { NEXT_LABEL }}
@@ -758,6 +783,48 @@ mod dom {
         if let Some(el) = elements(selector).first() {
             if let Some(h) = el.dyn_ref::<web_sys::HtmlElement>() {
                 let _ = h.focus();
+            }
+        }
+    }
+
+    /// Traps Tab and Shift+Tab focus cycling strictly within the tour card dialog.
+    pub fn handle_tab_key(ev: &web_sys::KeyboardEvent) {
+        let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
+        let mut focusables: Vec<web_sys::HtmlElement> = Vec::new();
+
+        if let Ok(list) = doc.query_selector_all(".sc-tour-card button:not([disabled]), .sc-tour-card [tabindex='0']") {
+            for i in 0..list.length() {
+                if let Some(el) = list.item(i).and_then(|n| n.dyn_into::<web_sys::HtmlElement>().ok()) {
+                    focusables.push(el);
+                }
+            }
+        }
+
+        if focusables.is_empty() {
+            return;
+        }
+
+        let active_el = doc.active_element().and_then(|n| n.dyn_into::<web_sys::HtmlElement>().ok());
+        let current_pos = active_el.as_ref().and_then(|cur| focusables.iter().position(|f| f == cur));
+        let shift = ev.shift_key();
+
+        match current_pos {
+            None => {
+                ev.prevent_default();
+                if shift {
+                    let _ = focusables.last().unwrap().focus();
+                } else {
+                    let _ = focusables.first().unwrap().focus();
+                }
+            }
+            Some(pos) => {
+                if shift && pos == 0 {
+                    ev.prevent_default();
+                    let _ = focusables.last().unwrap().focus();
+                } else if !shift && pos + 1 == focusables.len() {
+                    ev.prevent_default();
+                    let _ = focusables.first().unwrap().focus();
+                }
             }
         }
     }
@@ -893,6 +960,24 @@ mod tests {
         // Later drill steps and the final step return to the White card, not to a half-played board.
         for i in white + 2..STEPS.len() {
             assert_eq!(back_target(i), Some(white), "step {}", STEPS[i].id);
+        }
+    }
+
+    #[test]
+    fn test_back_target_screen_invariants_and_no_sandbox_trap() {
+        // Every back_target from a drill step or the done step points to a Setup screen step.
+        for (i, step) in STEPS.iter().enumerate() {
+            if let Some(tgt) = back_target(i) {
+                assert!(tgt < i, "back must strictly decrease step index");
+                if step.screen == Screen::Drill || step.id == "done" {
+                    assert_eq!(
+                        STEPS[tgt].screen,
+                        Screen::Setup,
+                        "back from drill/done step {} must lead to Setup screen",
+                        step.id
+                    );
+                }
+            }
         }
     }
 

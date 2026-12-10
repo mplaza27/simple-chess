@@ -197,8 +197,8 @@ test.describe('Guided tutorial: steps', () => {
     const priorities = page.getByRole('region', { name: 'Your priorities', exact: true });
     await priorities.getByRole('button', { name: /Pirc Defense/ }).click();
     await expectStep(page, 'request');
-    // It is a real selection, nothing else changed.
-    await expect(priorities.getByRole('button', { name: /Pirc Defense/ })).toHaveAttribute('aria-pressed', 'true');
+    // Tapping during the tour advances to the next step but leaves no selection behind.
+    await expect(priorities.getByRole('button', { name: /Pirc Defense/ })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('the dimmed backdrop blocks clicks outside the spotlight', async ({ page }) => {
@@ -315,6 +315,11 @@ test.describe('Guided tutorial: steps', () => {
     await expect(page.locator('[data-tour="hint-btn"]')).toBeEnabled();
     await expectRingAroundTarget(page);
     await page.getByRole('button', { name: '💡 Hint' }).click();
+    // Hint shows on screen and drops bar, but stays on the hint step so the user can read it.
+    await expect(page.getByRole('alert').filter({ hasText: '💡 Hint: Play Nc3' })).toBeVisible();
+    await expect(levelBar).toHaveAttribute('aria-valuenow', '20');
+    await expectStep(page, 'hint');
+    await nextBtn(page).click();
     await expectStep(page, 'done');
     // Back on the landing page; the real progress was never touched.
     await expect(page.getByRole('region', { name: 'Repertoire Trainer' })).toBeVisible();
@@ -366,6 +371,34 @@ test.describe('Guided tutorial: steps', () => {
     await page.keyboard.press('Enter');
     await expectStep(page, 'openings');
     await expect(page.getByRole('region', { name: 'Repertoire Trainer' })).toBeVisible();
+  });
+
+  test('keyboard: Tab key traps focus within the tour dialog', async ({ page }) => {
+    await open(page);
+    await expectStep(page, 'purpose');
+    await expect(nextBtn(page)).toBeFocused();
+
+    // Tab moves to Skip tour
+    await page.keyboard.press('Tab');
+    await expect(skipBtn(page)).toBeFocused();
+
+    // Next Tab wraps around back to Next (or first interactive element)
+    await page.keyboard.press('Tab');
+    await expect(nextBtn(page)).toBeFocused();
+
+    // Shift+Tab cycles backwards to Skip tour
+    await page.keyboard.press('Shift+Tab');
+    await expect(skipBtn(page)).toBeFocused();
+  });
+
+  test('real drill outside tour does not ship data-sq or next-from/to on squares', async ({ page }) => {
+    await open(page);
+    await skipBtn(page).click();
+    await page.locator('[data-tour="learn-white"]').getByRole('button', { name: '▶ Continue Drill' }).click();
+    await expect(page.getByRole('heading', { name: "White: Queen's Gambit" })).toBeVisible();
+    expect(await page.locator('[data-sq]').count()).toBe(0);
+    expect(await page.locator('[data-tour="next-from"]').count()).toBe(0);
+    expect(await page.locator('[data-tour="next-to"]').count()).toBe(0);
   });
 });
 

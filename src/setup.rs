@@ -726,8 +726,11 @@ fn pack_card(family: Family, state: SetupState, prominent: bool) -> impl IntoVie
             aria-pressed=move || if is_selected() { "true" } else { "false" }
             style=move || card_style(is_selected(), prominent)
             on:click=move |_| {
+                if state.tour.is_active() {
+                    state.tour.notify(TourEvent::PackTapped);
+                    return;
+                }
                 select_pack(state, key);
-                state.tour.notify(TourEvent::PackTapped);
             }
         >
             <span style=format!("display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; \
