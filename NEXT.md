@@ -33,14 +33,14 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
   - 6 curated opening packs from `families.rs` (4 featured: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
   - Double-move bug fixed (dual guards after each `await` in auto-play)
 - **Guided tutorial** (`src/tutorial_view.rs`, see CLAUDE.md) auto-starts on first visit and re-opens from "How it works".
-- **238 Playwright E2E tests pass** (214 + 24 in `tutorial.spec.ts`; built with a dummy `FORMSPREE_ENDPOINT`) (`cd e2e && npx playwright test`)
+- **241 Playwright E2E tests pass** (214 + 27 in `tutorial.spec.ts`; built with a dummy `FORMSPREE_ENDPOINT`) (`cd e2e && npx playwright test`)
   - `trainer.spec.ts` (28 tests) — Learn home cards, drill with wrong move rejection + hint, Black flipped drill, level gating, transitive unlocking, percent rise + reload persistence, study mode, reset progress, castling in the drill (king target and rook click), Hint disabled on the opponent's turn, no credit after a hint or a miss, level-mastered banner + Next level, Study -> Drill level link, 44px squares at 390px, heading levels, keyboard play, the one-reply note, leaving the drill with a move pending (no page error), end-of-book message
   - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout
   - `navigation.spec.ts` — transitions, headers, round-trips
   - `game-screen.spec.ts` — board, buttons, hint square highlights, drill/practice modes, after-book advice
   - `openings.spec.ts` — QG, MD, Pirc, KID, Italian, Caro-Kann move sequences, undo, deviation
   - `theory.spec.ts` — Why cards, opening ideas, after-book advice
-- **132 Rust unit tests pass** (`PATH="$HOME/.cargo/bin:$PATH" cargo test`)
+- **134 Rust unit tests pass** (`PATH="$HOME/.cargo/bin:$PATH" cargo test`)
 - **Python venv** at `venv/` (created with `--without-pip`; stdlib-only scripts)
 - **App runs** at `localhost:8080` via `python3 serve.py`
 - Build: `PATH="$PATH:$HOME/.cargo/bin" trunk build --release`

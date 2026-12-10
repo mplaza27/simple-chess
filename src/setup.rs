@@ -576,6 +576,10 @@ pub fn SetupScreen(
                                         )
                                         on:click=move |_| {
                                             if let Some(ref f) = family {
+                                                if state.tour.is_active() {
+                                                    state.tour.notify(TourEvent::PackTapped);
+                                                    return;
+                                                }
                                                 select_pack(state, f.key);
                                             } else {
                                                 state.selected.set(Some(SelectedEntry::Request(name.to_string())));

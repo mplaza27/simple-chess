@@ -258,6 +258,20 @@ test.describe('Guided tutorial: steps', () => {
     await expect(page.getByText(/Tour preview/)).toHaveCount(0);
   });
 
+  test('request step: picking an available opening from the search results selects no pack', async ({ page }) => {
+    await open(page);
+    await nextUntil(page, 'request');
+    await page.getByRole('textbox', { name: 'Search openings' }).fill('queen');
+    await page.locator('.sc-row').filter({ hasText: "Queen's Gambit" }).first().click();
+    await expectStep(page, 'request');
+    await expect(page.locator('.sc-card[aria-pressed="true"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Start Opening/ })).toBeDisabled();
+    // Nothing is left behind after the tour ends either.
+    await skipBtn(page).click();
+    await expect(page.locator('.sc-card[aria-pressed="true"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Start Opening/ })).toBeDisabled();
+  });
+
   test('White step: tapping Continue Drill opens the practice drill and the tour follows', async ({ page }) => {
     await open(page);
     await nextUntil(page, 'white');

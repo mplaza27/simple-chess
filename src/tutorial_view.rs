@@ -563,7 +563,8 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
         }
     });
 
-    // Escape skips the tour; Tab / Shift-Tab traps focus within tour card and interactive spotlight.
+    // Escape skips the tour; Tab / Shift-Tab cycle focus within the tour card only (its buttons).
+    // Keyboard users cannot Tab to the highlighted target: the Next button covers every step.
     #[cfg(target_arch = "wasm32")]
     let esc = window_event_listener(leptos::ev::keydown, move |ev: web_sys::KeyboardEvent| {
         if ctl.active.try_get_untracked() != Some(true) {

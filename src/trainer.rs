@@ -205,10 +205,13 @@ impl Attempt {
         self.wrong_gated(progress, node_id, true);
     }
 
-    /// Like `wrong`, but a locked level (`creditable == false`) is not penalised.
+    /// Like `wrong`, but a locked level (`creditable == false`) is not penalised. Only the first
+    /// assist (hint or miss) of an attempt is recorded: a miss after a hint, or a repeated miss,
+    /// changes nothing, so one attempt adds one try.
     pub fn wrong_gated(&mut self, progress: &mut Progress, node_id: &str, creditable: bool) {
+        let first_assist = !self.is_assisted();
         self.assisted = true;
-        if creditable {
+        if creditable && first_assist {
             progress.record_failure(node_id);
         }
     }
@@ -1760,13 +1763,14 @@ mod drill_tests {
         let s = p.nodes[id].clone();
         assert_eq!((s.total_attempts, s.correct_attempts, s.hint_count), (1, 1, 0));
 
-        // Miss, miss, then the correct move: 3 tries, 1 correct, no mastery credit.
+        // Miss, miss, then the correct move: only the first miss counts, so 2 more tries
+        // (the miss and the correct move), 1 more correct, no mastery credit.
         let mut a = Attempt::default();
         a.wrong(&mut p, id);
         a.wrong(&mut p, id);
         a.correct(&mut p, id);
         let s = p.nodes[id].clone();
-        assert_eq!((s.total_attempts, s.correct_attempts), (4, 2));
+        assert_eq!((s.total_attempts, s.correct_attempts), (3, 2));
         assert_eq!(s.streak, 0);
 
         // Hint, then the correct move: 2 more tries, 1 more correct move.
@@ -1774,7 +1778,7 @@ mod drill_tests {
         a.hint(&mut p, id);
         a.correct(&mut p, id);
         let s = p.nodes[id].clone();
-        assert_eq!((s.total_attempts, s.correct_attempts, s.hint_count), (6, 3, 1));
+        assert_eq!((s.total_attempts, s.correct_attempts, s.hint_count), (5, 3, 1));
         assert!(s.correct_attempts <= s.total_attempts);
         assert_eq!(s.streak, 0);
     }
@@ -1806,6 +1810,38 @@ mod drill_tests {
         a.correct(&mut p, id);
         a.hint(&mut p, id);
         assert_eq!(p.nodes[id].hint_count, 1);
+    }
+
+    /// The same rule for misses: a miss after a hint, and repeated misses, add no extra tries.
+    #[test]
+    fn test_only_the_first_miss_per_attempt_counts() {
+        let id = "w:d4";
+
+        // Hint, then a wrong move: one attempt, one try (the hint).
+        let mut p = Progress::default();
+        let mut a = Attempt::default();
+        a.hint(&mut p, id);
+        a.wrong(&mut p, id);
+        a.wrong(&mut p, id);
+        let s = p.nodes[id].clone();
+        assert_eq!((s.total_attempts, s.hint_count), (1, 1));
+        assert!(a.is_assisted());
+
+        // Repeated misses on a fresh attempt: one try, and the node stays flagged as missed.
+        let mut p = Progress::default();
+        let mut a = Attempt::default();
+        a.wrong(&mut p, id);
+        a.wrong(&mut p, id);
+        a.wrong(&mut p, id);
+        let s = p.nodes[id].clone();
+        assert_eq!(s.total_attempts, 1);
+        assert!(s.last_missed);
+        assert_eq!(s.streak, 0);
+
+        // The next attempt (after the correct move) counts its first miss again.
+        a.correct(&mut p, id);
+        a.wrong(&mut p, id);
+        assert_eq!(p.nodes[id].total_attempts, 3);
     }
 
     #[test]
