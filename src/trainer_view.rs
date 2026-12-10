@@ -27,10 +27,11 @@ use crate::repertoire::{repertoire_for_color, RepertoireNode};
 use crate::setup::random_index;
 use crate::trainer::{
     choose_opponent_branch, click_matches_node, current_active_level, display_targets, display_to,
-    drill_level_for_line, expected_player_node, extract_lines, first_line_for_level,
+    drill_level_for_line, expected_player_node, extract_lines, first_line_for_level, line_badge_text, line_ids_through,
     is_level_unlocked, is_node_creditable_in, is_node_offered, level_just_completed,
     levels_for_color, load_progress, normalize_castle_target, off_book_after_player_move,
-    off_book_message, overall_percentage, reset_progress, save_progress, Attempt, Progress,
+    off_book_message, overall_percentage, reset_progress, save_progress, storage_writable, unwrap_progress,
+    wrap_progress, has_progress, Attempt, ImportError, Progress, EXPORT_FILE_NAME,
     FREE_PRACTICE_POINTER, HINT_RESETS_NOTE, ONE_REPLY_NOTE, no_player_move_message,
 };
 
@@ -51,6 +52,7 @@ const LAST_MOVE_TO: &str = "#e3caa1";
 
 /// Focus rings and disabled look for the trainer's controls (rendered on every trainer screen).
 const TRAINER_CSS: &str = "\
+.sc-filebtn:focus-within{outline:3px solid #f6f669;outline-offset:2px;}\
 .sc-btn:focus-visible,.sc-select:focus-visible{outline:3px solid #f6f669;outline-offset:2px;}\
 .sc-sq:focus-visible{outline:3px solid #f6f669;outline-offset:-3px;}\
 .sc-btn:disabled{opacity:0.45;cursor:not-allowed;}";
@@ -362,6 +364,163 @@ pub fn LearnHomeCards(
                 {rep_card(Color::White, progress, drill_sv, study_sv)}
                 {rep_card(Color::Black, progress, drill_sv, study_sv)}
             </div>
+
+            <ProgressRow progress=progress />
+        </section>
+    }
+}
+
+/// "Your progress": where it is saved, plus Download and Restore. Plain style, one typeface.
+///
+/// - Status line: "Saved on this device" and the last-saved time (`Progress::saved_at`), or a
+///   `role=alert` note when the browser refuses to store anything.
+/// - Download: the `wrap_progress` JSON as `simple-chess-progress.json`.
+/// - Restore: a file input; the file is validated by `unwrap_progress` first, and a bad file
+///   shows a `role=alert` error and changes nothing. If progress already exists an inline
+///   confirm row asks before it is replaced.
+#[component]
+fn ProgressRow(progress: RwSignal<Progress>) -> impl IntoView {
+    let storage_ok = RwSignal::new(storage_writable());
+    let error = RwSignal::new(Option::<String>::None);
+    let done = RwSignal::new(Option::<String>::None);
+    // A validated file waiting for the user's "Yes, replace".
+    let pending = RwSignal::new(Option::<Progress>::None);
+
+    // Stores `p` and shows it on the cards. Never leaves the old progress half-overwritten:
+    // if the browser refuses, the cards still show the restored data and the alert says so.
+    let apply = move |p: Progress| {
+        let saved = save_progress(&p);
+        progress.set(if saved { crate::trainer::load_progress() } else { p });
+        storage_ok.set(saved);
+        pending.set(None);
+        error.set(None);
+        done.set(Some(if saved {
+            "Progress restored.".to_string()
+        } else {
+            "Progress restored for this visit only: the browser would not save it.".to_string()
+        }));
+    };
+
+    let on_text = move |text: String| match unwrap_progress(&text) {
+        Err(e) => {
+            pending.set(None);
+            done.set(None);
+            error.set(Some(e.to_string()));
+        }
+        Ok(p) => {
+            error.set(None);
+            done.set(None);
+            if has_progress(&progress.get_untracked()) {
+                pending.set(Some(p));
+            } else {
+                apply(p);
+            }
+        }
+    };
+
+    let on_file = move |ev: leptos::ev::Event| {
+        let Some(file) = crate::progress_io::take_selected_file(&ev) else { return };
+        spawn_local(async move {
+            match crate::progress_io::read_text(file).await {
+                Ok(text) => on_text(text),
+                Err(e) => {
+                    pending.set(None);
+                    done.set(None);
+                    error.set(Some(ImportError::to_string(&e)));
+                }
+            }
+        });
+    };
+
+    let link_btn = format!(
+        "background:transparent;color:{ACCENT};border:1px solid {BORDER};padding:0.3rem 0.8rem;\
+         min-height:44px;font-size:0.8rem;letter-spacing:0.06em;cursor:pointer;display:inline-flex;\
+         align-items:center;position:relative;box-sizing:border-box;"
+    );
+
+    view! {
+        <section
+            aria-label="Your progress"
+            style=format!("margin-top:0.9rem;padding-top:0.6rem;border-top:1px solid {BORDER};")
+        >
+            <h3 style=format!("margin:0 0 0.3rem 0;color:{ACCENT};font-size:0.8rem;letter-spacing:0.08em;text-transform:uppercase;")>
+                "Your progress"
+            </h3>
+            <p
+                role="status"
+                data-testid="progress-status"
+                style=format!("margin:0 0 0.5rem 0;color:{TEXT};font-size:0.8rem;")
+            >
+                {move || {
+                    let at = progress.get().saved_at;
+                    if !storage_ok.get() {
+                        "Not saved on this device right now.".to_string()
+                    } else if at > 0.0 {
+                        format!("Saved on this device \u{b7} last saved {}", crate::progress_io::format_time(at))
+                    } else {
+                        "Saved on this device \u{b7} nothing saved yet".to_string()
+                    }
+                }}
+            </p>
+            {move || (!storage_ok.get()).then(|| view! {
+                <p role="alert" style="margin:0 0 0.5rem 0;color:#ff8a8a;font-size:0.8rem;">
+                    "\u{26a0} Your browser refused to save progress (storage is off or full). \
+                     Use Download progress to keep a copy."
+                </p>
+            })}
+            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+                <button
+                    class="sc-btn"
+                    style=link_btn.clone()
+                    on:click=move |_| {
+                        let p = progress.get_untracked();
+                        crate::progress_io::download_text(EXPORT_FILE_NAME, &wrap_progress(&p));
+                    }
+                >
+                    "Download progress"
+                </button>
+                <label class="sc-btn sc-filebtn" style=link_btn.clone()>
+                    "Restore progress"
+                    <input
+                        type="file"
+                        accept=".json,application/json"
+                        aria-label="Restore progress"
+                        style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;"
+                        on:change=on_file
+                    />
+                </label>
+            </div>
+            {move || pending.get().map(|p| view! {
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem;">
+                    <span style="color:#ff8a8a;font-size:0.85rem;">
+                        "Replace your current progress with this file?"
+                    </span>
+                    <button
+                        class="sc-btn"
+                        style=btn_style(true)
+                        on:click=move |_| apply(p.clone())
+                    >
+                        "Yes, replace"
+                    </button>
+                    <button
+                        class="sc-btn"
+                        style=btn_style(false)
+                        on:click=move |_| pending.set(None)
+                    >
+                        "Cancel"
+                    </button>
+                </div>
+            })}
+            {move || error.get().map(|msg| view! {
+                <p role="alert" data-testid="restore-error" style="margin:0.5rem 0 0 0;color:#ffccd5;background:#491111;border:1px solid #e63946;padding:0.5rem 0.8rem;font-size:0.85rem;">
+                    {msg}
+                </p>
+            })}
+            {move || done.get().map(|msg| view! {
+                <p role="status" data-testid="restore-done" style=format!("margin:0.5rem 0 0 0;color:{TEXT};font-size:0.85rem;")>
+                    {msg}
+                </p>
+            })}
         </section>
     }
 }
@@ -830,6 +989,16 @@ pub fn TrainerDrillScreen(
                             levels.with_value(|lvls| lvls[idx].title)
                         }}
                     </span>
+                    <span
+                        class="sc-line-id"
+                        data-testid="line-id"
+                        style=format!("display:inline-block;margin-left:0.6rem;border:1px solid {BORDER};color:{ACCENT};padding:0 0.4rem;font-size:0.8rem;font-weight:bold;")
+                    >
+                        {move || {
+                            let node = current_node.get();
+                            line_badge_text(&line_ids_through(color, node.as_ref().map(|n| n.id.as_str())))
+                        }}
+                    </span>
                 </div>
             </div>
 
@@ -844,7 +1013,7 @@ pub fn TrainerDrillScreen(
                     let total = lvl.total_nodes();
 
                     view! {
-                        <div style="margin-bottom:0.8rem;">
+                        <div style="margin-bottom:0.8rem;min-height:5.6rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:0.4rem;">
                                 <span style=format!("color:{TEXT};font-weight:bold;")>
                                     {format!("{}: {}/{} moves mastered", lvl.title, mastered, total)}
@@ -874,6 +1043,9 @@ pub fn TrainerDrillScreen(
                 })
             }}
 
+            // Reserved banner area: celebration, opponent note, errors, feedback and the save note
+            // all appear here, so showing or hiding one never moves the board below.
+            <div class="sc-banner-slot" style="height:12rem;overflow-y:auto;margin-bottom:0.8rem;box-sizing:border-box;">
             // Celebration Banner
             {move || {
                 level_celebration.get().map(|(msg, has_next)| {
@@ -976,6 +1148,8 @@ pub fn TrainerDrillScreen(
                     </p>
                 })
             }}
+
+            </div>
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
             <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
@@ -1111,6 +1285,13 @@ pub fn TrainerStudyScreen(
                     <h1 style=format!("margin:0;color:{ACCENT};font-size:1.1rem;letter-spacing:0.1em;text-transform:uppercase;font-family:{FONT};")>
                         {format!("Study: {}", rep.with_value(|r| r.name))}
                     </h1>
+                    <span
+                        class="sc-line-id"
+                        data-testid="line-id"
+                        style=format!("display:inline-block;border:1px solid {BORDER};color:{ACCENT};padding:0 0.4rem;font-size:0.8rem;font-weight:bold;")
+                    >
+                        {move || all_lines.with_value(|lines| format!("Line {}", lines[active_line_idx.get()].id(color)))}
+                    </span>
                 </div>
             </div>
 
@@ -1137,7 +1318,7 @@ pub fn TrainerStudyScreen(
                             let selected = idx == active_line_idx.get_untracked();
                             view! {
                                 <option value=idx selected=selected>
-                                    {format!("{}. {}", idx + 1, l.title())}
+                                    {format!("{} \u{b7} {}", l.id(color), l.title())}
                                 </option>
                             }
                         }).collect_view()
@@ -1145,7 +1326,8 @@ pub fn TrainerStudyScreen(
                 </select>
             </div>
 
-            // Step Explanation Card
+            // Step Explanation Card (fixed height: stepping through a line never moves the board)
+            <div class="sc-step-slot" style="height:10rem;overflow-y:auto;margin-bottom:0.8rem;box-sizing:border-box;">
             {move || {
                 let l_idx = active_line_idx.get();
                 let cur_step = step.get();
@@ -1195,6 +1377,8 @@ pub fn TrainerStudyScreen(
                     }
                 })
             }}
+
+            </div>
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
             <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">

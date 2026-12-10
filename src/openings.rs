@@ -39,6 +39,9 @@ pub struct OpeningEntry {
     pub eco: String,   // e.g. "C60"
     pub name: String,  // e.g. "Ruy Lopez"
     pub pgn: String,   // e.g. "1. e4 e5 2. Nf3 Nc6 3. Bb5"
+    /// 1-based data row in its TSV file (header excluded). With `eco` it is the line's stable
+    /// ID (see [`opening_id`]). The TSVs are append-only: never reorder or delete rows.
+    pub row: usize,
 }
 
 /// One move in a parsed opening line.
@@ -59,9 +62,26 @@ pub struct Opening {
     pub eco: String,
     pub name: String,
     pub pgn: String,
+    /// Row in the TSV, as in [`OpeningEntry::row`].
+    pub row: usize,
     /// The complete move list for both sides, interleaved:
     /// index 0 = White move 1, index 1 = Black move 1, index 2 = White move 2, …
     pub moves: Vec<OpeningMove>,
+}
+
+/// Short speakable ID of a free-play line: its ECO code and TSV row, e.g. `D35 #0412`.
+pub fn opening_id(eco: &str, row: usize) -> String {
+    format!("{eco} #{row:04}")
+}
+
+impl OpeningEntry {
+    /// Stable ID, e.g. `D35 #0412`.
+    pub fn id(&self) -> String { opening_id(&self.eco, self.row) }
+}
+
+impl Opening {
+    /// Stable ID, e.g. `D35 #0412`.
+    pub fn id(&self) -> String { opening_id(&self.eco, self.row) }
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -117,6 +137,7 @@ pub fn parse_opening(entry: &OpeningEntry) -> Option<Opening> {
         eco: entry.eco.clone(),
         name: entry.name.clone(),
         pgn: entry.pgn.clone(),
+        row: entry.row,
         moves,
     })
 }
@@ -132,7 +153,7 @@ pub fn parse_opening(entry: &OpeningEntry) -> Option<Opening> {
 /// ```
 /// We skip the header row and any blank lines.
 fn parse_tsv(tsv: &str, out: &mut Vec<OpeningEntry>) {
-    for line in tsv.lines().skip(1) {  // skip the "eco\tname\tpgn" header
+    for (i, line) in tsv.lines().skip(1).enumerate() {  // skip the "eco\tname\tpgn" header
         let mut parts = line.splitn(3, '\t');
         if let (Some(eco), Some(name), Some(pgn)) =
             (parts.next(), parts.next(), parts.next())
@@ -141,6 +162,7 @@ fn parse_tsv(tsv: &str, out: &mut Vec<OpeningEntry>) {
                 eco: eco.to_string(),
                 name: name.to_string(),
                 pgn: pgn.to_string(),
+                row: i + 1,
             });
         }
     }
@@ -213,6 +235,28 @@ mod tests {
     }
 
     #[test]
+    fn opening_ids_are_unique_and_well_formed() {
+        let entries = load_entries();
+        let mut seen = std::collections::HashSet::new();
+        for e in &entries {
+            let id = e.id();
+            let b = id.as_bytes();
+            assert!(
+                b.len() == 9 && (b'A'..=b'E').contains(&b[0]) && b[1].is_ascii_digit() && b[2].is_ascii_digit()
+                    && &id[3..5] == " #" && b[5..].iter().all(u8::is_ascii_digit),
+                "bad id {id:?}"
+            );
+            assert!(e.row >= 1, "row is 1-based");
+            assert!(seen.insert(id.clone()), "duplicate id {id}");
+        }
+        assert_eq!(seen.len(), entries.len());
+        // A drawn variation carries the id of its entry.
+        let o = parse_opening(&entries[0]).unwrap();
+        assert_eq!(o.id(), entries[0].id());
+        assert_eq!(opening_id("D35", 412), "D35 #0412");
+    }
+
+    #[test]
     fn loads_nonzero_entries() {
         let entries = load_entries();
         assert!(entries.len() > 3000, "expected 3000+ entries, got {}", entries.len());
@@ -229,6 +273,7 @@ mod tests {
     #[test]
     fn parse_single_move_opening() {
         let entry = OpeningEntry {
+            row: 0,
             eco: "A00".to_string(),
             name: "Amar Opening".to_string(),
             pgn: "1. Nh3".to_string(),
@@ -242,6 +287,7 @@ mod tests {
     #[test]
     fn parse_ruy_lopez() {
         let entry = OpeningEntry {
+            row: 0,
             eco: "C60".to_string(),
             name: "Ruy Lopez".to_string(),
             pgn: "1. e4 e5 2. Nf3 Nc6 3. Bb5".to_string(),
@@ -257,6 +303,7 @@ mod tests {
     #[test]
     fn invalid_pgn_returns_none() {
         let entry = OpeningEntry {
+            row: 0,
             eco: "X00".to_string(),
             name: "Bad".to_string(),
             pgn: "1. Zz99".to_string(),
@@ -307,7 +354,7 @@ mod tests {
             ("Semi-Slav Defense",       "D43", "1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6"),
         ];
         for (name, eco, pgn) in cases {
-            let entry = OpeningEntry { eco: eco.to_string(), name: name.to_string(), pgn: pgn.to_string() };
+            let entry = OpeningEntry { row: 0, eco: eco.to_string(), name: name.to_string(), pgn: pgn.to_string() };
             let opening = parse_opening(&entry).expect(name);
             // All start 1. d4
             assert_eq!(opening.moves[0].from, Square::D2, "{name}  move 0 from");
@@ -346,6 +393,7 @@ mod tests {
         // QGA: Black's second move (2...dxc4) must land on c4.
         // Use a hand-known PGN so the test is independent of dataset quirks.
         let entry = OpeningEntry {
+            row: 0,
             eco: "D20".to_string(),
             name: "Queen's Gambit Accepted".to_string(),
             pgn: "1. d4 d5 2. c4 dxc4".to_string(),
@@ -398,7 +446,7 @@ mod tests {
             ("Modern Defense vs 1.Nf3", "A04", "1. Nf3 g6 2. d4 Bg7"),
         ];
         for (name, eco, pgn) in cases {
-            let entry = OpeningEntry { eco: eco.to_string(), name: name.to_string(), pgn: pgn.to_string() };
+            let entry = OpeningEntry { row: 0, eco: eco.to_string(), name: name.to_string(), pgn: pgn.to_string() };
             let opening = parse_opening(&entry).expect(name);
             // moves[1] = Black's first half-move = g6
             let black_first = &opening.moves[1];
@@ -478,7 +526,7 @@ mod tests {
             ("Italian Game: Two Knights Defense","C55", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6"),
         ];
         for (name, eco, pgn) in cases {
-            let entry = OpeningEntry { eco: eco.to_string(), name: name.to_string(), pgn: pgn.to_string() };
+            let entry = OpeningEntry { row: 0, eco: eco.to_string(), name: name.to_string(), pgn: pgn.to_string() };
             let opening = parse_opening(&entry).expect(name);
             // All start 1. e4
             assert_eq!(opening.moves[0].from, Square::E2, "{name} move 0 from");
@@ -605,6 +653,7 @@ mod tests {
     #[test]
     fn kings_indian_main_line_sample() {
         let entry = OpeningEntry {
+            row: 0,
             eco: "E97".to_string(),
             name: "King's Indian Defense: Orthodox Variation, Aronin-Taimanov Variation".to_string(),
             pgn: "1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O 6. Be2 e5 7. O-O Nc6".to_string()
@@ -653,7 +702,7 @@ mod tests {
             "Bogo-Indian Defense",
         ];
         for name in non_kid_names {
-            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. d4 Nf6".to_string() };
+            let entry = OpeningEntry { row: 0, eco: "A00".to_string(), name: name.to_string(), pgn: "1. d4 Nf6".to_string() };
             assert!(!is_kings_indian(&entry), "is_kings_indian should reject '{}'", name);
         }
 
@@ -663,7 +712,7 @@ mod tests {
             "Pirc Defense: Austrian Attack",
         ];
         for name in non_modern_names {
-            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. e4 g6".to_string() };
+            let entry = OpeningEntry { row: 0, eco: "A00".to_string(), name: name.to_string(), pgn: "1. e4 g6".to_string() };
             assert!(!is_modern_defense(&entry), "is_modern_defense should reject '{}'", name);
         }
 
@@ -673,7 +722,7 @@ mod tests {
             "Czech Defense",
         ];
         for name in non_pirc_names {
-            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. e4 d6".to_string() };
+            let entry = OpeningEntry { row: 0, eco: "A00".to_string(), name: name.to_string(), pgn: "1. e4 d6".to_string() };
             assert!(!is_pirc_defense(&entry), "is_pirc_defense should reject '{}'", name);
         }
 
@@ -682,7 +731,7 @@ mod tests {
             "King's Gambit",
         ];
         for name in non_qg_names {
-            let entry = OpeningEntry { eco: "A00".to_string(), name: name.to_string(), pgn: "1. Nf3 d5".to_string() };
+            let entry = OpeningEntry { row: 0, eco: "A00".to_string(), name: name.to_string(), pgn: "1. Nf3 d5".to_string() };
             assert!(!is_queens_gambit(&entry), "is_queens_gambit should reject '{}'", name);
         }
     }

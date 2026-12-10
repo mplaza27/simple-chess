@@ -39,6 +39,9 @@ pub mod repertoire;
 /// Repertoire trainer engine: levels, streak-based mastery, opponent-branch chooser.
 pub mod trainer;
 
+/// Browser glue for Download / Restore progress (DOM-only, wasm-gated).
+pub mod progress_io;
+
 /// Repertoire trainer UI views: Learn cards, drill screen, study mode.
 pub mod trainer_view;
 

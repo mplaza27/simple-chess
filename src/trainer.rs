@@ -89,11 +89,14 @@ pub struct NodeStats {
 ///
 /// Older saves may still contain `active_level_white` / `active_level_black`; unknown keys are
 /// ignored on load (the active level is always derived from the mastery data).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Progress {
     /// Stats keyed by `RepertoireNode::id`.
     pub nodes: HashMap<String, NodeStats>,
+    /// When this was last saved on this device (JS `Date.now()` milliseconds; 0 = never).
+    /// Old saves lack it and load as 0.
+    pub saved_at: f64,
 }
 
 impl Progress {
@@ -761,6 +764,11 @@ pub struct RepertoireLine {
 }
 
 impl RepertoireLine {
+    /// Fixed speakable ID of this line (`W01`.., `B01`..), from the const tables in `repertoire.rs`.
+    pub fn id(&self, color: Color) -> &'static str {
+        crate::repertoire::line_id_for(color, &self.title()).unwrap_or("?")
+    }
+
     /// Friendly display title for this line (e.g. "Main QGD: 1.d4 d5 2.c4 e6 3.Nc3...").
     pub fn title(&self) -> String {
         if self.nodes.is_empty() {
@@ -778,6 +786,27 @@ impl RepertoireLine {
             }
         }
         parts.join(" ")
+    }
+}
+
+/// IDs of every line that passes through the node `node_id` (`None` = the start position, so
+/// every line). The drill walks a tree, so the line is only unique once it reaches a leaf.
+pub fn line_ids_through(color: Color, node_id: Option<&str>) -> Vec<&'static str> {
+    extract_lines(&repertoire_for_color(color))
+        .iter()
+        .filter(|l| node_id.map_or(true, |id| l.nodes.iter().any(|n| n.id == id)))
+        .map(|l| l.id(color))
+        .collect()
+}
+
+/// Text for the drill header badge: "Line W07" when the line is settled, otherwise the few
+/// candidate IDs ("Line W05 / W06 / +2 more").
+pub fn line_badge_text(ids: &[&str]) -> String {
+    match ids {
+        [] => "Line ?".to_string(),
+        [one] => format!("Line {one}"),
+        [a, b] => format!("Line {a} / {b}"),
+        [a, b, rest @ ..] => format!("Line {a} / {b} / +{} more", rest.len()),
     }
 }
 
@@ -860,6 +889,91 @@ pub fn expected_player_node<'a>(rep: &'a Repertoire, cur: Option<&'a RepertoireN
     }
 }
 
+// ── Export / import (Download / Restore progress) ───────────────────────────
+
+/// `"app"` value of an exported progress file.
+pub const EXPORT_APP: &str = "simple-chess";
+/// `"version"` of the export wrapper. Bump only with a migration for older files.
+pub const EXPORT_VERSION: u32 = 1;
+/// Largest progress file Restore accepts, in bytes (a real one is a few KB).
+pub const MAX_IMPORT_BYTES: usize = 512 * 1024;
+/// Most nodes a progress file may hold (the repertoires have well under 500).
+const MAX_IMPORT_NODES: usize = 5000;
+/// File name offered by "Download progress".
+pub const EXPORT_FILE_NAME: &str = "simple-chess-progress.json";
+
+/// Why a progress file was refused. `Display` is the text shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImportError {
+    TooLarge,
+    NotJson,
+    WrongApp,
+    WrongVersion,
+    Invalid,
+}
+
+impl std::fmt::Display for ImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            ImportError::TooLarge => "That file is too large to be a Simple Chess progress file. Nothing was changed.",
+            ImportError::NotJson => "That file is not a readable progress file (it is not valid JSON). Nothing was changed.",
+            ImportError::WrongApp => "That file is not from Simple Chess. Nothing was changed.",
+            ImportError::WrongVersion => "That progress file has a version this app does not understand. Nothing was changed.",
+            ImportError::Invalid => "That progress file is damaged or has unexpected contents. Nothing was changed.",
+        })
+    }
+}
+
+/// The text of a downloadable progress file: the progress inside an `app`/`version` wrapper.
+pub fn wrap_progress(p: &Progress) -> String {
+    let wrapped = serde_json::json!({
+        "app": EXPORT_APP,
+        "version": EXPORT_VERSION,
+        "progress": p,
+    });
+    serde_json::to_string_pretty(&wrapped).unwrap_or_else(|_| "{}".to_string())
+}
+
+/// Parses and validates a progress file. The wrapped format is the normal one; a bare
+/// `Progress` object (the raw localStorage value, i.e. the old unwrapped format) is accepted too.
+/// Anything else is an `ImportError` and the caller must not touch the saved progress.
+pub fn unwrap_progress(text: &str) -> Result<Progress, ImportError> {
+    if text.len() > MAX_IMPORT_BYTES {
+        return Err(ImportError::TooLarge);
+    }
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| ImportError::NotJson)?;
+    let obj = value.as_object().ok_or(ImportError::Invalid)?;
+    let inner = if obj.contains_key("app") || obj.contains_key("version") {
+        if obj.get("app").and_then(|v| v.as_str()) != Some(EXPORT_APP) {
+            return Err(ImportError::WrongApp);
+        }
+        if obj.get("version").and_then(|v| v.as_u64()) != Some(EXPORT_VERSION as u64) {
+            return Err(ImportError::WrongVersion);
+        }
+        obj.get("progress").ok_or(ImportError::Invalid)?.clone()
+    } else if obj.contains_key("nodes") {
+        value.clone()
+    } else {
+        return Err(ImportError::Invalid);
+    };
+    if !inner.get("nodes").map_or(false, |n| n.is_object()) {
+        return Err(ImportError::Invalid);
+    }
+    let p: Progress = serde_json::from_value(inner).map_err(|_| ImportError::Invalid)?;
+    if p.nodes.len() > MAX_IMPORT_NODES || p.nodes.keys().any(|k| k.is_empty() || k.len() > 200) {
+        return Err(ImportError::Invalid);
+    }
+    if !p.saved_at.is_finite() || p.saved_at < 0.0 {
+        return Err(ImportError::Invalid);
+    }
+    Ok(p)
+}
+
+/// Whether there is any progress that a restore would overwrite.
+pub fn has_progress(p: &Progress) -> bool {
+    !p.nodes.is_empty()
+}
+
 // ── Persistence Wrappers ────────────────────────────────────────────────────
 
 #[cfg(target_arch = "wasm32")]
@@ -877,11 +991,28 @@ pub fn load_progress() -> Progress {
 #[cfg(target_arch = "wasm32")]
 pub fn save_progress(p: &Progress) -> bool {
     use gloo_storage::{LocalStorage, Storage};
-    LocalStorage::set(PROGRESS_STORAGE_KEY, p).is_ok()
+    let mut stamped = p.clone();
+    stamped.saved_at = js_sys::Date::now();
+    LocalStorage::set(PROGRESS_STORAGE_KEY, &stamped).is_ok()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save_progress(_p: &Progress) -> bool {
+    true
+}
+
+/// Whether the browser lets us write to localStorage right now (private mode / quota / disabled
+/// storage say no). Probes with a throwaway key.
+#[cfg(target_arch = "wasm32")]
+pub fn storage_writable() -> bool {
+    use gloo_storage::{LocalStorage, Storage};
+    let ok = LocalStorage::set("simple-chess.probe", "1").is_ok();
+    LocalStorage::delete("simple-chess.probe");
+    ok
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn storage_writable() -> bool {
     true
 }
 
@@ -1020,6 +1151,104 @@ mod tests {
             md_all_ids.len(),
             "All MD player nodes must be covered by levels"
         );
+    }
+
+    fn sample_progress() -> Progress {
+        let mut p = Progress::default();
+        p.record_success("w:d4");
+        p.record_success("w:d4");
+        p.record_hint("w:d4_d5");
+        p.saved_at = 1_700_000_000_000.0;
+        p
+    }
+
+    #[test]
+    fn test_export_round_trip() {
+        let p = sample_progress();
+        let text = wrap_progress(&p);
+        assert!(text.contains("\"app\": \"simple-chess\"") && text.contains("\"version\": 1"));
+        assert_eq!(unwrap_progress(&text), Ok(p));
+        // Empty progress round-trips too.
+        let empty = Progress::default();
+        assert_eq!(unwrap_progress(&wrap_progress(&empty)), Ok(empty));
+    }
+
+    #[test]
+    fn test_import_accepts_the_old_unwrapped_format() {
+        let p = sample_progress();
+        let raw = serde_json::to_string(&p).unwrap();
+        assert_eq!(unwrap_progress(&raw), Ok(p));
+        // An even older save without saved_at still loads (saved_at = 0).
+        let old = unwrap_progress(r#"{"nodes":{"w:d4":{"streak":2}},"active_level_white":1}"#).unwrap();
+        assert_eq!(old.saved_at, 0.0);
+        assert_eq!(old.streak("w:d4"), 2);
+    }
+
+    #[test]
+    fn test_import_rejects_corrupt_wrong_app_wrong_version_and_oversized() {
+        assert_eq!(unwrap_progress("not json {"), Err(ImportError::NotJson));
+        assert_eq!(unwrap_progress(""), Err(ImportError::NotJson));
+        assert_eq!(unwrap_progress("[1,2]"), Err(ImportError::Invalid));
+        assert_eq!(unwrap_progress("{}"), Err(ImportError::Invalid));
+        assert_eq!(
+            unwrap_progress(r#"{"app":"other","version":1,"progress":{"nodes":{}}}"#),
+            Err(ImportError::WrongApp)
+        );
+        assert_eq!(
+            unwrap_progress(r#"{"app":"simple-chess","version":2,"progress":{"nodes":{}}}"#),
+            Err(ImportError::WrongVersion)
+        );
+        assert_eq!(
+            unwrap_progress(r#"{"app":"simple-chess","version":1}"#),
+            Err(ImportError::Invalid)
+        );
+        assert_eq!(
+            unwrap_progress(r#"{"app":"simple-chess","version":1,"progress":{"nodes":{"a":{"streak":"x"}}}}"#),
+            Err(ImportError::Invalid)
+        );
+        assert_eq!(
+            unwrap_progress(r#"{"app":"simple-chess","version":1,"progress":{"nodes":[]}}"#),
+            Err(ImportError::Invalid)
+        );
+        let big = format!("{{\"nodes\":{{}},\"pad\":\"{}\"}}", "x".repeat(MAX_IMPORT_BYTES));
+        assert_eq!(unwrap_progress(&big), Err(ImportError::TooLarge));
+        for e in [ImportError::TooLarge, ImportError::NotJson, ImportError::WrongApp, ImportError::WrongVersion, ImportError::Invalid] {
+            assert!(e.to_string().contains("Nothing was changed"));
+        }
+    }
+
+    #[test]
+    fn test_has_progress() {
+        assert!(!has_progress(&Progress::default()));
+        assert!(has_progress(&sample_progress()));
+    }
+
+    #[test]
+    fn test_line_ids_unique_stable_format_and_complete() {
+        use std::collections::HashSet;
+        for (color, prefix) in [(Color::White, 'W'), (Color::Black, 'B')] {
+            let lines = extract_lines(&repertoire_for_color(color));
+            let mut seen = HashSet::new();
+            for line in &lines {
+                let id = line.id(color);
+                let b = id.as_bytes();
+                assert!(
+                    b.len() == 3 && b[0] as char == prefix && b[1].is_ascii_digit() && b[2].is_ascii_digit(),
+                    "bad id {id:?} for {}", line.title()
+                );
+                assert!(seen.insert(id), "duplicate id {id}");
+            }
+            assert_eq!(seen.len(), lines.len());
+            // The table has no stale rows either.
+            let table = if color == Color::White { crate::repertoire::WHITE_LINE_IDS } else { crate::repertoire::BLACK_LINE_IDS };
+            assert_eq!(table.len(), lines.len());
+        }
+        assert_eq!(line_badge_text(&["W07"]), "Line W07");
+        assert_eq!(line_badge_text(&["W01", "W02", "W03", "W04"]), "Line W01 / W02 / +2 more");
+        assert_eq!(line_ids_through(Color::White, None).len(), extract_lines(&repertoire_for_color(Color::White)).len());
+        // Spot-pin: the first lines never get renumbered.
+        let w = extract_lines(&repertoire_for_color(Color::White));
+        assert_eq!(w[0].id(Color::White), "W01");
     }
 
     #[test]

@@ -594,7 +594,7 @@ pub fn ChessBoard(
     // ── Opening header (only in opening mode) ─────────────────────────────
     let op_header = opening_sv.with_value(|op| {
         op.as_ref().map(|o| {
-            let eco   = o.eco.clone();
+            let line_id = o.id();
             let name  = o.name.clone();
             let total = o.moves.len();
             view! {
@@ -605,7 +605,13 @@ pub fn ChessBoard(
                      gap:0.75rem; width:100%; max-width:min(90vw, 540px); box-sizing:border-box;"
                 )>
                     <div style="display:flex; align-items:center; gap:0.5rem; overflow:hidden;">
-                        <span style="font-weight:bold; white-space:nowrap;">{eco}</span>
+                        <span
+                            data-testid="line-id"
+                            title="Line ID (quote this to talk about this exact line)"
+                            style=format!("font-weight:bold; white-space:nowrap; border:1px solid {BORDER}; padding:0 0.3rem;")
+                        >
+                            {format!("Line {line_id}")}
+                        </span>
                         <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{name}</span>
                     </div>
                     <span style="opacity:0.75; white-space:nowrap; font-size:0.75rem;">
@@ -780,7 +786,8 @@ pub fn ChessBoard(
             <div style=format!(
                 "display:flex; justify-content:space-between; align-items:center; \
                  width:100%; max-width:min(90vw, 540px); padding:0.25rem 0.5rem; \
-                 font-size:0.8rem; color:{TEXT}; box-sizing:border-box;"
+                 font-size:0.8rem; color:{TEXT}; box-sizing:border-box; \
+                 height:2.2rem; flex-shrink:0; overflow:hidden;"
             )>
                 <span style=format!("color:{ACCENT}; font-weight:bold;")>{name}</span>
                 <div style="display:flex; align-items:center; gap:0.25rem;">
@@ -850,7 +857,8 @@ pub fn ChessBoard(
             <div style=format!(
                 "color:{TEXT}; font-size:0.9rem; letter-spacing:0.08em; \
                  padding:0.4rem 1.2rem; border:1px solid {BORDER}; background:{PANEL}; \
-                 min-width:200px; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box;"
+                 min-width:200px; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box; \
+                 min-height:3.4rem; display:flex; align-items:center; justify-content:center; overflow:hidden;"
             )>
                 {move || status_msg.get()}
             </div>
@@ -934,8 +942,8 @@ pub fn ChessBoard(
                 aria-label="Move list"
                 style=format!(
                     "background:{PANEL}; border:1px solid {BORDER}; padding:0.4rem 0.8rem; \
-                     width:100%; max-width:min(90vw, 540px); min-height:2.2rem; \
-                     box-sizing:border-box;"
+                     width:100%; max-width:min(90vw, 540px); height:4.6rem; \
+                     overflow-y:auto; box-sizing:border-box;"
                 )
             >
                 {move_list_view}
@@ -1027,6 +1035,14 @@ fn EndStatePanel(
     let first_btn = NodeRef::<leptos::html::Button>::new();
     Effect::new(move |_| {
         if let Some(el) = first_btn.get() {
+            // preventScroll: focusing must never move the page (no scroll on a move).
+            #[cfg(target_arch = "wasm32")]
+            {
+                let opts = web_sys::FocusOptions::new();
+                opts.set_prevent_scroll(true);
+                let _ = el.focus_with_options(&opts);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
             let _ = el.focus();
         }
     });

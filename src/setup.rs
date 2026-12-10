@@ -464,7 +464,7 @@ pub fn SetupScreen(
                             };
                             view! {
                                 <p style="margin:0 0 0.3rem 0; font-weight:bold;">
-                                    {format!("Selected: {} · you play {side}", family.name)}
+                                    {format!("Selected: {} · you play {side} · {}", family.name, key.id())}
                                 </p>
                                 <p class="sc-desc" style=format!("margin:0; color:{ACCENT}; \
                                                   font-style:italic; word-break:break-word;")>
@@ -722,6 +722,14 @@ fn pack_card(family: Family, state: SetupState, prominent: bool) -> impl IntoVie
                                  color:{ACCENT}; font-size:{name_size}; font-weight:bold;")>
                 <span>{title}</span>
                 {featured_tag}
+                <span
+                    class="sc-id"
+                    data-testid="pack-id"
+                    style=format!("color:{MUTED}; font-size:0.7rem; font-weight:normal; \
+                                   border:1px solid {BORDER}; padding:0 0.3rem;")
+                >
+                    {key.id()}
+                </span>
             </span>
             <span style=format!("color:{TEXT}; font-size:0.78rem;")>{family.blurb}</span>
             <span style=format!("color:{ACCENT}; font-size:0.78rem; font-weight:bold;")>
