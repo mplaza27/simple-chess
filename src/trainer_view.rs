@@ -30,8 +30,9 @@ use crate::trainer::{
     is_level_unlocked, is_node_creditable_in, is_node_offered, level_just_completed,
     levels_for_color, load_progress, normalize_castle_target, off_book_after_player_move,
     off_book_message, overall_percentage, reset_progress, save_progress, Attempt, Progress,
-    FREE_PRACTICE_POINTER, HINT_RESETS_NOTE, ONE_REPLY_NOTE,
+    FREE_PRACTICE_POINTER, HINT_RESETS_NOTE, ONE_REPLY_NOTE, no_player_move_message,
 };
+use crate::tutorial_view::{tutorial_seed_progress, TourEvent, TutorialCtl, SANDBOX_NOTE};
 
 // ── Palette constants ───────────────────────────────────────────────────────
 const PANEL: &str = "#2a1a12";
@@ -149,7 +150,10 @@ where
             .map_or(active_lvl.title, |(_, t)| t);
 
         view! {
-            <div style=format!("background:{FEATURED_BG};border:2px solid {BORDER};border-radius:8px;padding:1.1rem;display:flex;flex-direction:column;gap:0.8rem;")>
+            <div
+                data-tour=if color == Color::White { "learn-white" } else { "learn-black" }
+                style=format!("background:{FEATURED_BG};border:2px solid {BORDER};border-radius:8px;padding:1.1rem;display:flex;flex-direction:column;gap:0.8rem;")
+            >
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;">
                     <div>
                         <span style=format!("display:inline-block;background:{ACCENT};color:#1a0e0a;font-size:0.75rem;font-weight:bold;padding:0.2rem 0.5rem;border-radius:4px;text-transform:uppercase;margin-bottom:0.4rem;")>
@@ -224,6 +228,7 @@ where
                 <div style="display:flex;gap:0.6rem;margin-top:auto;flex-wrap:wrap;">
                     <button
                         class="sc-btn"
+                        data-tour=if color == Color::White { "white-drill" } else { "black-drill" }
                         style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1rem;border-radius:6px;font-weight:bold;cursor:pointer;flex:1;min-height:44px;font-size:0.95rem;")
                         on:click=move |_| drill_sv.with_value(|cb| cb(color, active_idx))
                     >
@@ -250,8 +255,12 @@ pub fn LearnHomeCards(
     on_start_study: impl Fn(Color, usize) + 'static + Copy,
 ) -> impl IntoView {
     let show_reset_confirm = RwSignal::new(false);
+    let tour = use_context::<TutorialCtl>();
 
     let handle_reset = move || {
+        if tour.as_ref().map_or(false, |t| t.is_active()) {
+            return;
+        }
         reset_progress();
         progress.set(Progress::default());
         show_reset_confirm.set(false);
@@ -316,7 +325,12 @@ pub fn LearnHomeCards(
                                 <button
                                     class="sc-btn"
                                     style=format!("background:transparent;color:{MUTED};border:1px solid {BORDER};padding:0.4rem 0.8rem;border-radius:6px;cursor:pointer;font-size:0.8rem;min-height:44px;")
-                                    on:click=move |_| show_reset_confirm.set(true)
+                                    on:click=move |_| {
+                                        if tour.as_ref().map_or(false, |t| t.is_active()) {
+                                            return;
+                                        }
+                                        show_reset_confirm.set(true);
+                                    }
                                 >
                                     "↺ Reset progress"
                                 </button>
@@ -342,12 +356,24 @@ pub fn TrainerDrillScreen(
     color: Color,
     level_idx: usize,
     on_back: impl Fn() + 'static + Copy,
+    /// The guided tour's practice drill: starts from `tutorial_seed_progress()`, never writes
+    /// localStorage, and reports moves, misses and hints to the tour.
+    #[prop(optional)]
+    sandbox: bool,
 ) -> impl IntoView {
     let rep = StoredValue::new(repertoire_for_color(color));
     let levels = StoredValue::new(levels_for_color(color));
     let level_count = levels.with_value(|lvls| lvls.len());
     let active_lvl_idx = RwSignal::new(level_idx.min(level_count.saturating_sub(1)));
-    let progress = RwSignal::new(load_progress());
+    let progress = RwSignal::new(if sandbox { tutorial_seed_progress() } else { load_progress() });
+    let tour = if sandbox { use_context::<TutorialCtl>() } else { None };
+    let tell_tour = move |event: TourEvent| {
+        if let Some(t) = tour {
+            t.notify(event);
+        }
+    };
+    // The sandbox never stores anything (returns "saved" so no warning shows).
+    let persist = move |p: &Progress| sandbox || save_progress(p);
 
     // Game state signals
     let game = RwSignal::new(GameState::new());
@@ -404,9 +430,17 @@ pub fn TrainerDrillScreen(
         opponent_msg.set(None);
         line_complete.set(false);
         apply_failed.set(false);
+        save_failed.set(false);
         level_celebration.set(None);
         attempt.set(Attempt::default());
         current_node.set(None);
+    };
+
+    // It is the player's turn but the book offers no move (the next move is in a locked or later
+    // level): say so and complete the line instead of leaving a dead board.
+    let end_line_without_move = move || {
+        opponent_msg.set(Some(no_player_move_message()));
+        line_complete.set(true);
     };
 
     // Auto-play opponent moves
@@ -421,6 +455,9 @@ pub fn TrainerDrillScreen(
 
         // Only auto-play on opponent's turn
         if turn == color {
+            if !line_complete.get_untracked() && target_for(current_node.get_untracked()).is_none() {
+                end_line_without_move();
+            }
             return;
         }
         if line_complete.get_untracked() {
@@ -444,13 +481,17 @@ pub fn TrainerDrillScreen(
         }
 
         // Pick among the level's unmastered branches (weighted to the lowest streaks, random
-        // tie-break; no branch is ever starved).
-        let p = progress.get_untracked();
-        let roll = random_index(1_000_000) as u32;
-        let idx = levels
-            .with_value(|all| choose_opponent_branch(&candidates, color, all, lvl_i, &p, roll))
-            .unwrap_or(0);
-        let chosen = candidates[idx].clone();
+        // tie-break; no branch is ever starved). In the tutorial sandbox, always pick branch 0 (deterministic 1...d5 / 2...e6).
+        let chosen = if sandbox {
+            candidates[0].clone()
+        } else {
+            let p = progress.get_untracked();
+            let roll = random_index(1_000_000) as u32;
+            let idx = levels
+                .with_value(|all| choose_opponent_branch(&candidates, color, all, lvl_i, &p, roll))
+                .unwrap_or(0);
+            candidates[idx].clone()
+        };
 
         let alive = Arc::clone(&alive);
         spawn_local(async move {
@@ -506,6 +547,74 @@ pub fn TrainerDrillScreen(
         });
     });
 
+    // Plays the repertoire move `target` for the player (a correct click, or the tour's Next).
+    let play_correct = move |state: GameState, target: RepertoireNode| {
+        let mut g = state;
+        g.apply_move(target.from, target.to);
+
+        let before = progress.get_untracked();
+        let mut p = before.clone();
+        let mut att = attempt.get_untracked();
+        let assisted = att.is_assisted();
+        let cur_lvl = active_lvl_idx.get_untracked();
+        let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
+
+        // A locked level neither credits nor penalises (the drill does not offer such a
+        // move; this is the safety net). `correct_gated` also resets the attempt.
+        att.correct_gated(&mut p, &target.id, creditable);
+        attempt.set(att);
+        let completed = levels
+            .with_value(|l| level_just_completed(l, cur_lvl, &target.id, &before, &p));
+        save_failed.set(!persist(&p));
+        progress.set(p);
+
+        selected.set(None);
+        reachable.set(Vec::new());
+        hint_active.set(false);
+        last_move.set(Some((target.from, display_to(&target))));
+        feedback_msg.set(Some((
+            true,
+            if assisted {
+                format!(
+                    "✓ Correct! (No streak credit: you used a hint or missed this move.) {}",
+                    target.because
+                )
+            } else if !creditable {
+                format!(
+                    "✓ Correct! (No streak credit: earlier levels are not yet mastered.) {}",
+                    target.because
+                )
+            } else {
+                format!("✓ Correct! {}", target.because)
+            },
+        )));
+        current_node.set(Some(target.clone()));
+        game.set(g);
+
+        // The banner is for the level being drilled, and only for the move that completed it.
+        if completed {
+            level_celebration.set(Some(if cur_lvl + 1 < level_count {
+                (
+                    format!(
+                        "🎉 Level {} complete (90%+)! Level {} unlocked.",
+                        cur_lvl + 1,
+                        cur_lvl + 2
+                    ),
+                    true,
+                )
+            } else {
+                (
+                    format!(
+                        "🏆 Level {} complete (90%+)! That completes every level of this repertoire.",
+                        cur_lvl + 1
+                    ),
+                    false,
+                )
+            }));
+        }
+        tell_tour(TourEvent::MovePlayed);
+    };
+
     // Handle user square clicks / key presses
     let on_square_click = move |sq: Square| {
         let state = game.get_untracked();
@@ -551,73 +660,13 @@ pub fn TrainerDrillScreen(
         }
 
         let Some(target) = target_for(current_node.get_untracked()) else {
+            end_line_without_move();
             return;
         };
 
         if click_matches_node(&state, &target, from_sq, sq) {
             // Correct move played!
-            let mut g = state.clone();
-            g.apply_move(target.from, target.to);
-
-            let before = progress.get_untracked();
-            let mut p = before.clone();
-            let mut att = attempt.get_untracked();
-            let assisted = att.is_assisted();
-            let cur_lvl = active_lvl_idx.get_untracked();
-            let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
-
-            // A locked level neither credits nor penalises (the drill does not offer such a
-            // move; this is the safety net). `correct_gated` also resets the attempt.
-            att.correct_gated(&mut p, &target.id, creditable);
-            attempt.set(att);
-            let completed = levels
-                .with_value(|l| level_just_completed(l, cur_lvl, &target.id, &before, &p));
-            save_failed.set(!save_progress(&p));
-            progress.set(p);
-
-            deselect();
-            hint_active.set(false);
-            last_move.set(Some((target.from, display_to(&target))));
-            feedback_msg.set(Some((
-                true,
-                if assisted {
-                    format!(
-                        "✓ Correct! (No streak credit: you used a hint or missed this move.) {}",
-                        target.because
-                    )
-                } else if !creditable {
-                    format!(
-                        "✓ Correct! (No streak credit: earlier levels are not yet mastered.) {}",
-                        target.because
-                    )
-                } else {
-                    format!("✓ Correct! {}", target.because)
-                },
-            )));
-            current_node.set(Some(target.clone()));
-            game.set(g);
-
-            // The banner is for the level being drilled, and only for the move that completed it.
-            if completed {
-                level_celebration.set(Some(if cur_lvl + 1 < level_count {
-                    (
-                        format!(
-                            "🎉 Level {} complete (90%+)! Level {} unlocked.",
-                            cur_lvl + 1,
-                            cur_lvl + 2
-                        ),
-                        true,
-                    )
-                } else {
-                    (
-                        format!(
-                            "🏆 Level {} complete (90%+)! That completes every level of this repertoire.",
-                            cur_lvl + 1
-                        ),
-                        false,
-                    )
-                }));
-            }
+            play_correct(state.clone(), target);
         } else {
             // Wrong move: reject (snap back), auto-show hint, reset streak, no credit for the
             // correct move that follows.
@@ -629,7 +678,7 @@ pub fn TrainerDrillScreen(
             let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
             att.wrong_gated(&mut p, &target.id, creditable);
             attempt.set(att);
-            save_failed.set(!save_progress(&p));
+            save_failed.set(!persist(&p));
             progress.set(p);
 
             feedback_msg.set(Some((
@@ -639,6 +688,7 @@ pub fn TrainerDrillScreen(
                     target.san, target.because
                 ),
             )));
+            tell_tour(TourEvent::WrongMove);
         }
     };
 
@@ -655,12 +705,12 @@ pub fn TrainerDrillScreen(
         }
         if let Some(target) = target_for(current_node.get_untracked()) {
             hint_active.set(true);
-            let mut p = progress.get_untracked();
             let mut att = attempt.get_untracked();
+            let mut p = progress.get_untracked();
             let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
             att.hint_gated(&mut p, &target.id, creditable);
             attempt.set(att);
-            save_failed.set(!save_progress(&p));
+            save_failed.set(!persist(&p));
             progress.set(p);
             feedback_msg.set(Some((
                 false,
@@ -669,8 +719,41 @@ pub fn TrainerDrillScreen(
                     target.san, target.because
                 ),
             )));
+            tell_tour(TourEvent::HintUsed);
+        } else {
+            end_line_without_move();
         }
     };
+
+    // The tour's Next button on a move step plays the highlighted move for the user.
+    if let Some(t) = tour {
+        Effect::new(move |prev: Option<u32>| {
+            let n = t.autoplay.get();
+            if prev.is_some_and(|p| p != n) {
+                let state = game.get_untracked();
+                if state.turn() == color
+                    && state.outcome() == Outcome::InProgress
+                    && !line_complete.get_untracked()
+                {
+                    if let Some(target) = target_for(current_node.get_untracked()) {
+                        play_correct(state, target);
+                    }
+                }
+            }
+            n
+        });
+
+        // Track when opponent reply is pending to disable the tour Next button and debounce.
+        Effect::new(move |_| {
+            let state = game.get();
+            let complete = line_complete.get();
+            let is_busy = state.outcome() == Outcome::InProgress && !complete && state.turn() != color;
+            t.busy.set(is_busy);
+        });
+        on_cleanup(move || {
+            t.busy.set(false);
+        });
+    }
 
     // Hint squares (from, to): only on the player's turn.
     let hint_squares = Memo::new(move |_| {
@@ -716,6 +799,20 @@ pub fn TrainerDrillScreen(
                     class="sc-sq"
                     role="button"
                     tabindex="0"
+                    data-sq=if sandbox { Some(sq.to_string()) } else { None }
+                    data-tour=move || {
+                        if !sandbox {
+                            return None;
+                        }
+                        let (from, to) = hint_squares.get();
+                        if from == Some(sq) {
+                            Some("next-from")
+                        } else if to == Some(sq) {
+                            Some("next-to")
+                        } else {
+                            None
+                        }
+                    }
                     aria-label=move || format!(
                         "{}: {}",
                         sq,
@@ -777,6 +874,16 @@ pub fn TrainerDrillScreen(
                 </div>
             </div>
 
+            // Tour practice drill: say plainly that nothing is saved.
+            {sandbox.then(|| view! {
+                <p
+                    class="sc-sandbox-note"
+                    style=format!("margin:0 0 0.8rem 0;padding:0.5rem 0.8rem;border:1px dashed {ACCENT};color:{ACCENT};font-size:0.9rem;")
+                >
+                    {SANDBOX_NOTE}
+                </p>
+            })}
+
             // Level Progress Header
             {move || {
                 let p = progress.get();
@@ -788,7 +895,7 @@ pub fn TrainerDrillScreen(
                     let total = lvl.total_nodes();
 
                     view! {
-                        <div style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:0.8rem 1rem;margin-bottom:1rem;")>
+                        <div data-tour="level-bar" style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:0.8rem 1rem;margin-bottom:1rem;")>
                             <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:0.4rem;">
                                 <span style=format!("color:{TEXT};font-weight:bold;")>
                                     {format!("{}: {}/{} moves mastered", lvl.title, mastered, total)}
@@ -922,7 +1029,7 @@ pub fn TrainerDrillScreen(
             }}
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
-            <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
+            <div data-tour="board" style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
                 <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
                     <div style=GRID_STYLE>
                         {squares}
@@ -934,6 +1041,7 @@ pub fn TrainerDrillScreen(
             <div style="display:flex;gap:0.8rem;justify-content:center;flex-wrap:wrap;align-items:center;">
                 <button
                     class="sc-btn"
+                    data-tour="hint-btn"
                     style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
                     disabled=move || {
                         game.with(|g| g.turn() != color || g.outcome() != Outcome::InProgress)

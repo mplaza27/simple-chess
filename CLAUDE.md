@@ -218,6 +218,16 @@ Key constraints:
 
 ---
 
+## Guided Tutorial (`tutorial_view.rs`)
+
+- Auto-starts on first visit (localStorage `simple-chess.tutorial.v1`, any non-empty value = seen). Skip/Escape/Done store it. "❓ How it works" (`data-tour="how-it-works"`) re-opens it.
+- `TutorialCtl` (Copy; signals `active`, `step`, `autoplay`, `sandbox_drill`) is provided as context by `App`. `STEPS` holds all texts (each block <= 2 short sentences, pinned by a unit test). Steps are advanced by `TourEvent`s (`PackTapped`, `DrillOpened`, `MovePlayed`, `WrongMove`, `HintUsed`) reported with `tour.notify`.
+- Targets are found by `data-tour` attributes (`title`, `packs`, `request`, `learn-white`, `white-drill`, `next-from`, `next-to`, `board`, `level-bar`, `hint-btn`, ...); do not rename them without updating `STEPS` and `e2e/tests/tutorial.spec.ts`. The overlay (`TutorialOverlay`) polls geometry every 60 ms: four click-blocking dim panels around a hole, `.sc-tour-ring`, `.sc-tour-pointer`, `.sc-tour-card`. `prefers-reduced-motion` swaps the glow for a static thick outline.
+- The drill steps use `TrainerDrillScreen sandbox=true`: seeded progress (`tutorial_seed_progress`), nothing saved, `.sc-sandbox-note`. While the tour is active `on_start`, `on_back` and `on_start_study` are ignored, and a request press sets `RequestStatus::TourPreview` (never sends).
+- E2E: the `seedTutorial` auto fixture (fixtures.ts) pre-sets the seen key so existing specs see no tour; `tutorial.spec.ts` opts out with `test.use({ tutorialSeen: false })`. The tour tests need a build with a dummy `FORMSPREE_ENDPOINT` (e.g. `http://127.0.0.1:9/f/tour-test trunk build --release`) so the request button exists.
+
+---
+
 ## Project Architecture
 
 ```
