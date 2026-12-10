@@ -21,6 +21,26 @@ use crate::repertoire::{
     modern_defense_repertoire, queens_gambit_repertoire, repertoire_for_color, Repertoire, RepertoireNode,
 };
 
+/// Visible note on the Learn home and in the docs: the repertoire has one reply per position.
+pub const ONE_REPLY_NOTE: &str = "One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice.";
+
+/// Drill message when the opponent's move `san` has no reply in the repertoire.
+pub fn off_book_message(opponent: &str, san: &str) -> String {
+    format!(
+        "Off the book: {opponent} played {san}, and this repertoire has no reply to it. \
+         The drill ends here. Next: go back to Setup and play this position out in free \
+         practice (\"Your priorities\" or \"Browse by what you face\")."
+    )
+}
+
+/// Drill message when the repertoire has no opponent move after the player's last move.
+pub fn off_book_after_player_move() -> String {
+    "End of the book: the repertoire stops here, so whatever the opponent plays next is off \
+     the book. The drill ends here. Next: go back to Setup and play on in free practice \
+     (\"Your priorities\" or \"Browse by what you face\")."
+        .to_string()
+}
+
 /// Number of consecutive correct answers without hints required to master a move.
 pub const MASTERY_STREAK: u32 = 3;
 
@@ -39,9 +59,9 @@ pub const PROGRESS_STORAGE_KEY: &str = "simple-chess.progress.v1";
 pub struct NodeStats {
     /// Consecutive correct moves without hints.
     pub streak: u32,
-    /// Total attempts at this node.
+    /// Every try at this node: each clean or assisted correct move, wrong move and hint.
     pub total_attempts: u32,
-    /// Total correct moves at this node.
+    /// Correct moves at this node, clean or assisted (so `correct_attempts <= total_attempts`).
     pub correct_attempts: u32,
     /// Number of times a hint was requested.
     pub hint_count: u32,
@@ -99,9 +119,12 @@ impl Progress {
 
     /// Records a correct move that was played AFTER a miss or a hint on the same attempt.
     /// It never earns mastery credit: the streak stays at 0 and the node stays flagged as missed.
+    /// It still counts as one try and one correct move in the accuracy counters.
     pub fn record_assisted_correct(&mut self, node_id: &str) {
         let stats = self.nodes.entry(node_id.to_string()).or_default();
         stats.streak = 0;
+        stats.total_attempts += 1;
+        stats.correct_attempts += 1;
         stats.last_missed = true;
     }
 
@@ -289,7 +312,7 @@ pub fn queens_gambit_levels() -> Vec<Level> {
         Level {
             index: 3,
             title: "Level 4: Slav Defense",
-            description: "Solid, low-theory plan against 2...c6: Nf3, Nc3, a4 preventing ...b5, e3 and Bxc4; plus e3 and Bd3 against the Semi-Slav 4...e6.",
+            description: "A solid plan against 2...c6: Nf3, Nc3, a4 preventing ...b5, e3 and Bxc4. Also the Semi-Slav 4...e6 with e3 and Bd3, which can lead to the heavily analysed Meran (...dxc4 Bxc4 b5).",
             node_ids: lvl4_ids,
         },
         Level {
@@ -1380,4 +1403,102 @@ mod drill_tests {
         assert_eq!(choose_opponent_branch(&[], color, level5, &progress, 3), None);
         assert!(choose_opponent_branch(after_c4, color, &levels[0], &Progress::default(), 11).is_some());
     }
+
+    // ── Round 3 ─────────────────────────────────────────────────────────────
+
+    /// `expected_player_node` takes `children.first()`: pin that the choice is never ambiguous.
+    /// After every opponent move the repertoire holds at most ONE player reply, and it has the
+    /// player's colour; the White repertoire starts with exactly one root (1.d4).
+    #[test]
+    fn test_every_position_has_at_most_one_player_reply() {
+        fn check(node: &RepertoireNode, player: Color, opponent_nodes: &mut usize) {
+            if node.color == player {
+                // The player's own move is followed by opponent branches only.
+                assert!(node.children.iter().all(|c| c.color != player), "{}", node.id);
+            } else {
+                *opponent_nodes += 1;
+                assert!(node.children.len() <= 1, "{} has {} player replies", node.id, node.children.len());
+                assert!(node.children.iter().all(|c| c.color == player), "{}", node.id);
+            }
+            for c in &node.children {
+                check(c, player, opponent_nodes);
+            }
+        }
+        for color in [Color::White, Color::Black] {
+            let rep = repertoire_for_color(color);
+            if color == Color::White {
+                assert_eq!(rep.roots.len(), 1, "White has exactly one first move");
+                assert!(expected_player_node(&rep, None).is_some());
+            } else {
+                assert!(expected_player_node(&rep, None).is_none(), "White moves first against Black");
+            }
+            let mut opponent_nodes = 0;
+            for root in &rep.roots {
+                check(root, color, &mut opponent_nodes);
+            }
+            assert!(opponent_nodes > 0);
+            println!("{:?}: {} opponent nodes, each with at most one player reply", color, opponent_nodes);
+        }
+    }
+
+    /// The accuracy counters stay consistent on every hint / miss / correct path:
+    /// correct_attempts <= total_attempts, and total_attempts counts every try.
+    #[test]
+    fn test_accuracy_counters_are_consistent() {
+        let id = "w:d4";
+        let mut p = Progress::default();
+
+        // Clean correct move.
+        let mut a = Attempt::default();
+        a.correct(&mut p, id);
+        let s = p.nodes[id].clone();
+        assert_eq!((s.total_attempts, s.correct_attempts, s.hint_count), (1, 1, 0));
+
+        // Miss, miss, then the correct move: 3 tries, 1 correct, no mastery credit.
+        let mut a = Attempt::default();
+        a.wrong(&mut p, id);
+        a.wrong(&mut p, id);
+        a.correct(&mut p, id);
+        let s = p.nodes[id].clone();
+        assert_eq!((s.total_attempts, s.correct_attempts), (4, 2));
+        assert_eq!(s.streak, 0);
+
+        // Hint, then the correct move: 2 more tries, 1 more correct move.
+        let mut a = Attempt::default();
+        a.hint(&mut p, id);
+        a.correct(&mut p, id);
+        let s = p.nodes[id].clone();
+        assert_eq!((s.total_attempts, s.correct_attempts, s.hint_count), (6, 3, 1));
+        assert!(s.correct_attempts <= s.total_attempts);
+        assert_eq!(s.streak, 0);
+    }
+
+    /// The off-book messages name the opponent move and say what to do next.
+    #[test]
+    fn test_off_book_messages_and_note() {
+        let msg = off_book_message("White", "d4");
+        assert!(msg.contains("White played d4"));
+        assert!(msg.contains("free practice"));
+        assert!(off_book_after_player_move().contains("free practice"));
+        assert!(ONE_REPLY_NOTE.starts_with("One reply per position."));
+        assert!(ONE_REPLY_NOTE.contains("Grunfeld"));
+        assert!(ONE_REPLY_NOTE.contains("Benko"));
+        assert!(ONE_REPLY_NOTE.contains("free practice"));
+    }
+
+    /// Level blurbs: the Semi-Slav is not "low-theory" (the Meran is heavily analysed).
+    #[test]
+    fn test_level_blurbs_do_not_call_the_semi_slav_low_theory() {
+        let levels = queens_gambit_levels();
+        for l in &levels {
+            assert!(!l.description.to_lowercase().contains("low-theory"), "{}", l.title);
+        }
+        assert!(levels[3].description.contains("Meran"));
+        assert!(levels[3].description.contains("Semi-Slav"));
+        // Level 5 lists exactly the four 2nd-move side lines it contains.
+        for name in ["Albin", "Symmetrical", "Baltic", "Chigorin"] {
+            assert!(levels[4].description.contains(name), "{name}");
+        }
+    }
+
 }

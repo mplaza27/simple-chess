@@ -13,6 +13,9 @@
 //! Responsive retro brown styling, tap targets >= 44px (board squares included), keyboard-operable
 //! squares (Enter / Space), ARIA progressbars and labels.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -25,7 +28,8 @@ use crate::trainer::{
     choose_opponent_branch, click_matches_node, current_active_level, display_targets, display_to,
     drill_level_for_line, expected_player_node, extract_lines, first_line_for_level,
     is_beyond_level, is_level_unlocked, levels_for_color, load_progress, normalize_castle_target,
-    overall_percentage, reset_progress, save_progress, Attempt, Progress,
+    off_book_after_player_move, off_book_message, overall_percentage, reset_progress,
+    save_progress, Attempt, Progress, ONE_REPLY_NOTE,
 };
 
 // ── Palette constants ───────────────────────────────────────────────────────
@@ -118,7 +122,7 @@ where
         (
             "White Repertoire",
             "Play White: Queen's Gambit",
-            "1.d4 and 2.c4 setup with reliable, low-theory answers to Black's main replies.",
+            "1.d4 and 2.c4, then one reliable answer to each of Black's main replies.",
             "Queen's Gambit overall progress",
         )
     } else {
@@ -155,7 +159,7 @@ where
                         </h3>
                     </div>
                     <span style=format!("font-size:1.3rem;font-weight:bold;color:{ACCENT};font-family:{FONT};")>
-                        {format!("{pct}%")}
+                        {format!("{pct}% overall")}
                     </span>
                 </div>
 
@@ -168,7 +172,7 @@ where
                             {format!("Level {} of {}: {}", active_idx + 1, total_levels, short_title)}
                         </span>
                         <span style=format!("color:{ACCENT};font-weight:bold;")>
-                            {format!("{lvl_pct}%")}
+                            {format!("this level {lvl_pct}%")}
                         </span>
                     </div>
                     <div
@@ -189,7 +193,7 @@ where
                         let unlocked = is_level_unlocked(color, idx, &p);
                         let complete = lvl.is_complete(&p);
                         let (icon, state) = if complete {
-                            ("★", "mastered")
+                            ("★", "complete")
                         } else if unlocked {
                             ("☆", "unlocked")
                         } else {
@@ -265,6 +269,12 @@ pub fn LearnHomeCards(
                     <p style=format!("margin:0;color:{TEXT};font-size:0.85rem;opacity:0.9;")>
                         "Master one opening for White and one for Black with repeated practice & explanations."
                     </p>
+                    <p
+                        id="sc-one-reply-note"
+                        style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.8rem;")
+                    >
+                        {ONE_REPLY_NOTE}
+                    </p>
                 </div>
                 <div>
                     {move || {
@@ -338,6 +348,12 @@ pub fn TrainerDrillScreen(
     // (text, has_next_level)
     let level_celebration = RwSignal::new(Option::<(String, bool)>::None);
     let generation = RwSignal::new(0u32);
+    // Cleared when the screen is left, so a pending opponent move never touches disposed signals.
+    let alive = Arc::new(AtomicBool::new(true));
+    {
+        let alive = Arc::clone(&alive);
+        on_cleanup(move || alive.store(false, Ordering::SeqCst));
+    }
     // Whether a hint or a miss already happened on the move being played (no credit then).
     let attempt = RwSignal::new(Attempt::default());
 
@@ -401,6 +417,7 @@ pub fn TrainerDrillScreen(
         };
 
         if candidates.is_empty() {
+            opponent_msg.set(Some(off_book_after_player_move()));
             line_complete.set(true);
             return;
         }
@@ -414,10 +431,15 @@ pub fn TrainerDrillScreen(
             .unwrap_or(0);
         let chosen = candidates[idx].clone();
 
+        let alive = Arc::clone(&alive);
         spawn_local(async move {
             TimeoutFuture::new(450).await;
+            // Leaving the screen disposes the signals below: do nothing then.
+            if !alive.load(Ordering::SeqCst) {
+                return;
+            }
             // Double-move guards: a restart or a second effect run must not play this move.
-            if generation.get_untracked() != gen_snap {
+            if generation.try_get_untracked() != Some(gen_snap) {
                 return;
             }
             let mut g = game.get_untracked();
@@ -434,12 +456,16 @@ pub fn TrainerDrillScreen(
                 );
                 current_node.set(Some(chosen.clone()));
                 if chosen.children.is_empty() {
+                    note = off_book_message(
+                        if color == Color::White { "Black" } else { "White" },
+                        &chosen.san,
+                    );
                     line_complete.set(true);
                 } else if target_for(Some(chosen.clone())).is_none() {
                     note.push_str(" — the rest of this line unlocks with the next level.");
                     line_complete.set(true);
                 }
-                last_move.set(Some((chosen.from, chosen.to)));
+                last_move.set(Some((chosen.from, display_to(&chosen))));
                 opponent_msg.set(Some(note));
                 game.set(g);
             }
@@ -531,7 +557,7 @@ pub fn TrainerDrillScreen(
                 level_celebration.set(Some(if cur_lvl + 1 < level_count {
                     (
                         format!(
-                            "🎉 Level {} mastered! Level {} unlocked.",
+                            "🎉 Level {} complete (90%+)! Level {} unlocked.",
                             cur_lvl + 1,
                             cur_lvl + 2
                         ),
@@ -540,7 +566,7 @@ pub fn TrainerDrillScreen(
                 } else {
                     (
                         format!(
-                            "🏆 Level {} mastered! That completes every level of this repertoire.",
+                            "🏆 Level {} complete (90%+)! That completes every level of this repertoire.",
                             cur_lvl + 1
                         ),
                         false,

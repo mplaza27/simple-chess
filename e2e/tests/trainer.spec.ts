@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
 import { gotoSetup, boardCell } from './helpers';
 
 test.describe('Repertoire Trainer (Learn Mode)', () => {
@@ -339,7 +340,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await move(page, 'c1', 'g5', 'white');
 
     const banner = page.getByRole('status');
-    await expect(banner).toContainText('Level 1 mastered! Level 2 unlocked.');
+    await expect(banner).toContainText('Level 1 complete (90%+)! Level 2 unlocked.');
     await expect(banner).not.toContainText('Next Level Unlocked');
     await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute('aria-valuenow', '100');
 
@@ -420,4 +421,63 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await gotoSetup(page);
     await expect(trainer(page).getByText(/every Black defense/)).toHaveCount(0);
   });
+
+  // ── Round 3 ────────────────────────────────────────────────────────────────
+
+  test('The Learn home shows the one-reply-per-position note', async ({ page }) => {
+    await gotoSetup(page);
+    await expect(trainer(page).getByText(
+      'One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice.'
+    )).toBeVisible();
+  });
+
+  test('Leaving the Black drill while White\'s first move is pending raises no page error', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).nth(1).click();
+    // White's e4 is scheduled 450 ms out; leave at once (the fixture fails the test on a page error).
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await page.waitForTimeout(1200);
+    await expect(page.getByRole('region', { name: 'Repertoire Trainer' })).toBeVisible();
+    // The app still works afterwards: a fresh drill plays White's e4.
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).nth(1).click();
+    await expect(page.getByText(/White plays e4/)).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Leaving the White drill while Black\'s reply is pending raises no page error', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await move(page, 'd2', 'd4', 'white');
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await page.waitForTimeout(1200);
+    await expect(page.getByRole('region', { name: 'Repertoire Trainer' })).toBeVisible();
+  });
+
+  test('End of the book: the drill ends and says what to do next in free practice', async ({ page }) => {
+    await seed(page, allMastered(W_L1));
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c2', 'c4', 'white');
+    await expect(page.getByText(/Black plays e6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'b1', 'c3', 'white');
+    await expect(page.getByText(/Black plays Nf6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c4', 'd5', 'white');
+    await expect(page.getByText(/Black plays exd5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c1', 'g5', 'white');
+    await expect(page.getByText(/Black plays Be7/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'e2', 'e3', 'white');
+    await expect(page.getByText(/Black plays c6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'f1', 'd3', 'white');
+    await expect(page.getByText(/Black plays O-O/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'd1', 'c2', 'white');
+    await expect(page.getByText(/Black plays Nbd7/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'g1', 'e2', 'white');
+    await expect(page.getByText(/Black plays Re8/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'e1', 'g1', 'white');
+    await expect(page.getByText(/End of the book/)).toContainText('free practice');
+    await expect(page.getByRole('button', { name: '💡 Hint' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '▶ Next Drill Line' })).toBeVisible();
+  });
+
 });
