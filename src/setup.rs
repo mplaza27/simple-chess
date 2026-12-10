@@ -230,6 +230,7 @@ pub fn SetupScreen(
     on_start: impl Fn(Color, Opening, u16, Vec<OpeningEntry>, usize, GroupKey) + 'static,
     on_start_drill: impl Fn(Color, usize) + 'static + Copy,
     on_start_study: impl Fn(Color, usize) + 'static + Copy,
+    on_start_pool: impl Fn() + 'static + Copy,
 ) -> impl IntoView {
 
     // ── Async load (needed for the random variation picker) ──────────────────
@@ -361,6 +362,7 @@ pub fn SetupScreen(
                     progress=progress
                     on_start_drill=on_start_drill
                     on_start_study=on_start_study
+                    on_start_pool=on_start_pool
                 />
             </div>
 

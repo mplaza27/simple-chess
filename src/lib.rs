@@ -47,3 +47,9 @@ pub mod trainer_view;
 
 /// Guided landing-page tour: a plain Back / Next click-through with a soft outline.
 pub mod tutorial_view;
+
+/// "Random pool" practice mode: pure logic (sample, 3-in-a-row removal, statistics).
+pub mod pool;
+
+/// "Random pool" practice mode: setup, quiz board and finish screen.
+pub mod pool_view;
