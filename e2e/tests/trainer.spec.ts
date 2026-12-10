@@ -543,4 +543,63 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(trainer(page).getByText(/Level 1 of 6/).first()).toBeVisible();
   });
 
+  // ── Round 6 ────────────────────────────────────────────────────────────────
+
+  test('A re-locked level is not offered: the line stops before it and its streak is untouched', async ({ page }) => {
+    // Level 1 mastered, plus 6.e3 of Level 2 mastered: Level 2 is the active level.
+    await seed(page, { ...allMastered(W_L1), [QGD]: MASTERED });
+    await gotoSetup(page);
+    await expect(trainer(page).getByText(/Level 2 of 6/).first()).toBeVisible();
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c2', 'c4', 'white');
+    await expect(page.getByText(/Black plays e6/)).toBeVisible({ timeout: 5000 });
+
+    // Miss 3.Nc3 (a Level 1 move): Level 1 drops to 80%, so Level 2 re-locks.
+    await move(page, 'a2', 'a3', 'white');
+    await expect(page.getByRole('alert')).toContainText('Not the repertoire move');
+    await move(page, 'b1', 'c3', 'white');
+    await expect(page.getByText(/Black plays Nf6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c4', 'd5', 'white');
+    await expect(page.getByText(/Black plays exd5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c1', 'g5', 'white');
+
+    // 6.e3 belongs to the re-locked Level 2: the drill ends before it, and nothing is erased.
+    await expect(page.getByText(/Black plays Be7/)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/locked right now/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '💡 Hint' })).toBeDisabled();
+    expect(await streakOf(page, QGD)).toBe(3);
+    expect(await streakOf(page, 'w:d4_d5_c4_e6_Nc3')).toBe(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Level 2 complete' })).toHaveCount(0);
+  });
+
+  test('A browser that refuses to store the progress shows a small note and keeps drilling', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'simple-chess.progress.v1') throw new DOMException('full', 'QuotaExceededError');
+        return original.call(this, key, value);
+      };
+    });
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await expect(page.getByText(/Could not save your progress/)).toHaveCount(0);
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByText(/Could not save your progress/)).toBeVisible();
+    await expect(correctBanner(page)).toContainText('Correct!');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Feedback live regions are not nested inside each other', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await move(page, 'a2', 'a3', 'white');
+    await expect(page.getByRole('alert')).toContainText('Not the repertoire move');
+    await move(page, 'd2', 'd4', 'white');
+    await expect(correctBanner(page)).toBeVisible();
+    await expect(page.locator('[aria-live] [role="status"], [aria-live] [role="alert"], [role="status"] [role="status"], [role="alert"] [role="alert"], [role="status"] [role="alert"], [role="alert"] [role="status"]')).toHaveCount(0);
+  });
+
 });

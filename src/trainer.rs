@@ -5,8 +5,9 @@
 //! - Streak-based mastery tracking (3 consecutive correct answers, no hint and no miss on that
 //!   move = mastered; there is no time-based scheduling)
 //! - Progress calculations (per-node, per-level, overall)
-//! - Opponent-branch chooser (`choose_opponent_branch`): inside the active level it picks among the
-//!   branches that still hold unmastered nodes, weighted toward the lowest streaks
+//! - Opponent-branch chooser (`choose_opponent_branch`): among the branches that still hold
+//!   unmastered nodes of an unlocked level (the active level first), weighted toward the lowest
+//!   streaks; a re-locked level's branches are never chosen over a drillable one
 //! - Castling input helpers (shakmaty reports castling as king -> rook square)
 //! - Persistence wrapper around `'simple-chess.progress.v1'` in localStorage
 //!
@@ -134,6 +135,15 @@ impl Progress {
         stats.last_missed = true;
     }
 
+    /// Records a correct move on a node whose level is currently locked. A locked level neither
+    /// credits nor penalises: only the accuracy counters move, the streak and the missed flag
+    /// stay exactly as they were.
+    pub fn record_uncredited_correct(&mut self, node_id: &str) {
+        let stats = self.nodes.entry(node_id.to_string()).or_default();
+        stats.total_attempts += 1;
+        stats.correct_attempts += 1;
+    }
+
     /// Serializes to a JSON string.
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_else(|_| "{}".to_string())
@@ -163,19 +173,42 @@ impl Attempt {
 
     /// The user asked for a hint (button) on this node.
     pub fn hint(&mut self, progress: &mut Progress, node_id: &str) {
+        self.hint_gated(progress, node_id, true);
+    }
+
+    /// Like `hint`, but when the node's level is locked (`creditable == false`) the stored
+    /// progress is left untouched.
+    pub fn hint_gated(&mut self, progress: &mut Progress, node_id: &str, creditable: bool) {
         self.assisted = true;
-        progress.record_hint(node_id);
+        if creditable {
+            progress.record_hint(node_id);
+        }
     }
 
     /// The user played a wrong move on this node (the hint is then shown automatically).
     pub fn wrong(&mut self, progress: &mut Progress, node_id: &str) {
+        self.wrong_gated(progress, node_id, true);
+    }
+
+    /// Like `wrong`, but a locked level (`creditable == false`) is not penalised.
+    pub fn wrong_gated(&mut self, progress: &mut Progress, node_id: &str, creditable: bool) {
         self.assisted = true;
-        progress.record_failure(node_id);
+        if creditable {
+            progress.record_failure(node_id);
+        }
     }
 
     /// The user played the repertoire move. Credits the streak only for an unassisted attempt.
     pub fn correct(&mut self, progress: &mut Progress, node_id: &str) {
-        if self.assisted {
+        self.correct_gated(progress, node_id, true);
+    }
+
+    /// Like `correct`, but a locked level (`creditable == false`) neither credits nor penalises:
+    /// the streak and the missed flag of the node stay as they were.
+    pub fn correct_gated(&mut self, progress: &mut Progress, node_id: &str, creditable: bool) {
+        if !creditable {
+            progress.record_uncredited_correct(node_id);
+        } else if self.assisted {
             progress.record_assisted_correct(node_id);
         } else {
             progress.record_success(node_id);
@@ -469,10 +502,14 @@ pub fn levels_for_color(color: Color) -> Vec<Level> {
 /// (0..n) is currently complete (>=90% mastered). If an earlier level drops below 90%
 /// (e.g. after a hint or miss on a trunk move), all subsequent levels re-lock.
 pub fn is_level_unlocked(color: Color, level_idx: usize, progress: &Progress) -> bool {
+    is_level_unlocked_in(&levels_for_color(color), level_idx, progress)
+}
+
+/// `is_level_unlocked` on an already built level list (the drill caches its levels).
+pub fn is_level_unlocked_in(levels: &[Level], level_idx: usize, progress: &Progress) -> bool {
     if level_idx == 0 {
         return true;
     }
-    let levels = levels_for_color(color);
     if level_idx >= levels.len() {
         return false;
     }
@@ -482,9 +519,29 @@ pub fn is_level_unlocked(color: Color, level_idx: usize, progress: &Progress) ->
 /// Checks whether a node is creditable under the current progress.
 /// A node can only earn streak credit if its owning level is currently unlocked.
 pub fn is_node_creditable(color: Color, node_id: &str, progress: &Progress) -> bool {
-    let levels = levels_for_color(color);
-    level_of_node(&levels, node_id)
-        .map_or(false, |lvl_idx| is_level_unlocked(color, lvl_idx, progress))
+    is_node_creditable_in(&levels_for_color(color), node_id, progress)
+}
+
+/// `is_node_creditable` on an already built level list.
+pub fn is_node_creditable_in(levels: &[Level], node_id: &str, progress: &Progress) -> bool {
+    level_of_node(levels, node_id).map_or(false, |lvl_idx| is_level_unlocked_in(levels, lvl_idx, progress))
+}
+
+/// True when the move of level `level_idx` that was just played completed that level: the level
+/// is unlocked, complete after the move, and was not complete before it. Only a move that belongs
+/// to the level can fire it, so re-mastering an earlier level's move never celebrates a later
+/// level that was already complete.
+pub fn level_just_completed(
+    levels: &[Level],
+    level_idx: usize,
+    node_id: &str,
+    before: &Progress,
+    after: &Progress,
+) -> bool {
+    level_of_node(levels, node_id) == Some(level_idx)
+        && is_level_unlocked_in(levels, level_idx, after)
+        && levels[level_idx].is_complete(after)
+        && !levels[level_idx].is_complete(before)
 }
 
 /// Computes the overall mastery percentage (0..=100) across all nodes for a colour.
@@ -514,55 +571,97 @@ pub fn current_active_level(color: Color, progress: &Progress) -> usize {
 
 // ── Opponent branch selection ───────────────────────────────────────────────
 
-/// Sum over the level's nodes inside `node`'s subtree of the repetitions still missing
-/// (`MASTERY_STREAK - streak`), plus how many of the level's nodes the subtree contains.
-fn level_deficit(node: &RepertoireNode, color: Color, level: &Level, progress: &Progress) -> (usize, u32) {
+/// What a branch (the subtree under one opponent reply) holds for the drill: how many drillable
+/// player nodes it has, and the repetitions still missing on the active level and on the other
+/// drillable levels.
+#[derive(Default, Clone, Copy)]
+struct BranchStats {
+    drillable: usize,
+    active_nodes: usize,
+    active_deficit: u32,
+    other_deficit: u32,
+}
+
+/// Only nodes of an unlocked level up to `active` count: a re-locked level is never drilled.
+fn branch_stats(
+    node: &RepertoireNode,
+    color: Color,
+    levels: &[Level],
+    active: usize,
+    progress: &Progress,
+) -> BranchStats {
     let mut ids = Vec::new();
     node.collect_player_node_ids(color, &mut ids);
-    let mut count = 0usize;
-    let mut deficit = 0u32;
-    for id in ids.iter().filter(|id| level.node_ids.contains(*id)) {
-        count += 1;
-        deficit += MASTERY_STREAK.saturating_sub(progress.streak(id));
+    let mut s = BranchStats::default();
+    for id in &ids {
+        let Some(l) = level_of_node(levels, id) else { continue };
+        if l > active || !is_level_unlocked_in(levels, l, progress) {
+            continue;
+        }
+        s.drillable += 1;
+        let missing = MASTERY_STREAK.saturating_sub(progress.streak(id));
+        if l == active {
+            s.active_nodes += 1;
+            s.active_deficit += missing;
+        } else {
+            s.other_deficit += missing;
+        }
     }
-    (count, deficit)
+    s
+}
+
+/// True when the player's move `node_id` may be drilled now: its level is not beyond `active`
+/// and is currently unlocked (an earlier level that dropped below 90% re-locks it). The drill
+/// stops before any other move, so a locked level is never offered, credited or penalised.
+pub fn is_node_offered(levels: &[Level], node_id: &str, active: usize, progress: &Progress) -> bool {
+    level_of_node(levels, node_id)
+        .map_or(false, |l| l <= active && is_level_unlocked_in(levels, l, progress))
 }
 
 /// Chooses which opponent reply the drill plays next. Returns an index into `candidates`.
 ///
+/// Only nodes of currently unlocked levels up to `active` count; a branch that only leads into a
+/// re-locked or later level is chosen only when no candidate has any drillable node.
 /// - Branches that still hold unmastered nodes of the active level are chosen first, weighted by
 ///   the repetitions they still need (lowest streaks weigh most). Every such branch has weight
 ///   >= 1, so none is ever starved, and `roll` breaks ties randomly.
-/// - When every branch of the level is mastered (keep-practising), one of the level's branches
-///   is chosen uniformly.
-/// - A branch that holds no node of the level is only chosen when no candidate does.
+/// - Else branches that hold unmastered nodes of an earlier (unlocked) level are weighted the
+///   same way, so a weak move left behind at 90% still comes back.
+/// - When everything drillable is mastered (keep-practising), one of the branches holding active
+///   level nodes is chosen uniformly (any drillable branch if the active level has none here).
 ///
 /// `roll` is any random number; the function itself is deterministic.
 pub fn choose_opponent_branch(
     candidates: &[RepertoireNode],
     color: Color,
-    level: &Level,
+    levels: &[Level],
+    active: usize,
     progress: &Progress,
     roll: u32,
 ) -> Option<usize> {
     if candidates.is_empty() {
         return None;
     }
-    let stats: Vec<(usize, u32)> = candidates
+    let stats: Vec<BranchStats> = candidates
         .iter()
-        .map(|c| level_deficit(c, color, level, progress))
+        .map(|c| branch_stats(c, color, levels, active, progress))
         .collect();
 
-    // Weight per candidate: deficit if unmastered, else 1 if relevant, else 1 only as a last resort.
-    let any_unmastered = stats.iter().any(|(_, d)| *d > 0);
-    let any_relevant = stats.iter().any(|(n, _)| *n > 0);
+    let any_active = stats.iter().any(|s| s.active_deficit > 0);
+    let any_other = stats.iter().any(|s| s.other_deficit > 0);
+    let any_active_nodes = stats.iter().any(|s| s.active_nodes > 0);
+    let any_drillable = stats.iter().any(|s| s.drillable > 0);
     let weights: Vec<u32> = stats
         .iter()
-        .map(|(n, d)| {
-            if any_unmastered {
-                *d
-            } else if any_relevant {
-                u32::from(*n > 0)
+        .map(|s| {
+            if any_active {
+                s.active_deficit
+            } else if any_other {
+                s.other_deficit
+            } else if any_active_nodes {
+                u32::from(s.active_nodes > 0)
+            } else if any_drillable {
+                u32::from(s.drillable > 0)
             } else {
                 1
             }
@@ -743,12 +842,6 @@ pub fn expected_player_node<'a>(rep: &'a Repertoire, cur: Option<&'a RepertoireN
     }
 }
 
-/// True when the player's move `node_id` belongs to a later level than `active`. A drill on
-/// `active` stops before such a move: later levels are not unlocked yet and earn no credit.
-pub fn is_beyond_level(levels: &[Level], node_id: &str, active: usize) -> bool {
-    level_of_node(levels, node_id).map_or(false, |l| l > active)
-}
-
 // ── Persistence Wrappers ────────────────────────────────────────────────────
 
 #[cfg(target_arch = "wasm32")]
@@ -762,14 +855,17 @@ pub fn load_progress() -> Progress {
     Progress::default()
 }
 
+/// Saves the progress; returns false when the browser refuses (storage disabled or full).
 #[cfg(target_arch = "wasm32")]
-pub fn save_progress(p: &Progress) {
+pub fn save_progress(p: &Progress) -> bool {
     use gloo_storage::{LocalStorage, Storage};
-    let _ = LocalStorage::set(PROGRESS_STORAGE_KEY, p);
+    LocalStorage::set(PROGRESS_STORAGE_KEY, p).is_ok()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn save_progress(_p: &Progress) {}
+pub fn save_progress(_p: &Progress) -> bool {
+    true
+}
 
 #[cfg(target_arch = "wasm32")]
 pub fn reset_progress() {
@@ -975,8 +1071,8 @@ mod drill_tests {
             if game.turn() == color {
                 let Some(target) = expected_player_node(rep, cur) else { break };
                 assert_eq!(target.color, color);
-                if is_beyond_level(&all_levels, &target.id, level.index) {
-                    break; // the drill stops before a move of a later (locked) level
+                if !is_node_offered(&all_levels, &target.id, level.index, progress) {
+                    break; // the drill stops before a move of a later or re-locked level
                 }
 
                 // A wrong move: any legal move that is not the repertoire move.
@@ -1022,7 +1118,7 @@ mod drill_tests {
                     None => &rep.roots,
                     Some(n) => &n.children,
                 };
-                let Some(idx) = choose_opponent_branch(cands, color, level, progress, rng.next()) else {
+                let Some(idx) = choose_opponent_branch(cands, color, &all_levels, level.index, progress, rng.next()) else {
                     break;
                 };
                 let chosen = &cands[idx];
@@ -1359,13 +1455,16 @@ mod drill_tests {
         // After 1.d4 d5 2.c4 the opponent's branches are the 2nd-move replies.
         let after_c4 = &rep.roots[0].children[0].children[0].children;
         assert!(after_c4.len() >= 5);
-        let level5 = &levels[4]; // countergambits: Albin / Symmetrical / Baltic / Chigorin
+        // Level 5 (index 4): countergambits Albin / Symmetrical / Baltic / Chigorin. It is only
+        // drillable once levels 1-4 are complete.
+        let base = mastered_through(&levels, 4);
 
-        // Nothing mastered: every relevant branch is chosen for some roll; irrelevant ones never.
-        let progress = Progress::default();
+        // Nothing of level 5 mastered: every relevant branch is chosen for some roll; irrelevant
+        // ones never.
+        let progress = base.clone();
         let mut seen = HashSet::new();
         for roll in 0..2000u32 {
-            let i = choose_opponent_branch(after_c4, color, level5, &progress, roll).unwrap();
+            let i = choose_opponent_branch(after_c4, color, &levels, 4, &progress, roll).unwrap();
             seen.insert(after_c4[i].san);
         }
         for san in ["e5", "c5", "Bf5", "Nc6"] {
@@ -1376,7 +1475,7 @@ mod drill_tests {
         }
 
         // Master the Albin branch: it is no longer chosen while others are open.
-        let mut p = Progress::default();
+        let mut p = base.clone();
         let albin = after_c4.iter().find(|c| c.san == "e5").unwrap();
         let mut ids = Vec::new();
         albin.collect_player_node_ids(color, &mut ids);
@@ -1386,12 +1485,12 @@ mod drill_tests {
             }
         }
         for roll in 0..500u32 {
-            let i = choose_opponent_branch(after_c4, color, level5, &p, roll).unwrap();
+            let i = choose_opponent_branch(after_c4, color, &levels, 4, &p, roll).unwrap();
             assert_ne!(after_c4[i].san, "e5", "mastered branch chosen over open ones");
         }
 
         // A branch with a lower streak is weighted more than one with a higher streak.
-        let mut p2 = Progress::default();
+        let mut p2 = base.clone();
         let symmetrical = after_c4.iter().find(|c| c.san == "c5").unwrap();
         let mut c5_ids = Vec::new();
         symmetrical.collect_player_node_ids(color, &mut c5_ids);
@@ -1401,7 +1500,7 @@ mod drill_tests {
         }
         let (mut c5_hits, mut e5_hits) = (0, 0);
         for roll in 0..4000u32 {
-            let i = choose_opponent_branch(after_c4, color, level5, &p2, roll).unwrap();
+            let i = choose_opponent_branch(after_c4, color, &levels, 4, &p2, roll).unwrap();
             match after_c4[i].san {
                 "c5" => c5_hits += 1,
                 "e5" => e5_hits += 1,
@@ -1413,13 +1512,187 @@ mod drill_tests {
         // Everything in the level mastered: keep practising picks level branches only.
         let all_done = mastered_through(&levels, 5);
         for roll in 0..300u32 {
-            let i = choose_opponent_branch(after_c4, color, level5, &all_done, roll).unwrap();
-            assert!(["e5", "c5", "Bf5", "Nc6"].contains(&after_c4[i].san));
+            let i = choose_opponent_branch(after_c4, color, &levels, 4, &all_done, roll).unwrap();
+            assert!(
+                ["e5", "c5", "Bf5", "Nc6"].contains(&after_c4[i].san),
+                "chose {} at roll {roll}",
+                after_c4[i].san
+            );
         }
 
         // Empty candidates give None; a level with no node in any branch still gives an answer.
-        assert_eq!(choose_opponent_branch(&[], color, level5, &progress, 3), None);
-        assert!(choose_opponent_branch(after_c4, color, &levels[0], &Progress::default(), 11).is_some());
+        assert_eq!(choose_opponent_branch(&[], color, &levels, 4, &progress, 3), None);
+        assert!(choose_opponent_branch(after_c4, color, &levels, 0, &Progress::default(), 11).is_some());
+    }
+
+    /// Round 6: branch weighting looks at every drillable level up to the active one, and a
+    /// re-locked level is never chosen over a drillable one.
+    #[test]
+    fn test_choose_opponent_branch_considers_other_levels_and_skips_relocked_ones() {
+        let color = Color::White;
+        let rep = repertoire_for_color(color);
+        let levels = levels_for_color(color);
+        let after_c4 = &rep.roots[0].children[0].children[0].children;
+        // The QGD branch (...e6) holds the level-1 moves.
+        let qgd = after_c4.iter().position(|c| c.san == "e6").unwrap();
+
+        // (a) Levels 1-5 mastered, then one level-5 move is missed. Level 5 has 17 moves, so it
+        // stays complete and level 6 is the active level, yet the branch holding the weak level-5
+        // move is the only one with work left and must come back.
+        let weak = levels[4].node_ids[0].clone();
+        let weak_branch = after_c4
+            .iter()
+            .position(|c| {
+                let mut ids = Vec::new();
+                c.collect_player_node_ids(color, &mut ids);
+                ids.contains(&weak)
+            })
+            .unwrap();
+        let mut p = mastered_through(&levels, 5);
+        p.record_failure(&weak);
+        assert!(levels[4].is_complete(&p));
+        assert_eq!(current_active_level(color, &p), 5);
+        for roll in 0..200u32 {
+            let i = choose_opponent_branch(after_c4, color, &levels, 5, &p, roll).unwrap();
+            assert_eq!(i, weak_branch, "the weak earlier-level branch must be drilled");
+        }
+
+        // (b) Re-lock: every level-1 move is hinted, so levels 2-6 are locked. Even with level 5
+        // as the active level, the locked Albin/Symmetrical/... branches are never chosen: only
+        // the level-1 (QGD) branch is drillable.
+        let mut relocked = mastered_through(&levels, 5);
+        for id in &levels[0].node_ids {
+            relocked.record_hint(id);
+        }
+        assert!(!is_level_unlocked_in(&levels, 4, &relocked));
+        for roll in 0..300u32 {
+            let i = choose_opponent_branch(after_c4, color, &levels, 4, &relocked, roll).unwrap();
+            assert_eq!(i, qgd, "a re-locked level's branch was chosen");
+        }
+
+        // The drill's per-move gate: later level, re-locked level, and a normal move.
+        let albin_node = levels[4].node_ids[0].clone();
+        assert!(!is_node_offered(&levels, &albin_node, 3, &mastered_through(&levels, 5)), "later level");
+        assert!(!is_node_offered(&levels, &albin_node, 4, &relocked), "re-locked level");
+        assert!(is_node_offered(&levels, &albin_node, 4, &mastered_through(&levels, 4)));
+    }
+
+    /// Round 6 blocker: a locked level neither credits nor penalises. A correct move on a
+    /// mastered or half-learned node of a re-locked level keeps its streak and missed flag, and so
+    /// do a hint and a miss there. Only the accuracy counters move on a correct move.
+    #[test]
+    fn test_locked_level_neither_credits_nor_penalises() {
+        for color in [Color::White, Color::Black] {
+            let levels = levels_for_color(color);
+            // Levels 1 and 2 mastered, then level 1 re-locks level 2 (every level-1 move hinted).
+            let mut p = mastered_through(&levels, 2);
+            for id in &levels[0].node_ids {
+                p.record_hint(id);
+            }
+            assert!(!is_level_unlocked_in(&levels, 1, &p));
+            let mastered = levels[1].node_ids[0].clone();
+            let half = levels[1].node_ids[1].clone();
+            p.nodes.get_mut(&half).unwrap().streak = 1;
+            assert!(p.is_mastered(&mastered));
+            assert!(!is_node_creditable_in(&levels, &mastered, &p));
+
+            let before = p.clone();
+            let mut a = Attempt::default();
+            a.correct_gated(&mut p, &mastered, false);
+            a.correct_gated(&mut p, &half, false);
+            for id in [&mastered, &half] {
+                let (b, n) = (&before.nodes[id], &p.nodes[id]);
+                assert_eq!(n.streak, b.streak, "{id}: a correct move in a locked level moved the streak");
+                assert_eq!(n.last_missed, b.last_missed, "{id}: missed flag changed");
+                assert_eq!(n.hint_count, b.hint_count);
+                assert_eq!(n.total_attempts, b.total_attempts + 1);
+                assert_eq!(n.correct_attempts, b.correct_attempts + 1);
+                assert!(n.correct_attempts <= n.total_attempts);
+            }
+            assert!(p.is_mastered(&mastered));
+            assert_eq!(p.streak(&half), 1);
+
+            // A hint and a miss in a locked level change nothing at all, and the attempt is
+            // still flagged assisted (the move gets no credit when it is finally played).
+            let before = p.clone();
+            a.hint_gated(&mut p, &mastered, false);
+            assert!(a.is_assisted());
+            a.wrong_gated(&mut p, &mastered, false);
+            assert_eq!(p, before, "a hint or miss in a locked level changed the progress");
+            a.correct_gated(&mut p, &mastered, false);
+            assert!(!a.is_assisted(), "the attempt resets after the correct move");
+            assert_eq!(p.streak(&mastered), before.streak(&mastered));
+
+            // The same correct move in an UNLOCKED level does credit (control).
+            let mut q = mastered_through(&levels, 1);
+            let n0 = levels[1].node_ids[0].clone();
+            let mut a = Attempt::default();
+            let creditable = is_node_creditable_in(&levels, &n0, &q);
+            a.correct_gated(&mut q, &n0, creditable);
+            assert_eq!(q.streak(&n0), 1);
+        }
+    }
+
+    /// Round 6 (owner decision, round 4): a hint on a mastered node resets it, the hint button
+    /// path goes through `Attempt::hint_gated(.., true)`.
+    #[test]
+    fn test_hint_on_a_mastered_node_resets_its_streak_through_attempt() {
+        let levels = levels_for_color(Color::White);
+        let mut p = mastered_through(&levels, 1);
+        let id = levels[0].node_ids[0].clone();
+        assert!(p.is_mastered(&id));
+        let mut a = Attempt::default();
+        let creditable = is_node_creditable_in(&levels, &id, &p);
+        a.hint_gated(&mut p, &id, creditable);
+        assert_eq!(p.streak(&id), 0);
+        assert!(p.nodes[&id].last_missed);
+        assert_eq!(p.nodes[&id].hint_count, 1);
+    }
+
+    /// Round 6: the "Level N complete" banner fires only for a move of that level, and only when
+    /// that level flips from incomplete to complete (and is unlocked).
+    #[test]
+    fn test_level_just_completed_only_for_the_level_being_drilled() {
+        for color in [Color::White, Color::Black] {
+            let levels = levels_for_color(color);
+
+            // Level 2 (idx 1) is fully mastered, but level 1 is knocked just below 90%, so
+            // level 2 is locked.
+            let mut before = mastered_through(&levels, 2);
+            let mut hinted = Vec::new();
+            for id in &levels[0].node_ids {
+                before.record_hint(id);
+                hinted.push(id.clone());
+                if !levels[0].is_complete(&before) {
+                    break;
+                }
+            }
+            assert!(!levels[0].is_complete(&before));
+            assert!(levels[1].is_complete(&before));
+            assert!(!is_level_unlocked_in(&levels, 1, &before));
+
+            // Re-master the hinted level-1 moves one answer at a time. The banner fires exactly
+            // once, for level 1 itself; it never fires for level 2, although level 2 flips from
+            // locked to unlocked on that very move.
+            let mut cur = before.clone();
+            let (mut level1_fired, mut level2_fired) = (0, 0);
+            for id in &hinted {
+                for _ in 0..MASTERY_STREAK {
+                    let prev = cur.clone();
+                    cur.record_success(id);
+                    level1_fired += usize::from(level_just_completed(&levels, 0, id, &prev, &cur));
+                    level2_fired += usize::from(level_just_completed(&levels, 1, id, &prev, &cur));
+                }
+            }
+            assert_eq!(level1_fired, 1, "{:?}: level 1 banner", color);
+            assert_eq!(level2_fired, 0, "{:?}: level 2 banner fired on a level-1 move", color);
+            assert!(is_level_unlocked_in(&levels, 1, &cur));
+
+            // Already complete before the move: no banner again.
+            assert!(!level_just_completed(&levels, 0, &hinted[0], &cur, &cur));
+            // A move of a locked level never fires, even if its level is complete.
+            assert!(!level_just_completed(&levels, 1, &levels[1].node_ids[0], &Progress::default(), &before));
+        }
     }
 
     // ── Round 3 ─────────────────────────────────────────────────────────────

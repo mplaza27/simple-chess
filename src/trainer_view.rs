@@ -27,10 +27,10 @@ use crate::setup::random_index;
 use crate::trainer::{
     choose_opponent_branch, click_matches_node, current_active_level, display_targets, display_to,
     drill_level_for_line, expected_player_node, extract_lines, first_line_for_level,
-    is_beyond_level, is_level_unlocked, is_node_creditable, levels_for_color, load_progress,
-    normalize_castle_target, off_book_after_player_move, off_book_message, overall_percentage,
-    reset_progress, save_progress, Attempt, Progress, FREE_PRACTICE_POINTER, HINT_RESETS_NOTE,
-    ONE_REPLY_NOTE,
+    is_level_unlocked, is_node_creditable_in, is_node_offered, level_just_completed,
+    levels_for_color, load_progress, normalize_castle_target, off_book_after_player_move,
+    off_book_message, overall_percentage, reset_progress, save_progress, Attempt, Progress,
+    FREE_PRACTICE_POINTER, HINT_RESETS_NOTE, ONE_REPLY_NOTE,
 };
 
 // ── Palette constants ───────────────────────────────────────────────────────
@@ -360,6 +360,8 @@ pub fn TrainerDrillScreen(
     let line_complete = RwSignal::new(false);
     // Set when a book move for the opponent cannot be applied (should not happen).
     let apply_failed = RwSignal::new(false);
+    // Set when the browser refused to store the progress (shown as a small, non-blocking note).
+    let save_failed = RwSignal::new(false);
     let back_sv = StoredValue::new_local(on_back);
     // (text, has_next_level)
     let level_celebration = RwSignal::new(Option::<(String, bool)>::None);
@@ -377,14 +379,16 @@ pub fn TrainerDrillScreen(
     let current_node = RwSignal::new(Option::<RepertoireNode>::None);
 
     // The player's next repertoire move after `cur`, or None when the line ends for this level
-    // (no more moves, or the next move belongs to a level that is still locked).
+    // (no more moves, or the next move belongs to a later level or to a level that is locked
+    // right now, e.g. re-locked by a hint on an earlier level).
     let target_for = move |cur: Option<RepertoireNode>| -> Option<RepertoireNode> {
         let node = rep.with_value(|r| expected_player_node(r, cur.as_ref()).cloned())?;
         let lvl = active_lvl_idx.get_untracked();
-        if levels.with_value(|l| is_beyond_level(l, &node.id, lvl)) {
-            None
-        } else {
+        let p = progress.get_untracked();
+        if levels.with_value(|l| is_node_offered(l, &node.id, lvl, &p)) {
             Some(node)
+        } else {
+            None
         }
     };
 
@@ -444,7 +448,7 @@ pub fn TrainerDrillScreen(
         let p = progress.get_untracked();
         let roll = random_index(1_000_000) as u32;
         let idx = levels
-            .with_value(|all| choose_opponent_branch(&candidates, color, &all[lvl_i], &p, roll))
+            .with_value(|all| choose_opponent_branch(&candidates, color, all, lvl_i, &p, roll))
             .unwrap_or(0);
         let chosen = candidates[idx].clone();
 
@@ -479,7 +483,10 @@ pub fn TrainerDrillScreen(
                     );
                     line_complete.set(true);
                 } else if target_for(Some(chosen.clone())).is_none() {
-                    note.push_str(" — the rest of this line unlocks with the next level.");
+                    note.push_str(
+                        " — the rest of this line is in a level that is locked right now \
+                         (it opens when the earlier levels are mastered).",
+                    );
                     line_complete.set(true);
                 }
                 last_move.set(Some((chosen.from, display_to(&chosen))));
@@ -552,24 +559,20 @@ pub fn TrainerDrillScreen(
             let mut g = state.clone();
             g.apply_move(target.from, target.to);
 
-            let mut p = progress.get_untracked();
+            let before = progress.get_untracked();
+            let mut p = before.clone();
             let mut att = attempt.get_untracked();
             let assisted = att.is_assisted();
             let cur_lvl = active_lvl_idx.get_untracked();
-            let was_unlocked_and_complete = is_level_unlocked(color, cur_lvl, &p)
-                && levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
-            let creditable = is_node_creditable(color, &target.id, &p);
+            let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
 
-            if !creditable && !assisted {
-                p.record_assisted_correct(&target.id);
-                attempt.set(Attempt::default());
-            } else {
-                att.correct(&mut p, &target.id);
-                attempt.set(att);
-            }
-            save_progress(&p);
-            let is_unlocked_and_complete_now = is_level_unlocked(color, cur_lvl, &p)
-                && levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
+            // A locked level neither credits nor penalises (the drill does not offer such a
+            // move; this is the safety net). `correct_gated` also resets the attempt.
+            att.correct_gated(&mut p, &target.id, creditable);
+            attempt.set(att);
+            let completed = levels
+                .with_value(|l| level_just_completed(l, cur_lvl, &target.id, &before, &p));
+            save_failed.set(!save_progress(&p));
             progress.set(p);
 
             deselect();
@@ -594,7 +597,8 @@ pub fn TrainerDrillScreen(
             current_node.set(Some(target.clone()));
             game.set(g);
 
-            if !was_unlocked_and_complete && is_unlocked_and_complete_now {
+            // The banner is for the level being drilled, and only for the move that completed it.
+            if completed {
                 level_celebration.set(Some(if cur_lvl + 1 < level_count {
                     (
                         format!(
@@ -622,9 +626,10 @@ pub fn TrainerDrillScreen(
 
             let mut p = progress.get_untracked();
             let mut att = attempt.get_untracked();
-            att.wrong(&mut p, &target.id);
+            let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
+            att.wrong_gated(&mut p, &target.id, creditable);
             attempt.set(att);
-            save_progress(&p);
+            save_failed.set(!save_progress(&p));
             progress.set(p);
 
             feedback_msg.set(Some((
@@ -652,9 +657,10 @@ pub fn TrainerDrillScreen(
             hint_active.set(true);
             let mut p = progress.get_untracked();
             let mut att = attempt.get_untracked();
-            att.hint(&mut p, &target.id);
+            let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
+            att.hint_gated(&mut p, &target.id, creditable);
             attempt.set(att);
-            save_progress(&p);
+            save_failed.set(!save_progress(&p));
             progress.set(p);
             feedback_msg.set(Some((
                 false,
@@ -877,26 +883,43 @@ pub fn TrainerDrillScreen(
                 })
             }}
 
-            // Feedback Message Banner
-            <div aria-live="polite" aria-atomic="true">
+            // Feedback banners. Two persistent live regions (one polite `status`, one assertive
+            // `alert`) that only swap their text, so a screen reader announces each message once
+            // and never from inside another live region.
+            <div role="status">
                 {move || {
-                    feedback_msg.get().map(|(is_ok, msg)| {
-                        let (bg, border, fg) = if is_ok {
-                            ("#1b4332", "#52b788", "#d8f3dc")
-                        } else {
-                            ("#491111", "#e63946", "#ffccd5")
-                        };
+                    feedback_msg.get().filter(|(is_ok, _)| *is_ok).map(|(_, msg)| {
                         view! {
-                            <div
-                                role=if is_ok { "status" } else { "alert" }
-                                style=format!("background:{bg};color:{fg};border:1px solid {border};padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;")
-                            >
+                            <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
                                 {msg}
                             </div>
                         }
                     })
                 }}
             </div>
+            <div role="alert">
+                {move || {
+                    feedback_msg.get().filter(|(is_ok, _)| !*is_ok).map(|(_, msg)| {
+                        view! {
+                            <div style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
+                                {msg}
+                            </div>
+                        }
+                    })
+                }}
+            </div>
+
+            // Non-blocking note when the progress could not be stored
+            {move || {
+                save_failed.get().then(|| view! {
+                    <p
+                        class="sc-save-failed"
+                        style=format!("margin:0 0 0.8rem 0;color:{MUTED};font-size:0.8rem;")
+                    >
+                        "⚠ Could not save your progress (browser storage is off or full). You can keep practising, but it will be lost when you close this page."
+                    </p>
+                })
+            }}
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
             <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
