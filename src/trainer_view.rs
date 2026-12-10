@@ -57,6 +57,21 @@ const TRAINER_CSS: &str = "\
 
 /// The one button look of every trainer screen (same family as "Start Opening" on the setup
 /// screen): primary = filled brown with a gold edge, otherwise a quiet outline.
+/// The correct/wrong banner must stay readable for at least this long.
+const FEEDBACK_HOLD_MS: u32 = 1000;
+/// Opponent reply delay with no banner to protect (the opening move, or after a restart).
+const OPPONENT_DELAY_MS: u32 = 450;
+
+/// Delay before the opponent replies. When feedback for the player's move is showing, the reply
+/// (which clears it) waits `FEEDBACK_HOLD_MS` plus a small margin for timer jitter.
+fn opponent_delay_ms(feedback_visible: bool) -> u32 {
+    if feedback_visible {
+        FEEDBACK_HOLD_MS + 50
+    } else {
+        OPPONENT_DELAY_MS
+    }
+}
+
 fn btn_style(primary: bool) -> String {
     let (bg, fg, edge) = if primary { (BTN_BG, TEXT, ACCENT) } else { ("transparent", ACCENT, BORDER) };
     format!(
@@ -482,9 +497,11 @@ pub fn TrainerDrillScreen(
             candidates[idx].clone()
         };
 
+        // A banner for the player's move is on screen: keep it up for `FEEDBACK_HOLD_MS` first.
+        let delay_ms = opponent_delay_ms(feedback_msg.get_untracked().is_some());
         let alive = Arc::clone(&alive);
         spawn_local(async move {
-            TimeoutFuture::new(450).await;
+            TimeoutFuture::new(delay_ms).await;
             // Leaving the screen disposes the signals below: do nothing then.
             if !alive.load(Ordering::SeqCst) {
                 return;
@@ -1239,5 +1256,16 @@ pub fn TrainerStudyScreen(
                 </button>
             </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod feedback_hold_tests {
+    use super::*;
+
+    #[test]
+    fn opponent_reply_waits_for_the_feedback_banner() {
+        assert!(opponent_delay_ms(true) >= FEEDBACK_HOLD_MS);
+        assert_eq!(opponent_delay_ms(false), OPPONENT_DELAY_MS);
     }
 }

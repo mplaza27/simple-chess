@@ -522,6 +522,17 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(trainer(page).getByText(/Level 1 of 6/).first()).toBeVisible();
   });
 
+  test('The "Correct!" banner is still visible 700 ms after the move, then cleared by the reply', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await move(page, 'd2', 'd4', 'white');
+    await expect(correctBanner(page)).toContainText('Correct!');
+    await page.waitForTimeout(700);
+    await expect(correctBanner(page)).toContainText('Correct!');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+    await expect(correctBanner(page)).toHaveCount(0);
+  });
+
   test('The old "Correct!" text is cleared when the opponent moves', async ({ page }) => {
     await gotoSetup(page);
     await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
