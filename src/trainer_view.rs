@@ -29,7 +29,7 @@ use crate::trainer::{
     drill_level_for_line, expected_player_node, extract_lines, first_line_for_level,
     is_beyond_level, is_level_unlocked, levels_for_color, load_progress, normalize_castle_target,
     off_book_after_player_move, off_book_message, overall_percentage, reset_progress,
-    save_progress, Attempt, Progress, ONE_REPLY_NOTE,
+    save_progress, Attempt, Progress, FREE_PRACTICE_POINTER, HINT_RESETS_NOTE, ONE_REPLY_NOTE,
 };
 
 // ── Palette constants ───────────────────────────────────────────────────────
@@ -185,6 +185,12 @@ where
                     >
                         <div style=format!("background:{ACCENT};height:100%;width:{pct}%;transition:width 0.3s ease;") />
                     </div>
+                    <p
+                        class="sc-hint-resets-note"
+                        style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.75rem;")
+                    >
+                        {HINT_RESETS_NOTE}
+                    </p>
                 </div>
 
                 // Level star indicators
@@ -275,6 +281,12 @@ pub fn LearnHomeCards(
                     >
                         {ONE_REPLY_NOTE}
                     </p>
+                    <p
+                        id="sc-free-practice-pointer"
+                        style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.8rem;")
+                    >
+                        {FREE_PRACTICE_POINTER}
+                    </p>
                 </div>
                 <div>
                     {move || {
@@ -345,6 +357,9 @@ pub fn TrainerDrillScreen(
     let feedback_msg = RwSignal::new(Option::<(bool, String)>::None); // (is_success, text)
     let opponent_msg = RwSignal::new(Option::<String>::None);
     let line_complete = RwSignal::new(false);
+    // Set when a book move for the opponent cannot be applied (should not happen).
+    let apply_failed = RwSignal::new(false);
+    let back_sv = StoredValue::new_local(on_back);
     // (text, has_next_level)
     let level_celebration = RwSignal::new(Option::<(String, bool)>::None);
     let generation = RwSignal::new(0u32);
@@ -383,6 +398,7 @@ pub fn TrainerDrillScreen(
         feedback_msg.set(None);
         opponent_msg.set(None);
         line_complete.set(false);
+        apply_failed.set(false);
         level_celebration.set(None);
         attempt.set(Attempt::default());
         current_node.set(None);
@@ -466,8 +482,18 @@ pub fn TrainerDrillScreen(
                     line_complete.set(true);
                 }
                 last_move.set(Some((chosen.from, display_to(&chosen))));
+                // The old "Correct!" text belongs to the previous move: clear it.
+                feedback_msg.set(None);
                 opponent_msg.set(Some(note));
                 game.set(g);
+            } else {
+                opponent_msg.set(Some(format!(
+                    "Something went wrong: the book move {} could not be played here, so the \
+                     drill stopped. Go back to Learn and start again.",
+                    chosen.san
+                )));
+                apply_failed.set(true);
+                line_complete.set(true);
             }
         });
     });
@@ -760,6 +786,12 @@ pub fn TrainerDrillScreen(
                             >
                                 <div style=format!("background:{ACCENT};height:100%;width:{lvl_pct}%;transition:width 0.3s ease;") />
                             </div>
+                            <p
+                                class="sc-hint-resets-note"
+                                style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.75rem;")
+                            >
+                                {HINT_RESETS_NOTE}
+                            </p>
                         </div>
                     }
                 })
@@ -811,6 +843,25 @@ pub fn TrainerDrillScreen(
                 })
             }}
 
+            // Error branch: an opponent book move could not be applied
+            {move || {
+                apply_failed.get().then(|| view! {
+                    <div
+                        role="alert"
+                        style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;display:flex;gap:0.8rem;align-items:center;flex-wrap:wrap;"
+                    >
+                        <span>"⚠ The drill could not continue."</span>
+                        <button
+                            class="sc-btn"
+                            style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                            on:click=move |_| back_sv.with_value(|cb| cb())
+                        >
+                            "Back to Learn"
+                        </button>
+                    </div>
+                })
+            }}
+
             // Feedback Message Banner
             {move || {
                 feedback_msg.get().map(|(is_ok, msg)| {
@@ -821,7 +872,7 @@ pub fn TrainerDrillScreen(
                     };
                     view! {
                         <div
-                            role="alert"
+                            role=if is_ok { "status" } else { "alert" }
                             style=format!("background:{bg};color:{fg};border:1px solid {border};padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;")
                         >
                             {msg}

@@ -2,7 +2,7 @@
 //!
 //! The first thing the user sees. Lets them choose:
 //! 1. Opponent rating level (800–2500) for Explorer move weighting
-//! 2. An opening pack, shown two ways from the same `families.rs` data:
+//! 2. An opening pack for **Free practice**, shown two ways from the same `families.rs` data:
 //!    - **Your priorities**: the featured packs as prominent cards
 //!    - **Browse by what you face**: collapsible sections, one per `Category`
 //!      ("Play as White", "Defend vs 1.e4", …), each listing its packs
@@ -339,6 +339,33 @@ pub fn SetupScreen(
                 })}
             </Suspense>
 
+            // ── Repertoire Trainer (Learn Mode) ─────────────────────────────
+            <div style=format!("width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                <LearnHomeCards
+                    progress=progress
+                    on_start_drill=on_start_drill
+                    on_start_study=on_start_study
+                />
+            </div>
+
+            // ── Free practice: pick any opening pack and play it out ───────
+            <section
+                aria-labelledby="sc-free-practice"
+                style="display:flex; flex-direction:column; align-items:center; \
+                       gap:1.25rem; width:100%;"
+            >
+                <div style=format!("width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                    <h2 id="sc-free-practice" style=format!(
+                        "color:{ACCENT}; font-size:1.25rem; font-weight:bold; margin:0 0 0.2rem 0;"
+                    )>
+                        "Free practice"
+                    </h2>
+                    <p style=format!("color:{MUTED}; font-size:0.85rem; margin:0;")>
+                        "Pick any opening below and play it against the computer, \
+                         including the opening you drilled above once the book ends."
+                    </p>
+                </div>
+
             // ── Rating slider ───────────────────────────────────────────────
             <div style=panel_style()>
                 <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
@@ -371,7 +398,7 @@ pub fn SetupScreen(
 
             // ── Your priorities (featured packs) ────────────────────────────
             <section aria-labelledby="sc-priorities" style=panel_style()>
-                <h2 id="sc-priorities" style=heading_style()>"Your priorities"</h2>
+                <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
                 <div style=card_grid_style(170)>
                     {families().into_iter().filter(|f| f.priority)
                         .map(|f| pack_card(f, state, true))
@@ -379,21 +406,13 @@ pub fn SetupScreen(
                 </div>
             </section>
 
-            // ── Repertoire Trainer (Learn Mode) ─────────────────────────────
-            <div style=format!("width:100%; max-width:{PAGE_MAX_WIDTH};")>
-                <LearnHomeCards
-                    progress=progress
-                    on_start_drill=on_start_drill
-                    on_start_study=on_start_study
-                />
-            </div>
-
             // ── Hierarchy: what the player faces ────────────────────────────
             <section aria-labelledby="sc-browse" style=panel_style()>
-                <h2 id="sc-browse" style=heading_style()>"Browse by what you face"</h2>
+                <h3 id="sc-browse" style=heading_style()>"Browse by what you face"</h3>
                 {Category::ALL.into_iter()
                     .map(|c| category_section(c, state))
                     .collect_view()}
+            </section>
             </section>
 
             // ── Error alert (in normal flow above the action bar) ───────────

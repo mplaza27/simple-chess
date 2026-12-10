@@ -2,6 +2,11 @@ import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import { gotoSetup, boardCell } from './helpers';
 
+/** The green "✓ Correct!" feedback banner (role=status; wrong moves and hints use role=alert). */
+function correctBanner(page: Page) {
+  return page.getByRole('status').filter({ hasText: 'Correct!' });
+}
+
 test.describe('Repertoire Trainer (Learn Mode)', () => {
   test('Learn home cards are visible with progress bars and level labels', async ({ page }) => {
     await gotoSetup(page);
@@ -50,8 +55,9 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await boardCell(page, 'd4', 'white').click();
 
     // Success feedback appears with because explanation
-    await expect(alert).toContainText('Correct!');
-    await expect(alert).toContainText('centre');
+    const ok = correctBanner(page);
+    await expect(ok).toContainText('Correct!');
+    await expect(ok).toContainText('centre');
 
     // Black auto-replies with 1...d5 within 5s
     await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
@@ -80,7 +86,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await boardCell(page, 'g7', 'black').click();
     await boardCell(page, 'g6', 'black').click();
 
-    await expect(alert).toContainText('Correct!');
+    await expect(correctBanner(page)).toContainText('Correct!');
   });
 
   test('Level unlock gating via seeded progress in localStorage', async ({ page }) => {
@@ -139,7 +145,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     // Play 1.d4 (the only first move): third correct answer in a row masters the node
     await boardCell(page, 'd2', 'white').click();
     await boardCell(page, 'd4', 'white').click();
-    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(correctBanner(page)).toContainText('Correct!');
     await expect(levelBar).not.toHaveAttribute('aria-valuenow', '0');
 
     // Back on the setup screen the overall percent has risen, and it persists across a reload
@@ -270,7 +276,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
   test('Drill castling: clicking the king, then the king destination g8, plays O-O', async ({ page }) => {
     await blackDrillToCastle(page);
     await move(page, 'e8', 'g8', 'black');
-    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(correctBanner(page)).toContainText('Correct!');
     await expect(boardCell(page, 'g8', 'black')).toHaveAttribute('aria-label', 'g8: Black King');
     await expect(boardCell(page, 'f8', 'black')).toHaveAttribute('aria-label', 'f8: Black Rook');
     expect(await streakOf(page, B_CASTLE)).toBe(1);
@@ -279,7 +285,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
   test('Drill castling: clicking the king, then the rook h8, plays O-O', async ({ page }) => {
     await blackDrillToCastle(page);
     await move(page, 'e8', 'h8', 'black');
-    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(correctBanner(page)).toContainText('Correct!');
     await expect(boardCell(page, 'g8', 'black')).toHaveAttribute('aria-label', 'g8: Black King');
     await expect(boardCell(page, 'f8', 'black')).toHaveAttribute('aria-label', 'f8: Black Rook');
     expect(await streakOf(page, B_CASTLE)).toBe(1);
@@ -306,7 +312,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
     await page.getByRole('button', { name: '💡 Hint' }).click();
     await move(page, 'd2', 'd4', 'white');
-    await expect(page.getByRole('alert')).toContainText('No streak credit');
+    await expect(correctBanner(page)).toContainText('No streak credit');
     expect(await streakOf(page, 'w:d4')).toBe(0);
     await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute('aria-valuenow', '0');
   });
@@ -318,7 +324,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await move(page, 'a2', 'a3', 'white');
     await expect(page.getByRole('alert')).toContainText('Not the repertoire move');
     await move(page, 'd2', 'd4', 'white');
-    await expect(page.getByRole('alert')).toContainText('No streak credit');
+    await expect(correctBanner(page)).toContainText('No streak credit');
     expect(await streakOf(page, 'w:d4')).toBe(0);
   });
 
@@ -339,14 +345,14 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(page.getByText(/Black plays exd5/)).toBeVisible({ timeout: 5000 });
     await move(page, 'c1', 'g5', 'white');
 
-    const banner = page.getByRole('status');
+    const banner = page.getByRole('status').filter({ hasText: 'Level 1 complete' });
     await expect(banner).toContainText('Level 1 complete (90%+)! Level 2 unlocked.');
     await expect(banner).not.toContainText('Next Level Unlocked');
     await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute('aria-valuenow', '100');
 
     await page.getByRole('button', { name: 'Next level ▶' }).click();
     await expect(page.getByText("Level 2: QGD Main Line Depth").first()).toBeVisible();
-    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Level 1 complete' })).toHaveCount(0);
   });
 
   test('Study Lines opens the active level, and Start Drill from Study carries the studied line\'s level', async ({ page }) => {
@@ -412,7 +418,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     const d4 = boardCell(page, 'd4', 'white');
     await d4.focus();
     await page.keyboard.press('Space');
-    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(correctBanner(page)).toContainText('Correct!');
     await expect(d4).toBeFocused();
     await expect(d4).toHaveAttribute('aria-label', 'd4: White Pawn');
   });
@@ -475,9 +481,53 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await move(page, 'g1', 'e2', 'white');
     await expect(page.getByText(/Black plays Re8/)).toBeVisible({ timeout: 5000 });
     await move(page, 'e1', 'g1', 'white');
-    await expect(page.getByText(/End of the book/)).toContainText('free practice');
+    await expect(page.getByText(/End of the book/)).toContainText('Pick this opening in Free practice to play past the book.');
     await expect(page.getByRole('button', { name: '💡 Hint' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '▶ Next Drill Line' })).toBeVisible();
+  });
+
+  // ── Round 4 ────────────────────────────────────────────────────────────────
+
+  test('The Learn home points to Free practice and says a hint resets a move', async ({ page }) => {
+    await gotoSetup(page);
+    await expect(trainer(page).getByText('Pick this opening in Free practice to play past the book.')).toBeVisible();
+    await expect(trainer(page).getByText(/A hint resets that move/).first()).toBeVisible();
+    // The section the messages point to exists on the same screen.
+    await expect(page.getByRole('heading', { level: 2, name: 'Free practice' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Free practice' })).toBeVisible();
+  });
+
+  test('The drill shows the hint-resets note near the level progress bar', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await expect(page.getByText(/A hint resets that move/)).toBeVisible();
+  });
+
+  test('A hint on a mastered move resets it, and the percent and unlock drop', async ({ page }) => {
+    await seed(page, allMastered(W_L1));
+    await gotoSetup(page);
+    const overall = trainer(page).getByRole('progressbar', { name: "Queen's Gambit overall progress" });
+    const before = parseInt((await overall.getAttribute('aria-valuenow')) || '0');
+    expect(before).toBeGreaterThan(0);
+    await expect(trainer(page).getByText(/Level 2 of 6/).first()).toBeVisible();
+
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await page.getByRole('button', { name: '💡 Hint' }).click();
+    expect(await streakOf(page, 'w:d4')).toBe(0);
+
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    const after = parseInt((await overall.getAttribute('aria-valuenow')) || '0');
+    expect(after).toBeLessThan(before);
+    // 4 of 5 Level 1 moves = 80% < 90%: Level 2 is locked again.
+    await expect(trainer(page).getByText(/Level 1 of 6/).first()).toBeVisible();
+  });
+
+  test('The old "Correct!" text is cleared when the opponent moves', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+    await expect(correctBanner(page)).toHaveCount(0);
   });
 
 });

@@ -24,21 +24,27 @@ use crate::repertoire::{
 /// Visible note on the Learn home and in the docs: the repertoire has one reply per position.
 pub const ONE_REPLY_NOTE: &str = "One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice.";
 
+/// Points the user at the Setup section ("Free practice") where a pack can be played past the book.
+pub const FREE_PRACTICE_POINTER: &str = "Pick this opening in Free practice to play past the book.";
+
+/// Shown near the progress bars: a hint (or a miss) on a mastered move sets its streak back to 0.
+pub const HINT_RESETS_NOTE: &str =
+    "A hint resets that move: its streak goes back to 0, so the percent and level unlocks can drop.";
+
 /// Drill message when the opponent's move `san` has no reply in the repertoire.
 pub fn off_book_message(opponent: &str, san: &str) -> String {
     format!(
         "Off the book: {opponent} played {san}, and this repertoire has no reply to it. \
-         The drill ends here. Next: go back to Setup and play this position out in free \
-         practice (\"Your priorities\" or \"Browse by what you face\")."
+         The drill ends here. Next: go back to Setup. {FREE_PRACTICE_POINTER}"
     )
 }
 
 /// Drill message when the repertoire has no opponent move after the player's last move.
 pub fn off_book_after_player_move() -> String {
-    "End of the book: the repertoire stops here, so whatever the opponent plays next is off \
-     the book. The drill ends here. Next: go back to Setup and play on in free practice \
-     (\"Your priorities\" or \"Browse by what you face\")."
-        .to_string()
+    format!(
+        "End of the book: the repertoire stops here, so whatever the opponent plays next is off \
+         the book. The drill ends here. Next: go back to Setup. {FREE_PRACTICE_POINTER}"
+    )
 }
 
 /// Number of consecutive correct answers without hints required to master a move.
@@ -1478,8 +1484,9 @@ mod drill_tests {
     fn test_off_book_messages_and_note() {
         let msg = off_book_message("White", "d4");
         assert!(msg.contains("White played d4"));
-        assert!(msg.contains("free practice"));
-        assert!(off_book_after_player_move().contains("free practice"));
+        assert!(msg.contains("Pick this opening in Free practice to play past the book."));
+        assert!(off_book_after_player_move().contains(FREE_PRACTICE_POINTER));
+        assert!(!msg.contains("Your priorities") && !msg.contains("Browse by what you face"));
         assert!(ONE_REPLY_NOTE.starts_with("One reply per position."));
         assert!(ONE_REPLY_NOTE.contains("Grunfeld"));
         assert!(ONE_REPLY_NOTE.contains("Benko"));
@@ -1499,6 +1506,49 @@ mod drill_tests {
         for name in ["Albin", "Symmetrical", "Baltic", "Chigorin"] {
             assert!(levels[4].description.contains(name), "{name}");
         }
+    }
+
+    /// Owner decision (round 4): a hint or miss on a mastered move resets it, so percent and
+    /// level unlocks can drop. The UI says so near the progress bar (`HINT_RESETS_NOTE`).
+    #[test]
+    fn test_hint_or_miss_on_a_mastered_move_resets_it_and_can_relock() {
+        for color in [Color::White, Color::Black] {
+            let levels = levels_for_color(color);
+            let mut p = mastered_through(&levels, 1);
+            assert!(levels[0].is_complete(&p));
+            assert!(is_level_unlocked(color, 1, &p));
+            assert!(current_active_level(color, &p) >= 1);
+            let overall_before = overall_percentage(color, &p);
+
+            // One hint on one mastered move: that move is no longer mastered.
+            let first = &levels[0].node_ids[0];
+            assert!(p.is_mastered(first));
+            p.record_hint(first);
+            assert_eq!(p.streak(first), 0);
+            assert!(!p.is_mastered(first));
+            assert!(overall_percentage(color, &p) < overall_before);
+
+            // A miss does the same on another mastered move.
+            let second = &levels[0].node_ids[1];
+            p.record_failure(second);
+            assert_eq!(p.streak(second), 0);
+
+            // Hint every move of level 1: it is no longer complete, level 2 locks again and the
+            // active level drops back to 1.
+            for id in &levels[0].node_ids {
+                p.record_hint(id);
+            }
+            assert_eq!(levels[0].percentage(&p), 0);
+            assert!(!levels[0].is_complete(&p));
+            assert!(!is_level_unlocked(color, 1, &p));
+            assert_eq!(current_active_level(color, &p), 0);
+        }
+    }
+
+    /// The "a hint resets that move" note is worded as the owner asked.
+    #[test]
+    fn test_hint_resets_note_wording() {
+        assert!(HINT_RESETS_NOTE.starts_with("A hint resets that move"));
     }
 
 }

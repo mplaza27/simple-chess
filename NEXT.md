@@ -16,7 +16,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
    - `src/explorer.rs` — Lichess Explorer API client + 3-tier cache
    - `src/openings.rs` — async TSV fetch + PGN-to-moves parsing
    - `src/board.rs` — game board Leptos component
-   - `src/setup.rs` — setup screen: "Your priorities" cards, collapsible sections per `Category`, request system UI (structure in `CLAUDE.md`)
+   - `src/setup.rs` — setup screen: Learn trainer, then the "Free practice" section ("Your priorities" cards, collapsible sections per `Category`, request system UI; structure in `CLAUDE.md`)
    - `src/app.rs` — root component, phase management (Setup <-> Game)
 
 ## Current State (after Repertoire Trainer "Learn" Mode)
@@ -25,7 +25,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
   - **Repertoire Trainer ("Learn" mode)**:
     - `src/repertoire.rs`: Tree structures for White Queen's Gambit and Black Modern Defense. Every player move has a `because` thought process; every opponent reply has a `what_trying` description.
     - `src/trainer.rs`: Streak-based mastery (3 consecutive correct answers; a hinted or missed move earns no credit), disjoint curriculum levels with unlock gating (>=90%), progress calculations, the opponent-branch chooser (`choose_opponent_branch`), castling input helpers, persistence via `simple-chess.progress.v1`.
-    - `src/trainer_view.rs`: Learn cards on Setup screen, interactive Drill mode (auto-hint on a wrong move, Hint button only on the player's turn, keyboard-operable squares, level-complete banner at 90%+), and Study walkthrough mode. The home shows the note "One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice."
+    - `src/trainer_view.rs`: Learn cards on Setup screen, interactive Drill mode (auto-hint on a wrong move, Hint button only on the player's turn, keyboard-operable squares, level-complete banner at 90%+), and Study walkthrough mode. The home shows the note "One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice." A hint or miss on a mastered move resets it (owner decision; note shown under the progress bars); the off-book messages point to the "Free practice" section.
   - Basic chess, opening trainer, performance, Explorer API, rating slider
   - 6 curated opening packs from `families.rs` (4 featured: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
   - Double-move bug fixed (dual guards after each `await` in auto-play)

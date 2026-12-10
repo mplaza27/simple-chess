@@ -98,10 +98,10 @@ The 3,600+ opening browser was removed. `setup.rs` now displays curated packs fr
 gives each pack its section heading (`label()`), its colour (`player_color()`, derived — a pack has no
 colour field) and the White first move it answers (`answers()`). `Family.covers` feeds the "Covers: …" line;
 `test_covers_match_dataset` requires each term to start a name segment (split on `:` / `,`) of a real TSV line.
-Top to bottom the screen is:
+Top to bottom the screen is: the Learn trainer (`LearnHomeCards`, see below), then a `<section>` "Free practice" (h2) holding the opening picker:
 1. Opponent rating slider (`#sc-rating`, labelled "Opponent Rating").
-2. `<section>` "Your priorities" (h2): the four `priority: true` packs as prominent cards, titled "★ Name".
-3. `<section>` "Browse by what you face" (h2): one `<section>` per `Category`, each `h3 > button.sc-toggle[aria-expanded][aria-controls]`
+2. `<section>` "Your priorities" (h3): the four `priority: true` packs as prominent cards, titled "★ Name".
+3. `<section>` "Browse by what you face" (h3): one `<section>` per `Category`, each `h3 > button.sc-toggle[aria-expanded][aria-controls]`
    with the label and "N pack(s)". Sections holding a featured pack start expanded. Listed featured cards say "Featured", not "★".
    Collapsing uses `display:none`, so a collapsed card is not in the accessibility tree.
 4. `div.sc-action`: `role=status` selection summary ("Selected: X · you play Black" + description) and "▶ Start Opening".
@@ -193,7 +193,7 @@ Key constraints:
 - `↩ Undo` uses `opacity:0.4` in style (not `disabled` attr) — check `toHaveAttribute('style', /opacity:0\.4/)`
 - Two-phase WASM load: heading appears first, then TSV data loads — `gotoSetup()` waits for hidden `[data-loaded="true"]` marker
 - No visible opening list — data loads invisibly for pack random picker only (a failed load shows an alert, see above)
-- Auto-play delay is 500 ms + optional Explorer HTTP — use 8 s timeout on turn-change assertions
+- Auto-play delay is 500 ms + optional Explorer HTTP — use 8 s timeout on turn-change assertions (free play only; the trainer drill uses 450 ms and no Explorer, see the trainer notes)
 - `boardCell(page, sq)` helper in `helpers.ts` converts algebraic notation to grid cell locator
 
 ---
@@ -205,7 +205,10 @@ Key constraints:
 - `trainer_view.rs`: UI components for Learn home cards on setup screen (`LearnHomeCards`), interactive drill board (`TrainerDrillScreen`), and study walkthrough (`TrainerStudyScreen`).
   - The drill's 64 squares are created once and styled reactively, so keyboard focus survives a move (Enter/Space play a square). The grid style must keep the literal `grid-template-columns:repeat(8,` and each square must be a direct child `div` (the e2e `boardCell` helper relies on both). Squares are >= 44px; below ~375px wide the board scrolls sideways.
   - Opponent auto-play keeps the double-move guards (generation counter checked after the `TimeoutFuture`, plus a `turn() == color` re-check). Never remove them. It also checks an `alive` flag cleared in `on_cleanup` (and reads the generation with `try_get_untracked`), so leaving the drill with an opponent move pending never touches disposed signals (that used to panic in wasm).
-  - One reply per position: the Learn home shows `ONE_REPLY_NOTE` ("One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice."). The drill ends with `off_book_message` (names the opponent move that has no reply) or `off_book_after_player_move` (the book stops after the player's last move). The drill only plays book moves, so these show when the book itself ends, not when a real opponent deviates.
+  - The drill's auto-play delay is 450 ms and there is NO async lookup after it (no Explorer HTTP in the trainer), so there is exactly one `await` (the `TimeoutFuture`) and one guard point after it. Do not add a second `await` (the second guard from the free-play notes only applies to `lookup_explorer`); if one is ever added, re-check `alive`, the generation and `turn() == color` after it.
+  - One reply per position: the Learn home shows `ONE_REPLY_NOTE` ("One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice.") and `FREE_PRACTICE_POINTER` ("Pick this opening in Free practice to play past the book."). The drill ends with `off_book_message` (names the opponent move that has no reply) or `off_book_after_player_move` (the book stops after the player's last move); both point to the Setup section "Free practice". The drill only plays book moves, so these show when the book itself ends, not when a real opponent deviates.
+  - A hint (or a miss) on an already mastered move resets its streak to 0 (owner decision), so the percent and a level unlock can drop. `HINT_RESETS_NOTE` ("A hint resets that move: ...") is shown under the progress bars on the Learn cards and in the drill; `test_hint_or_miss_on_a_mastered_move_resets_it_and_can_relock` pins it.
+  - Feedback banners: a correct move uses `role="status"`, a wrong move/hint uses `role="alert"`; the feedback is cleared when the opponent's move is played. If an opponent book move cannot be applied, the drill stops with a message and a "Back to Learn" button.
   - Both colour cards come from one `rep_card` function. Level count is `levels.len()`, not a literal.
 - `examples/dump_repertoire.rs`: `cargo run --example dump_repertoire > .agents/repertoire-lines.md` prints every line, every `because`/`what_trying` text and the levels.
 - Persistence: Stored as a serde_json string (serde was already a dependency) in localStorage under key `'simple-chess.progress.v1'`. Deserialization gracefully falls back to empty defaults on missing or corrupt data.
