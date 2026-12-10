@@ -21,6 +21,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shakmaty::{Color, Role, Square};
 
+use crate::board::FONT;
 use crate::game::{GameState, Outcome};
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
 use crate::setup::random_index;
@@ -32,11 +33,9 @@ use crate::trainer::{
     off_book_message, overall_percentage, reset_progress, save_progress, Attempt, Progress,
     FREE_PRACTICE_POINTER, HINT_RESETS_NOTE, ONE_REPLY_NOTE, no_player_move_message,
 };
-use crate::tutorial_view::{tutorial_seed_progress, TourEvent, TutorialCtl, SANDBOX_NOTE};
 
 // ── Palette constants ───────────────────────────────────────────────────────
 const PANEL: &str = "#2a1a12";
-const FEATURED_BG: &str = "#3a2216";
 const BORDER: &str = "#6b3a2a";
 const ACCENT: &str = "#c9a96e";
 const TEXT: &str = "#f0d9b5";
@@ -49,13 +48,22 @@ const HINT_FROM: &str = "#7b61ff";
 const HINT_TO: &str = "#a599ff";
 const LAST_MOVE_FROM: &str = "#d9be8c";
 const LAST_MOVE_TO: &str = "#e3caa1";
-const FONT: &str = "'Courier New', monospace";
 
 /// Focus rings and disabled look for the trainer's controls (rendered on every trainer screen).
 const TRAINER_CSS: &str = "\
 .sc-btn:focus-visible,.sc-select:focus-visible{outline:3px solid #f6f669;outline-offset:2px;}\
 .sc-sq:focus-visible{outline:3px solid #f6f669;outline-offset:-3px;}\
 .sc-btn:disabled{opacity:0.45;cursor:not-allowed;}";
+
+/// The one button look of every trainer screen (same family as "Start Opening" on the setup
+/// screen): primary = filled brown with a gold edge, otherwise a quiet outline.
+fn btn_style(primary: bool) -> String {
+    let (bg, fg, edge) = if primary { (BTN_BG, TEXT, ACCENT) } else { ("transparent", ACCENT, BORDER) };
+    format!(
+        "background:{bg};color:{fg};border:1px solid {edge};padding:0.4rem 1rem;min-height:44px;\
+         font-size:0.85rem;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;"
+    )
+}
 
 /// Each board square is at least 44px; below ~375px of viewport the board scrolls sideways
 /// instead of shrinking the squares under the 44px tap-target minimum.
@@ -152,24 +160,28 @@ where
         view! {
             <div
                 data-tour=if color == Color::White { "learn-white" } else { "learn-black" }
-                style=format!("background:{FEATURED_BG};border:2px solid {BORDER};border-radius:8px;padding:1.1rem;display:flex;flex-direction:column;gap:0.8rem;")
+                style=format!("background:{PANEL};border:1px solid {BORDER};padding:0.8rem 1rem;display:flex;flex-direction:column;gap:0.6rem;")
             >
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;">
                     <div>
-                        <span style=format!("display:inline-block;background:{ACCENT};color:#1a0e0a;font-size:0.75rem;font-weight:bold;padding:0.2rem 0.5rem;border-radius:4px;text-transform:uppercase;margin-bottom:0.4rem;")>
+                        <span style=format!("display:block;color:{MUTED};font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.2rem;")>
                             {badge}
                         </span>
-                        <h3 style=format!("margin:0;color:{TEXT};font-size:1.15rem;font-family:{FONT};")>
+                        <h3 style=format!("margin:0;color:{ACCENT};font-size:0.95rem;font-weight:bold;font-family:{FONT};")>
                             {heading}
                         </h3>
                     </div>
-                    <span style=format!("font-size:1.3rem;font-weight:bold;color:{ACCENT};font-family:{FONT};")>
+                    <span style=format!("font-size:0.9rem;font-weight:bold;color:{TEXT};font-family:{FONT};white-space:nowrap;margin-left:0.6rem;")>
                         {format!("{pct}% overall")}
                     </span>
                 </div>
 
-                <p style=format!("margin:0;color:{MUTED};font-size:0.85rem;")>{blurb}</p>
+                <p style=format!("margin:0;color:{TEXT};font-size:0.8rem;opacity:0.85;")>{blurb}</p>
 
+                <div
+                    data-tour=if color == Color::White { "progress-white" } else { "progress-black" }
+                    style="display:flex;flex-direction:column;gap:0.6rem;"
+                >
                 // Progress Bar
                 <div>
                     <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:0.3rem;">
@@ -186,13 +198,13 @@ where
                         aria-valuemin="0"
                         aria-valuemax="100"
                         aria-label=bar_label
-                        style=format!("background:#1a0e0a;height:12px;border-radius:6px;overflow:hidden;border:1px solid {BORDER};")
+                        style=format!("background:#1a0e0a;height:10px;overflow:hidden;border:1px solid {BORDER};")
                     >
                         <div style=format!("background:{ACCENT};height:100%;width:{pct}%;transition:width 0.3s ease;") />
                     </div>
                     <p
                         class="sc-hint-resets-note"
-                        style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.75rem;")
+                        style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.7rem;")
                     >
                         {HINT_RESETS_NOTE}
                     </p>
@@ -223,20 +235,20 @@ where
                         }
                     }).collect_view()}
                 </div>
+                </div>
 
                 // Buttons
                 <div style="display:flex;gap:0.6rem;margin-top:auto;flex-wrap:wrap;">
                     <button
                         class="sc-btn"
-                        data-tour=if color == Color::White { "white-drill" } else { "black-drill" }
-                        style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1rem;border-radius:6px;font-weight:bold;cursor:pointer;flex:1;min-height:44px;font-size:0.95rem;")
+                        style=format!("{}flex:1;", btn_style(true))
                         on:click=move |_| drill_sv.with_value(|cb| cb(color, active_idx))
                     >
                         "▶ Continue Drill"
                     </button>
                     <button
                         class="sc-btn"
-                        style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 0.8rem;border-radius:6px;cursor:pointer;min-height:44px;font-size:0.85rem;")
+                        style=btn_style(false)
                         on:click=move |_| study_sv.with_value(|cb| cb(color, first_line_for_level(color, active_idx)))
                     >
                         "📖 Study Lines"
@@ -255,12 +267,8 @@ pub fn LearnHomeCards(
     on_start_study: impl Fn(Color, usize) + 'static + Copy,
 ) -> impl IntoView {
     let show_reset_confirm = RwSignal::new(false);
-    let tour = use_context::<TutorialCtl>();
 
     let handle_reset = move || {
-        if tour.as_ref().map_or(false, |t| t.is_active()) {
-            return;
-        }
         reset_progress();
         progress.set(Progress::default());
         show_reset_confirm.set(false);
@@ -274,26 +282,26 @@ pub fn LearnHomeCards(
         <section
             aria-label="Repertoire Trainer"
             style=format!(
-                "background:{PANEL};border:2px solid {ACCENT};border-radius:12px;padding:1.2rem;margin-bottom:1.5rem;"
+                "width:100%;"
             )
         >
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.4rem 0.8rem;margin-bottom:0.6rem;">
                 <div>
-                    <h2 style=format!("margin:0 0 0.2rem 0;color:{ACCENT};font-size:1.25rem;font-weight:bold;font-family:{FONT};")>
+                    <h2 style=format!("margin:0 0 0.3rem 0;color:{ACCENT};font-size:0.85rem;font-weight:bold;letter-spacing:0.1em;text-transform:uppercase;font-family:{FONT};")>
                         "★ Repertoire Trainer"
                     </h2>
-                    <p style=format!("margin:0;color:{TEXT};font-size:0.85rem;opacity:0.9;")>
+                    <p style=format!("margin:0;color:{TEXT};font-size:0.8rem;opacity:0.9;")>
                         "Master one opening for White and one for Black with repeated practice & explanations."
                     </p>
                     <p
                         id="sc-one-reply-note"
-                        style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.8rem;")
+                        style=format!("margin:0.2rem 0 0 0;color:{MUTED};font-size:0.72rem;")
                     >
                         {ONE_REPLY_NOTE}
                     </p>
                     <p
                         id="sc-free-practice-pointer"
-                        style=format!("margin:0.3rem 0 0 0;color:{MUTED};font-size:0.8rem;")
+                        style=format!("margin:0.2rem 0 0 0;color:{MUTED};font-size:0.72rem;")
                     >
                         {FREE_PRACTICE_POINTER}
                     </p>
@@ -302,18 +310,18 @@ pub fn LearnHomeCards(
                     {move || {
                         if show_reset_confirm.get() {
                             view! {
-                                <div style="display:flex;align-items:center;gap:0.5rem;background:#3a1818;padding:0.4rem 0.8rem;border-radius:6px;border:1px solid #c92a2a;">
+                                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.5rem;">
                                     <span style="color:#ff8a8a;font-size:0.85rem;">"Reset all progress?"</span>
                                     <button
                                         class="sc-btn"
-                                        style="background:#c92a2a;color:#fff;border:none;padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer;font-weight:bold;min-height:44px;"
+                                        style="background:#c92a2a;color:#fff;border:none;padding:0.3rem 0.8rem;cursor:pointer;font-weight:bold;min-height:44px;"
                                         on:click=move |_| handle_reset()
                                     >
                                         "Yes, Reset"
                                     </button>
                                     <button
                                         class="sc-btn"
-                                        style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer;min-height:44px;")
+                                        style=btn_style(false)
                                         on:click=move |_| show_reset_confirm.set(false)
                                     >
                                         "Cancel"
@@ -324,13 +332,8 @@ pub fn LearnHomeCards(
                             view! {
                                 <button
                                     class="sc-btn"
-                                    style=format!("background:transparent;color:{MUTED};border:1px solid {BORDER};padding:0.4rem 0.8rem;border-radius:6px;cursor:pointer;font-size:0.8rem;min-height:44px;")
-                                    on:click=move |_| {
-                                        if tour.as_ref().map_or(false, |t| t.is_active()) {
-                                            return;
-                                        }
-                                        show_reset_confirm.set(true);
-                                    }
+                                    style=format!("background:transparent;color:{MUTED};border:0;text-decoration:underline;padding:0.4rem 0.2rem;cursor:pointer;font-size:0.8rem;min-height:44px;")
+                                    on:click=move |_| show_reset_confirm.set(true)
                                 >
                                     "↺ Reset progress"
                                 </button>
@@ -340,7 +343,7 @@ pub fn LearnHomeCards(
                 </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:1rem;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr));gap:0.75rem;">
                 {rep_card(Color::White, progress, drill_sv, study_sv)}
                 {rep_card(Color::Black, progress, drill_sv, study_sv)}
             </div>
@@ -356,24 +359,12 @@ pub fn TrainerDrillScreen(
     color: Color,
     level_idx: usize,
     on_back: impl Fn() + 'static + Copy,
-    /// The guided tour's practice drill: starts from `tutorial_seed_progress()`, never writes
-    /// localStorage, and reports moves, misses and hints to the tour.
-    #[prop(optional)]
-    sandbox: bool,
 ) -> impl IntoView {
     let rep = StoredValue::new(repertoire_for_color(color));
     let levels = StoredValue::new(levels_for_color(color));
     let level_count = levels.with_value(|lvls| lvls.len());
     let active_lvl_idx = RwSignal::new(level_idx.min(level_count.saturating_sub(1)));
-    let progress = RwSignal::new(if sandbox { tutorial_seed_progress() } else { load_progress() });
-    let tour = if sandbox { use_context::<TutorialCtl>() } else { None };
-    let tell_tour = move |event: TourEvent| {
-        if let Some(t) = tour {
-            t.notify(event);
-        }
-    };
-    // The sandbox never stores anything (returns "saved" so no warning shows).
-    let persist = move |p: &Progress| sandbox || save_progress(p);
+    let progress = RwSignal::new(load_progress());
 
     // Game state signals
     let game = RwSignal::new(GameState::new());
@@ -481,10 +472,8 @@ pub fn TrainerDrillScreen(
         }
 
         // Pick among the level's unmastered branches (weighted to the lowest streaks, random
-        // tie-break; no branch is ever starved). In the tutorial sandbox, always pick branch 0 (deterministic 1...d5 / 2...e6).
-        let chosen = if sandbox {
-            candidates[0].clone()
-        } else {
+        // tie-break; no branch is ever starved).
+        let chosen = {
             let p = progress.get_untracked();
             let roll = random_index(1_000_000) as u32;
             let idx = levels
@@ -547,7 +536,7 @@ pub fn TrainerDrillScreen(
         });
     });
 
-    // Plays the repertoire move `target` for the player (a correct click, or the tour's Next).
+    // Plays the repertoire move `target` for the player (a correct click).
     let play_correct = move |state: GameState, target: RepertoireNode| {
         let mut g = state;
         g.apply_move(target.from, target.to);
@@ -565,7 +554,7 @@ pub fn TrainerDrillScreen(
         attempt.set(att);
         let completed = levels
             .with_value(|l| level_just_completed(l, cur_lvl, &target.id, &before, &p));
-        save_failed.set(!persist(&p));
+        save_failed.set(!save_progress(&p));
         progress.set(p);
 
         selected.set(None);
@@ -612,7 +601,6 @@ pub fn TrainerDrillScreen(
                 )
             }));
         }
-        tell_tour(TourEvent::MovePlayed);
     };
 
     // Handle user square clicks / key presses
@@ -678,7 +666,7 @@ pub fn TrainerDrillScreen(
             let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
             att.wrong_gated(&mut p, &target.id, creditable);
             attempt.set(att);
-            save_failed.set(!persist(&p));
+            save_failed.set(!save_progress(&p));
             progress.set(p);
 
             feedback_msg.set(Some((
@@ -688,7 +676,6 @@ pub fn TrainerDrillScreen(
                     target.san, target.because
                 ),
             )));
-            tell_tour(TourEvent::WrongMove);
         }
     };
 
@@ -710,7 +697,7 @@ pub fn TrainerDrillScreen(
             let creditable = levels.with_value(|l| is_node_creditable_in(l, &target.id, &p));
             att.hint_gated(&mut p, &target.id, creditable);
             attempt.set(att);
-            save_failed.set(!persist(&p));
+            save_failed.set(!save_progress(&p));
             progress.set(p);
             feedback_msg.set(Some((
                 false,
@@ -719,41 +706,10 @@ pub fn TrainerDrillScreen(
                     target.san, target.because
                 ),
             )));
-            tell_tour(TourEvent::HintUsed);
         } else {
             end_line_without_move();
         }
     };
-
-    // The tour's Next button on a move step plays the highlighted move for the user.
-    if let Some(t) = tour {
-        Effect::new(move |prev: Option<u32>| {
-            let n = t.autoplay.get();
-            if prev.is_some_and(|p| p != n) {
-                let state = game.get_untracked();
-                if state.turn() == color
-                    && state.outcome() == Outcome::InProgress
-                    && !line_complete.get_untracked()
-                {
-                    if let Some(target) = target_for(current_node.get_untracked()) {
-                        play_correct(state, target);
-                    }
-                }
-            }
-            n
-        });
-
-        // Track when opponent reply is pending to disable the tour Next button and debounce.
-        Effect::new(move |_| {
-            let state = game.get();
-            let complete = line_complete.get();
-            let is_busy = state.outcome() == Outcome::InProgress && !complete && state.turn() != color;
-            t.busy.set(is_busy);
-        });
-        on_cleanup(move || {
-            t.busy.set(false);
-        });
-    }
 
     // Hint squares (from, to): only on the player's turn.
     let hint_squares = Memo::new(move |_| {
@@ -799,20 +755,6 @@ pub fn TrainerDrillScreen(
                     class="sc-sq"
                     role="button"
                     tabindex="0"
-                    data-sq=if sandbox { Some(sq.to_string()) } else { None }
-                    data-tour=move || {
-                        if !sandbox {
-                            return None;
-                        }
-                        let (from, to) = hint_squares.get();
-                        if from == Some(sq) {
-                            Some("next-from")
-                        } else if to == Some(sq) {
-                            Some("next-to")
-                        } else {
-                            None
-                        }
-                    }
                     aria-label=move || format!(
                         "{}: {}",
                         sq,
@@ -851,18 +793,18 @@ pub fn TrainerDrillScreen(
 
     view! {
         <style>{TRAINER_CSS}</style>
-        <div style="max-width:800px;margin:0 auto;padding:0.5rem;">
+        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;color:{TEXT};font-family:{FONT};")>
             // Header bar
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
                 <button
                     class="sc-btn"
-                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                    style=btn_style(false)
                     on:click=move |_| on_back()
                 >
                     "← Back to Setup"
                 </button>
                 <div style="text-align:right;">
-                    <h1 style=format!("margin:0;color:{ACCENT};font-size:1.2rem;font-family:{FONT};")>
+                    <h1 style=format!("margin:0;color:{ACCENT};font-size:1.1rem;letter-spacing:0.1em;text-transform:uppercase;font-family:{FONT};")>
                         {if color == Color::White { "White: Queen's Gambit" } else { "Black: Modern Defense" }}
                     </h1>
                     <span style=format!("color:{MUTED};font-size:0.85rem;")>
@@ -873,16 +815,6 @@ pub fn TrainerDrillScreen(
                     </span>
                 </div>
             </div>
-
-            // Tour practice drill: say plainly that nothing is saved.
-            {sandbox.then(|| view! {
-                <p
-                    class="sc-sandbox-note"
-                    style=format!("margin:0 0 0.8rem 0;padding:0.5rem 0.8rem;border:1px dashed {ACCENT};color:{ACCENT};font-size:0.9rem;")
-                >
-                    {SANDBOX_NOTE}
-                </p>
-            })}
 
             // Level Progress Header
             {move || {
@@ -895,7 +827,7 @@ pub fn TrainerDrillScreen(
                     let total = lvl.total_nodes();
 
                     view! {
-                        <div data-tour="level-bar" style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:0.8rem 1rem;margin-bottom:1rem;")>
+                        <div style="margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:0.4rem;">
                                 <span style=format!("color:{TEXT};font-weight:bold;")>
                                     {format!("{}: {}/{} moves mastered", lvl.title, mastered, total)}
@@ -910,7 +842,7 @@ pub fn TrainerDrillScreen(
                                 aria-valuemin="0"
                                 aria-valuemax="100"
                                 aria-label="Level progress"
-                                style=format!("background:#1a0e0a;height:10px;border-radius:5px;overflow:hidden;border:1px solid {BORDER};")
+                                style=format!("background:#1a0e0a;height:10px;overflow:hidden;border:1px solid {BORDER};")
                             >
                                 <div style=format!("background:{ACCENT};height:100%;width:{lvl_pct}%;transition:width 0.3s ease;") />
                             </div>
@@ -931,14 +863,14 @@ pub fn TrainerDrillScreen(
                     view! {
                         <div
                             role="status"
-                            style="background:#1b4332;color:#d8f3dc;border:2px solid #52b788;padding:1rem;border-radius:8px;margin-bottom:1rem;text-align:center;font-weight:bold;font-size:1.05rem;"
+                            style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.8rem 1rem;margin-bottom:0.8rem;text-align:center;font-weight:bold;font-size:0.95rem;"
                         >
                             <div>{msg}</div>
                             <div style="display:flex;gap:0.6rem;justify-content:center;flex-wrap:wrap;margin-top:0.6rem;">
                                 {has_next.then(|| view! {
                                     <button
                                         class="sc-btn"
-                                        style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                                        style=btn_style(true)
                                         on:click=move |_| {
                                             active_lvl_idx.update(|i| *i += 1);
                                             reset_drill();
@@ -949,7 +881,7 @@ pub fn TrainerDrillScreen(
                                 })}
                                 <button
                                     class="sc-btn"
-                                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;min-height:44px;")
+                                    style=btn_style(false)
                                     on:click=move |_| level_celebration.set(None)
                                 >
                                     "Keep practising"
@@ -964,7 +896,7 @@ pub fn TrainerDrillScreen(
             {move || {
                 opponent_msg.get().map(|msg| {
                     view! {
-                        <div style=format!("background:#2a1f18;color:{MUTED};border-left:4px solid {ACCENT};padding:0.6rem 0.9rem;border-radius:4px;margin-bottom:0.8rem;font-size:0.85rem;")>
+                        <div style=format!("background:#2a1f18;color:{MUTED};border-left:2px solid {ACCENT};padding:0.4rem 0.8rem;margin-bottom:0.8rem;font-size:0.85rem;")>
                             {msg}
                         </div>
                     }
@@ -976,12 +908,12 @@ pub fn TrainerDrillScreen(
                 apply_failed.get().then(|| view! {
                     <div
                         role="alert"
-                        style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;display:flex;gap:0.8rem;align-items:center;flex-wrap:wrap;"
+                        style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;margin-bottom:0.8rem;font-size:0.9rem;display:flex;gap:0.8rem;align-items:center;flex-wrap:wrap;"
                     >
                         <span>"⚠ The drill could not continue."</span>
                         <button
                             class="sc-btn"
-                            style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                            style=btn_style(true)
                             on:click=move |_| back_sv.with_value(|cb| cb())
                         >
                             "Back to Learn"
@@ -997,7 +929,7 @@ pub fn TrainerDrillScreen(
                 {move || {
                     feedback_msg.get().filter(|(is_ok, _)| *is_ok).map(|(_, msg)| {
                         view! {
-                            <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
+                            <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.7rem 1rem;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
                                 {msg}
                             </div>
                         }
@@ -1008,7 +940,7 @@ pub fn TrainerDrillScreen(
                 {move || {
                     feedback_msg.get().filter(|(is_ok, _)| !*is_ok).map(|(_, msg)| {
                         view! {
-                            <div style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;border-radius:6px;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
+                            <div style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
                                 {msg}
                             </div>
                         }
@@ -1029,8 +961,8 @@ pub fn TrainerDrillScreen(
             }}
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
-            <div data-tour="board" style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
-                <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
+            <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
+                <div style=format!("width:fit-content;margin:0 auto;border:6px solid {BORDER};overflow:hidden;box-shadow:0 0 24px rgba(0,0,0,0.8);")>
                     <div style=GRID_STYLE>
                         {squares}
                     </div>
@@ -1041,8 +973,7 @@ pub fn TrainerDrillScreen(
             <div style="display:flex;gap:0.8rem;justify-content:center;flex-wrap:wrap;align-items:center;">
                 <button
                     class="sc-btn"
-                    data-tour="hint-btn"
-                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                    style=btn_style(false)
                     disabled=move || {
                         game.with(|g| g.turn() != color || g.outcome() != Outcome::InProgress)
                             || line_complete.get()
@@ -1053,7 +984,7 @@ pub fn TrainerDrillScreen(
                 </button>
                 <button
                     class="sc-btn"
-                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;min-height:44px;")
+                    style=btn_style(false)
                     on:click=move |_| reset_drill()
                 >
                     "↺ Restart Line"
@@ -1064,7 +995,7 @@ pub fn TrainerDrillScreen(
                         view! {
                             <button
                                 class="sc-btn"
-                                style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                                style=btn_style(true)
                                 on:click=move |_| reset_drill()
                             >
                                 "▶ Next Drill Line"
@@ -1149,25 +1080,25 @@ pub fn TrainerStudyScreen(
 
     view! {
         <style>{TRAINER_CSS}</style>
-        <div style="max-width:800px;margin:0 auto;padding:0.5rem;">
+        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;color:{TEXT};font-family:{FONT};")>
             // Header bar
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
                 <button
                     class="sc-btn"
-                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                    style=btn_style(false)
                     on:click=move |_| on_back()
                 >
                     "← Back to Setup"
                 </button>
                 <div>
-                    <h1 style=format!("margin:0;color:{ACCENT};font-size:1.2rem;font-family:{FONT};")>
+                    <h1 style=format!("margin:0;color:{ACCENT};font-size:1.1rem;letter-spacing:0.1em;text-transform:uppercase;font-family:{FONT};")>
                         {format!("Study: {}", rep.with_value(|r| r.name))}
                     </h1>
                 </div>
             </div>
 
             // Line Selector
-            <div style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:0.8rem 1rem;margin-bottom:1rem;")>
+            <div style="margin-bottom:0.8rem;">
                 <label
                     for="study-line"
                     style=format!("display:block;color:{TEXT};font-size:0.85rem;margin-bottom:0.4rem;font-weight:bold;")
@@ -1177,7 +1108,7 @@ pub fn TrainerStudyScreen(
                 <select
                     id="study-line"
                     class="sc-select"
-                    style=format!("background:#1a0e0a;color:{TEXT};border:1px solid {BORDER};padding:0.5rem;border-radius:4px;width:100%;min-height:44px;font-family:{FONT};font-size:0.9rem;")
+                    style=format!("background:#1a0e0a;color:{TEXT};border:1px solid {BORDER};padding:0.5rem;width:100%;min-height:44px;font-family:{FONT};font-size:0.9rem;")
                     on:change=move |ev| {
                         let val: usize = event_target_value(&ev).parse().unwrap_or(0);
                         active_line_idx.set(val);
@@ -1207,7 +1138,7 @@ pub fn TrainerStudyScreen(
 
                     if cur_step == 0 {
                         view! {
-                            <div style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:1rem;margin-bottom:1rem;")>
+                            <div style=format!("border-top:1px solid {BORDER};padding:0.6rem 0 0 0;margin-bottom:0.8rem;")>
                                 <h2 style=format!("margin:0 0 0.3rem 0;color:{ACCENT};font-size:1.05rem;")>
                                     "Starting Position"
                                 </h2>
@@ -1224,12 +1155,12 @@ pub fn TrainerStudyScreen(
                         let ply_label = if ply % 2 == 1 { format!("{move_num}. {}", node.san) } else { format!("{move_num}... {}", node.san) };
 
                         view! {
-                            <div style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:1rem;margin-bottom:1rem;")>
+                            <div style=format!("border-top:1px solid {BORDER};padding:0.6rem 0 0 0;margin-bottom:0.8rem;")>
                                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
                                     <h2 style=format!("margin:0;color:{ACCENT};font-weight:bold;font-size:1.1rem;font-family:{FONT};")>
                                         {ply_label}
                                     </h2>
-                                    <span style=format!("font-size:0.8rem;background:{BORDER};color:{TEXT};padding:0.2rem 0.5rem;border-radius:4px;")>
+                                    <span style=format!("font-size:0.8rem;background:{BORDER};color:{TEXT};padding:0.2rem 0.5rem;")>
                                         {if is_player { "Your Move" } else { "Opponent Reply" }}
                                     </span>
                                 </div>
@@ -1250,7 +1181,7 @@ pub fn TrainerStudyScreen(
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
             <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
-                <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
+                <div style=format!("width:fit-content;margin:0 auto;border:6px solid {BORDER};overflow:hidden;box-shadow:0 0 24px rgba(0,0,0,0.8);")>
                     <div style=GRID_STYLE>
                         {study_squares_view}
                     </div>
@@ -1261,7 +1192,7 @@ pub fn TrainerStudyScreen(
             <div style="display:flex;gap:0.8rem;justify-content:center;flex-wrap:wrap;align-items:center;">
                 <button
                     class="sc-btn"
-                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                    style=btn_style(false)
                     disabled=move || step.get() == 0
                     on:click=move |_| step.update(|s| *s = s.saturating_sub(1))
                 >
@@ -1280,7 +1211,7 @@ pub fn TrainerStudyScreen(
 
                 <button
                     class="sc-btn"
-                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                    style=btn_style(false)
                     disabled=move || {
                         let l_idx = active_line_idx.get();
                         all_lines.with_value(|lines| {
@@ -1294,7 +1225,7 @@ pub fn TrainerStudyScreen(
 
                 <button
                     class="sc-btn"
-                    style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                    style=btn_style(true)
                     on:click=move |_| {
                         // Carry the studied line's level (never a locked one) into the drill.
                         let p = load_progress();

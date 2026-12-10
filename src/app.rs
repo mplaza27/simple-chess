@@ -22,14 +22,12 @@
 use leptos::prelude::*;
 use shakmaty::Color;
 
-use crate::board::ChessBoard;
+use crate::board::{ChessBoard, FONT};
 use crate::families::GroupKey;
 use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
 use crate::trainer_view::{TrainerDrillScreen, TrainerStudyScreen};
-use crate::tutorial_view::{
-    tutorial_seen, Screen, TourEvent, TutorialCtl, TutorialOverlay, STEPS,
-};
+use crate::tutorial_view::{tutorial_seen, TutorialCtl, TutorialOverlay};
 
 /// The phases the app can be in.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,7 +61,7 @@ pub fn App() -> impl IntoView {
     let game_gen     = RwSignal::new(0u32);
 
     // ── Guided tutorial (see tutorial_view.rs) ─────────────────────────────
-    // Shared with SetupScreen (How it works button, request guard) and the sandbox drill.
+    // Shared with SetupScreen (the "How it works" button).
     let tour = TutorialCtl::new();
     provide_context(tour);
 
@@ -74,44 +72,10 @@ pub fn App() -> impl IntoView {
         }
     });
 
-    // Follow the tour between screens: a drill step opens the sandbox drill, a landing-page
-    // step leaves it. Re-entering the drill from a drill step never happens (see back_target).
-    Effect::new(move |_| {
-        if !tour.active.get() {
-            return;
-        }
-        match STEPS[tour.step.get().min(STEPS.len() - 1)].screen {
-            Screen::Drill => {
-                if !matches!(phase.get_untracked(), AppPhase::TrainerDrill { .. }) {
-                    tour.sandbox_drill.set(true);
-                    phase.set(AppPhase::TrainerDrill { color: Color::White, level_idx: 0 });
-                }
-            }
-            Screen::Setup => {
-                if tour.sandbox_drill.get_untracked() {
-                    tour.sandbox_drill.set(false);
-                    phase.set(AppPhase::Setup);
-                }
-            }
-        }
-    });
-
-    // Skipping or finishing while the sandbox drill is open returns to the landing page.
-    Effect::new(move |_| {
-        if !tour.active.get() && tour.sandbox_drill.get_untracked() {
-            tour.sandbox_drill.set(false);
-            phase.set(AppPhase::Setup);
-        }
-    });
-
     // ── Phase-switching callbacks ──────────────────────────────────────────
 
     // Called by SetupScreen when user clicks "Start Opening".
     let on_start = move |color: Color, opening: Opening, r: u16, entries: Vec<OpeningEntry>, idx: usize, group: GroupKey| {
-        // The tour only walks through the White drill; everything else waits until it is closed.
-        if tour.is_active() {
-            return;
-        }
         player_color.set(color);
         chosen_op.set(Some(opening));
         rating.set(r);
@@ -124,31 +88,16 @@ pub fn App() -> impl IntoView {
 
     // Called by ChessBoard or Trainer when user clicks "← Setup" / "← Back".
     let on_back = move || {
-        // The tour decides when to leave its sandbox drill (Back / Skip in the tour card).
-        if tour.is_active() {
-            return;
-        }
         phase.set(AppPhase::Setup);
     };
 
     // Called when user clicks "Continue Drill" on a repertoire card.
     let on_start_drill = move |color: Color, level_idx: usize| {
-        if tour.is_active() {
-            // During the tour this press only moves the tour on (the tour opens its own sandbox
-            // drill). On the last step it also ends the tour and starts the real drill below.
-            tour.notify(TourEvent::DrillOpened);
-            if tour.is_active() {
-                return;
-            }
-        }
         phase.set(AppPhase::TrainerDrill { color, level_idx });
     };
 
     // Called when user clicks "Study Lines" on a repertoire card.
     let on_start_study = move |color: Color, line_idx: usize| {
-        if tour.is_active() {
-            return;
-        }
         phase.set(AppPhase::TrainerStudy { color, line_idx });
     };
 
@@ -175,8 +124,16 @@ pub fn App() -> impl IntoView {
     };
 
     // ── Conditional rendering ──────────────────────────────────────────────
+    // One typeface everywhere: buttons and inputs inherit it instead of the browser default.
+    let global_css = format!(
+        "html,body{{font-family:{FONT};}}button,input,select,textarea{{font-family:inherit;}}"
+    );
+    // While the tour is open the page behind it is `inert` (no clicks, no focus): the tour
+    // card sits outside this wrapper, so it stays usable.
     view! {
+        <style>{global_css}</style>
         <TutorialOverlay ctl=tour />
+        <div inert=move || tour.active.get()>
         {move || {
             match phase.get() {
                 AppPhase::Setup => view! {
@@ -204,13 +161,11 @@ pub fn App() -> impl IntoView {
                 },
 
                 AppPhase::TrainerDrill { color, level_idx } => {
-                    let sandbox = tour.sandbox_drill.get_untracked();
                     view! {
                         <TrainerDrillScreen
                             color=color
                             level_idx=level_idx
                             on_back=on_back
-                            sandbox=sandbox
                         />
                     }.into_any()
                 },
@@ -227,5 +182,6 @@ pub fn App() -> impl IntoView {
                 },
             }
         }}
+        </div>
     }
 }
