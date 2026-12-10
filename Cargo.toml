@@ -75,8 +75,12 @@ gloo-storage = "0.3"
 # js-sys — raw JS API bindings. Used for Math.random() in weighted move selection.
 js-sys = "0.3"
 
-# web-sys — browser API bindings. Used for optional debug logging via console.
-web-sys = { version = "0.3", features = ["console"] }
+# web-sys — browser API bindings. Used for optional debug logging via console, and by the
+# guided tutorial (tutorial_view.rs) to measure/scroll elements and read localStorage.
+web-sys = { version = "0.3", features = [
+    "console", "Window", "Document", "Element", "DomRect", "Node", "NodeList",
+    "HtmlElement", "Storage", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior",
+] }
 
 # ── Build profiles ───────────────────────────────────────────────────────────
 

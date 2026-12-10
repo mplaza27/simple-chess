@@ -32,6 +32,7 @@ use crate::families::{
 use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
 use crate::trainer::load_progress;
 use crate::trainer_view::LearnHomeCards;
+use crate::tutorial_view::{TourEvent, TutorialCtl, HOW_IT_WORKS_LABEL, REQUEST_PREVIEW_NOTE};
 
 #[cfg(target_arch = "wasm32")]
 use js_sys;
@@ -135,6 +136,8 @@ enum RequestStatus {
     Success,
     RateLimited,
     QueueClosed,
+    /// The guided tour is open: the press was acknowledged but nothing was sent.
+    TourPreview,
     Error(String),
 }
 
@@ -147,6 +150,8 @@ struct SetupState {
     search_text: RwSignal<String>,
     /// Start was pressed but the pack had no loadable line.
     start_failed: RwSignal<bool>,
+    /// The guided tour (tutorial_view.rs); it must never cause a request to be sent.
+    tour: TutorialCtl,
 }
 
 /// Selects a pack and resets everything that belonged to the previous choice.
@@ -243,6 +248,7 @@ pub fn SetupScreen(
         show_custom:    RwSignal::new(false),
         search_text:    RwSignal::new(String::new()),
         start_failed:   RwSignal::new(false),
+        tour:           expect_context::<TutorialCtl>(),
     };
     let rating      = RwSignal::new(1600u16);
     let custom_text = RwSignal::new(String::new());
@@ -272,6 +278,11 @@ pub fn SetupScreen(
 
     // ── Request submission handler ──────────────────────────────────────────
     let do_submit_request = move |name: String| {
+        // The tour explains the request form but never sends anything.
+        if state.tour.is_active() {
+            state.request_status.set(RequestStatus::TourPreview);
+            return;
+        }
         if !REQUESTS_OPEN || FORMSPREE_ENDPOINT.is_none() {
             state.request_status.set(RequestStatus::QueueClosed);
             return;
@@ -294,6 +305,15 @@ pub fn SetupScreen(
         });
     };
 
+    // The preview message belongs to the tour: drop it when the tour closes.
+    Effect::new(move |_| {
+        if !state.tour.active.get()
+            && state.request_status.get_untracked() == RequestStatus::TourPreview
+        {
+            state.request_status.set(RequestStatus::Idle);
+        }
+    });
+
     // ── View ────────────────────────────────────────────────────────────────
     view! {
         <style>{SETUP_CSS}</style>
@@ -304,14 +324,27 @@ pub fn SetupScreen(
              min-height:100vh; padding:var(--sc-gutter); gap:1.25rem; color:{TEXT};"
         )>
 
-            // ── Title ───────────────────────────────────────────────────────
-            <h1 style=format!("color:{ACCENT}; letter-spacing:0.15em; font-size:1.6rem; \
-                               text-transform:uppercase; margin:0; text-align:center;")>
-                "♟ Simple Chess ♟"
-            </h1>
-            <p style=format!("color:{ACCENT}; font-size:0.85rem; margin:0;")>
-                "Opening Trainer"
-            </p>
+            // ── Title + "How it works" (the tour's first spotlight) ────────
+            <div
+                data-tour="title"
+                style="display:flex; flex-direction:column; align-items:center; gap:1.25rem;"
+            >
+                <h1 style=format!("color:{ACCENT}; letter-spacing:0.15em; font-size:1.6rem; \
+                                   text-transform:uppercase; margin:0; text-align:center;")>
+                    "♟ Simple Chess ♟"
+                </h1>
+                <p style=format!("color:{ACCENT}; font-size:0.85rem; margin:0;")>
+                    "Opening Trainer"
+                </p>
+                <button
+                    type="button"
+                    class="sc-howto"
+                    data-tour="how-it-works"
+                    on:click=move |_| state.tour.start()
+                >
+                    {HOW_IT_WORKS_LABEL}
+                </button>
+            </div>
 
             // ── Opening data status (loading / failed) ──────────────────────
             <Suspense fallback=move || view! {
@@ -397,7 +430,7 @@ pub fn SetupScreen(
                 </div>
 
                 // ── Your priorities (featured packs) ────────────────────────────
-                <section aria-labelledby="sc-priorities" style=panel_style()>
+                <section aria-labelledby="sc-priorities" data-tour="packs" style=panel_style()>
                     <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
                     <div style=card_grid_style(170)>
                         {families().into_iter().filter(|f| f.priority)
@@ -472,7 +505,7 @@ pub fn SetupScreen(
             </div>
 
             // ── Request an Opening section ──────────────────────────────────
-            <div style=format!("display:flex; flex-direction:column; gap:0.5rem; \
+            <div data-tour="request" style=format!("display:flex; flex-direction:column; gap:0.5rem; \
                                 width:100%; max-width:{PAGE_MAX_WIDTH};")>
                 <h2 style=heading_style()>"Request an Opening"</h2>
 
@@ -692,7 +725,10 @@ fn pack_card(family: Family, state: SetupState, prominent: bool) -> impl IntoVie
             class="sc-card"
             aria-pressed=move || if is_selected() { "true" } else { "false" }
             style=move || card_style(is_selected(), prominent)
-            on:click=move |_| select_pack(state, key)
+            on:click=move |_| {
+                select_pack(state, key);
+                state.tour.notify(TourEvent::PackTapped);
+            }
         >
             <span style=format!("display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; \
                                  color:{ACCENT}; font-size:{name_size}; font-weight:bold;")>
@@ -821,6 +857,13 @@ fn request_panel_view(
             view! {
                 <p style=format!("color:{MUTED}; margin:0;")>
                     "Requests are temporarily closed — check back later."
+                </p>
+            }.into_any()
+        }
+        RequestStatus::TourPreview => {
+            view! {
+                <p role="status" style=format!("color:{ACCENT}; margin:0;")>
+                    {REQUEST_PREVIEW_NOTE}
                 </p>
             }.into_any()
         }
