@@ -16,29 +16,35 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
    - `src/explorer.rs` — Lichess Explorer API client + 3-tier cache
    - `src/openings.rs` — async TSV fetch + PGN-to-moves parsing
    - `src/board.rs` — game board Leptos component
-   - `src/setup.rs` — setup screen: "Your priorities" cards, collapsible sections per `Category`, request system UI (structure in `CLAUDE.md`)
+   - `src/setup.rs` — setup screen: Learn trainer, then the "Free practice" section ("Your priorities" cards, collapsible sections per `Category`, request system UI; structure in `CLAUDE.md`)
    - `src/app.rs` — root component, phase management (Setup <-> Game)
 
-## Current State (after Phase 8 — Curated Packs + Request System)
+## Current State (after Repertoire Trainer "Learn" Mode)
 
-- **Phases 1–5 + Phase 8 complete and working.**
+- **Repertoire Trainer (Learn mode) and Opening Trainer are implemented and covered by tests** (see `.agents/HANDOFF.md`).
+  - **Repertoire Trainer ("Learn" mode)**:
+    - `src/repertoire.rs`: Tree structures for White Queen's Gambit and Black Modern Defense. Every player move has a `because` thought process; every opponent reply has a `what_trying` description.
+    - `src/trainer.rs`: Streak-based mastery (3 consecutive correct answers; a hinted or missed move earns no credit), disjoint curriculum levels with transitive unlock gating (>=90%), progress calculations, the opponent-branch chooser (`choose_opponent_branch`), castling input helpers, persistence via `simple-chess.progress.v1`.
+    - `src/trainer_view.rs`: Learn cards on Setup screen, interactive Drill mode (auto-hint on a wrong move, Hint button only on the player's turn, keyboard-operable squares, level-complete banner at 90%+), and Study walkthrough mode. The home shows the note "One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice." A hint or miss on a mastered move resets it (owner decision; note shown under the progress bars); the off-book messages point to the "Free practice" section.
+    - **Lines to double-check on the Lichess explorer**:
+      - *Not independently verified*: Modern Defense `4.Be3 a6 5.Qd2 Nd7 6.O-O-O b5` (150 Attack) and `4.Bc4 Nf6 5.Qe2 O-O` (vs 6.e5).
+      - *Web-confirmed* (Wikipedia, Chess.com, 365chess): Albin Counter-Gambit `5.g3 Be6 6.Nbd2 Qd7 7.Bg2` and Pirc Classical `6...c6`.
   - Basic chess, opening trainer, performance, Explorer API, rating slider
   - 6 curated opening packs from `families.rs` (4 featured: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
   - Double-move bug fixed (dual guards after each `await` in auto-play)
-  - **Phase 8**: 3,600+ opening browser removed. Curated list of opening
-    groups (6 playable packs, 5 requestable) with search autocomplete. Request system
-    via Formspree (rate-limited 2/week via localStorage). `SelectedEntry::Single` removed.
-- **51 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
-  - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout (selectors in `helpers.ts`)
-  - `navigation.spec.ts` — 7 tests (transitions, headers, round-trips)
-  - `game-screen.spec.ts` — 15 tests (board, buttons, hint square highlights)
-  - `openings.spec.ts` — 10 tests (QG + MD move sequences via featured packs, undo, deviation)
-- **36 Rust unit tests pass** (`~/.cargo/bin/cargo test`)
+- **214 Playwright E2E tests pass** (`cd e2e && npx playwright test`)
+  - `trainer.spec.ts` (28 tests) — Learn home cards, drill with wrong move rejection + hint, Black flipped drill, level gating, transitive unlocking, percent rise + reload persistence, study mode, reset progress, castling in the drill (king target and rook click), Hint disabled on the opponent's turn, no credit after a hint or a miss, level-mastered banner + Next level, Study -> Drill level link, 44px squares at 390px, heading levels, keyboard play, the one-reply note, leaving the drill with a move pending (no page error), end-of-book message
+  - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout
+  - `navigation.spec.ts` — transitions, headers, round-trips
+  - `game-screen.spec.ts` — board, buttons, hint square highlights, drill/practice modes, after-book advice
+  - `openings.spec.ts` — QG, MD, Pirc, KID, Italian, Caro-Kann move sequences, undo, deviation
+  - `theory.spec.ts` — Why cards, opening ideas, after-book advice
+- **118 Rust unit tests pass** (`PATH="$HOME/.cargo/bin:$PATH" cargo test`)
 - **Python venv** at `venv/` (created with `--without-pip`; stdlib-only scripts)
 - **App runs** at `localhost:8080` via `python3 serve.py`
-- Build: `~/.cargo/bin/trunk build --release`
+- Build: `PATH="$PATH:$HOME/.cargo/bin" trunk build --release`
 
-## What to Build Next: Phase 6 — Training Modes
+## What to Build Next
 
 ### PRD Section 11 — Training Modes
 - **Drill mode**: check book move *before* applying to game state. Wrong move →
@@ -110,4 +116,6 @@ source venv/bin/activate
 python3 scripts/fetch_explorer_cache.py
 ```
 Script uses 1.5 s delay + exponential backoff (5 s → 10 s → 20 s → 40 s) on 429s.
+Takes ~15–20 min for full 288 calls.
+ponential backoff (5 s → 10 s → 20 s → 40 s) on 429s.
 Takes ~15–20 min for full 288 calls.

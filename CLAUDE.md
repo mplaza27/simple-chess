@@ -98,10 +98,10 @@ The 3,600+ opening browser was removed. `setup.rs` now displays curated packs fr
 gives each pack its section heading (`label()`), its colour (`player_color()`, derived — a pack has no
 colour field) and the White first move it answers (`answers()`). `Family.covers` feeds the "Covers: …" line;
 `test_covers_match_dataset` requires each term to start a name segment (split on `:` / `,`) of a real TSV line.
-Top to bottom the screen is:
+Top to bottom the screen is: the Learn trainer (`LearnHomeCards`, see below), then a `<section>` "Free practice" (h2) holding the opening picker:
 1. Opponent rating slider (`#sc-rating`, labelled "Opponent Rating").
-2. `<section>` "Your priorities" (h2): the four `priority: true` packs as prominent cards, titled "★ Name".
-3. `<section>` "Browse by what you face" (h2): one `<section>` per `Category`, each `h3 > button.sc-toggle[aria-expanded][aria-controls]`
+2. `<section>` "Your priorities" (h3): the four `priority: true` packs as prominent cards, titled "★ Name".
+3. `<section>` "Browse by what you face" (h3): one `<section>` per `Category`, each `h4 > button.sc-toggle[aria-expanded][aria-controls]`
    with the label and "N pack(s)". Sections holding a featured pack start expanded. Listed featured cards say "Featured", not "★".
    Collapsing uses `display:none`, so a collapsed card is not in the accessibility tree.
 4. `div.sc-action`: `role=status` selection summary ("Selected: X · you play Black" + description) and "▶ Start Opening".
@@ -193,8 +193,28 @@ Key constraints:
 - `↩ Undo` uses `opacity:0.4` in style (not `disabled` attr) — check `toHaveAttribute('style', /opacity:0\.4/)`
 - Two-phase WASM load: heading appears first, then TSV data loads — `gotoSetup()` waits for hidden `[data-loaded="true"]` marker
 - No visible opening list — data loads invisibly for pack random picker only (a failed load shows an alert, see above)
-- Auto-play delay is 500 ms + optional Explorer HTTP — use 8 s timeout on turn-change assertions
+- Auto-play delay is 500 ms + optional Explorer HTTP — use 8 s timeout on turn-change assertions (free play only; the trainer drill uses 450 ms and no Explorer, see the trainer notes)
 - `boardCell(page, sq)` helper in `helpers.ts` converts algebraic notation to grid cell locator
+
+---
+
+## Repertoire Trainer ("Learn" Mode)
+
+- `repertoire.rs`: Pure data and tree structures for the two curated repertoires (White Queen's Gambit, Black Modern Defense). Every player move has a `because` thought process; every opponent move has a `what_trying` description.
+- `trainer.rs`: Pure engine logic: disjoint levels (a move belongs to the first level that claims it), streak-based mastery (3 consecutive correct answers with no hint and no miss on that move; a hinted or missed move never earns credit, tracked by `Attempt`), unlock gating (>=90% mastered in a level, transitive across all prior levels: level `n` is unlocked iff every level `0..n` is complete; a drop in an earlier level re-locks subsequent levels; a locked level neither credits nor penalises: `Attempt::{hint,wrong,correct}_gated(.., creditable)` leave the streak and missed flag untouched, `Progress::record_uncredited_correct` only bumps the accuracy counters), `choose_opponent_branch` (the drill's opponent reply: among branches holding unmastered nodes of an unlocked level, the active level first, then weak nodes of earlier unlocked levels, weighted toward the lowest streaks, random tie-break, no branch starved; a re-locked level's branches are never chosen over a drillable one), castling input helpers (shakmaty reports castling as king square -> **rook** square, so the drill accepts king -> g/c file or king -> rook), and `drill_level_for_line` / `first_line_for_level` (Study -> Drill links). The drill stops before a move that is not offered (`is_node_offered`: a later level, or a level that is locked right now) so locked levels earn no credit and lose nothing; `level_just_completed` makes the "Level N complete" banner fire only for the level being drilled. The `*_in(levels, ..)` helpers (`is_level_unlocked_in`, `is_node_creditable_in`) take the drill's cached level list instead of rebuilding the tree. `save_progress` returns false when localStorage refuses; the drill then shows a small non-blocking note. Progress JSON uses `#[serde(default)]`: missing or unknown fields (e.g. the old `active_level_*`) still load.
+- `trainer_view.rs`: UI components for Learn home cards on setup screen (`LearnHomeCards`), interactive drill board (`TrainerDrillScreen`), and study walkthrough (`TrainerStudyScreen`).
+  - The drill's 64 squares are created once and styled reactively, so keyboard focus survives a move (Enter/Space play a square). The grid style must keep the literal `grid-template-columns:repeat(8,` and each square must be a direct child `div` (the e2e `boardCell` helper relies on both). Squares are >= 44px; below ~375px wide the board scrolls sideways.
+  - Opponent auto-play keeps the double-move guards (generation counter checked after the `TimeoutFuture`, plus a `turn() == color` re-check). Never remove them. It also checks an `alive` flag cleared in `on_cleanup` (and reads the generation with `try_get_untracked`), so leaving the drill with an opponent move pending never touches disposed signals (that used to panic in wasm).
+  - The drill's auto-play delay is 450 ms and there is NO async lookup after it (no Explorer HTTP in the trainer), so there is exactly one `await` (the `TimeoutFuture`) and one guard point after it. Do not add a second `await` (the second guard from the free-play notes only applies to `lookup_explorer`); if one is ever added, re-check `alive`, the generation and `turn() == color` after it.
+  - One reply per position: the Learn home shows `ONE_REPLY_NOTE` ("One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice.") and `FREE_PRACTICE_POINTER` ("Pick this opening in Free practice to play past the book."). The drill ends with `off_book_message` (names the opponent move that has no reply) or `off_book_after_player_move` (the book stops after the player's last move); both point to the Setup section "Free practice". The drill only plays book moves, so these show when the book itself ends, not when a real opponent deviates.
+  - A hint (or a miss) on an already mastered move resets its streak to 0 (owner decision), so the percent and a level unlock can drop. `HINT_RESETS_NOTE` ("A hint resets that move: ...") is shown under the progress bars on the Learn cards and in the drill; `test_hint_or_miss_on_a_mastered_move_resets_it_and_can_relock` pins it.
+  - Feedback banners: two persistent, separate live regions (`role="status"` for a correct move, `role="alert"` for a wrong move/hint) that only swap their text, never nested inside another live region; the feedback is cleared when the opponent's move is played. If an opponent book move cannot be applied, the drill stops with a message and a "Back to Learn" button.
+  - Both colour cards come from one `rep_card` function. Level count is `levels.len()`, not a literal.
+- `examples/dump_repertoire.rs`: `cargo run --example dump_repertoire > .agents/repertoire-lines.md` prints every line, every `because`/`what_trying` text and the levels.
+- Persistence: Stored as a serde_json string (serde was already a dependency) in localStorage under key `'simple-chess.progress.v1'`. Deserialization gracefully falls back to empty defaults on missing or corrupt data.
+- **Lines to double-check on the Lichess explorer**:
+  - *Not independently verified*: Modern Defense `4.Be3 a6 5.Qd2 Nd7 6.O-O-O b5` (150 Attack) and `4.Bc4 Nf6 5.Qe2 O-O` (vs 6.e5).
+  - *Web-confirmed* (Wikipedia, Chess.com, 365chess): Albin Counter-Gambit `5.g3 Be6 6.Nbd2 Qd7 7.Bg2` and Pirc Classical `6...c6`.
 
 ---
 
@@ -205,7 +225,13 @@ game.rs (pure logic, no UI)
   ↑ called by
 board.rs (Leptos UI component)
   ↑ mounted by
-app.rs (phase manager: Setup ↔ Game)
+app.rs (phase manager: Setup ↔ Game ↔ TrainerDrill ↔ TrainerStudy)
+
+repertoire.rs (pure opening tree data & thoughts)
+  ↑ used by
+trainer.rs (streak-based mastery engine, opponent-branch chooser, curriculum logic)
+  ↑ rendered through
+trainer_view.rs (Learn cards, Drill screen, Study walkthrough)
 
 theory.rs (pure opening theory content)
   ↑ shown through

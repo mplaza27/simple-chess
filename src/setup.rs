@@ -2,7 +2,7 @@
 //!
 //! The first thing the user sees. Lets them choose:
 //! 1. Opponent rating level (800–2500) for Explorer move weighting
-//! 2. An opening pack, shown two ways from the same `families.rs` data:
+//! 2. An opening pack for **Free practice**, shown two ways from the same `families.rs` data:
 //!    - **Your priorities**: the featured packs as prominent cards
 //!    - **Browse by what you face**: collapsible sections, one per `Category`
 //!      ("Play as White", "Defend vs 1.e4", …), each listing its packs
@@ -30,6 +30,8 @@ use crate::families::{
     GroupKey,
 };
 use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
+use crate::trainer::load_progress;
+use crate::trainer_view::LearnHomeCards;
 
 #[cfg(target_arch = "wasm32")]
 use js_sys;
@@ -224,6 +226,8 @@ async fn submit_opening_request(_name: String) -> Result<(), String> {
 #[component]
 pub fn SetupScreen(
     on_start: impl Fn(Color, Opening, u16, Vec<OpeningEntry>, usize, GroupKey) + 'static,
+    on_start_drill: impl Fn(Color, usize) + 'static + Copy,
+    on_start_study: impl Fn(Color, usize) + 'static + Copy,
 ) -> impl IntoView {
 
     // ── Async load (needed for the random variation picker) ──────────────────
@@ -242,6 +246,7 @@ pub fn SetupScreen(
     };
     let rating      = RwSignal::new(1600u16);
     let custom_text = RwSignal::new(String::new());
+    let progress    = RwSignal::new(load_progress());
 
     // ── Action handlers ─────────────────────────────────────────────────────
     let start_opening = move || {
@@ -334,52 +339,80 @@ pub fn SetupScreen(
                 })}
             </Suspense>
 
-            // ── Rating slider ───────────────────────────────────────────────
-            <div style=panel_style()>
-                <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
-                                                      letter-spacing:0.1em; text-transform:uppercase;")>
-                    "Opponent Rating"
-                </label>
-                <div style="display:flex; align-items:center; gap:1rem; width:100%;">
-                    <span style=format!("color:{MUTED}; font-size:0.75rem;")>"800"</span>
-                    <input
-                        id="sc-rating"
-                        class="sc-field"
-                        type="range"
-                        min="800"
-                        max="2500"
-                        step="100"
-                        prop:value=move || rating.get().to_string()
-                        style=format!("flex:1; min-height:44px; accent-color:{ACCENT};")
-                        on:input=move |e| {
-                            if let Ok(v) = event_target_value(&e).parse::<u16>() {
-                                rating.set(v);
-                            }
-                        }
-                    />
-                    <span style=format!("color:{MUTED}; font-size:0.75rem;")>"2500"</span>
-                </div>
-                <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
-                    {move || format!("{}", rating.get())}
-                </span>
+            // ── Repertoire Trainer (Learn Mode) ─────────────────────────────
+            <div style=format!("width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                <LearnHomeCards
+                    progress=progress
+                    on_start_drill=on_start_drill
+                    on_start_study=on_start_study
+                />
             </div>
 
-            // ── Your priorities (featured packs) ────────────────────────────
-            <section aria-labelledby="sc-priorities" style=panel_style()>
-                <h2 id="sc-priorities" style=heading_style()>"Your priorities"</h2>
-                <div style=card_grid_style(170)>
-                    {families().into_iter().filter(|f| f.priority)
-                        .map(|f| pack_card(f, state, true))
-                        .collect_view()}
+            // ── Free practice: pick any opening pack and play it out ───────
+            <section
+                aria-labelledby="sc-free-practice"
+                style="display:flex; flex-direction:column; align-items:center; \
+                       gap:1.25rem; width:100%;"
+            >
+                <div style=format!("width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                    <h2 id="sc-free-practice" style=format!(
+                        "color:{ACCENT}; font-size:1.25rem; font-weight:bold; margin:0 0 0.2rem 0;"
+                    )>
+                        "Free practice"
+                    </h2>
+                    <p style=format!("color:{MUTED}; font-size:0.85rem; margin:0;")>
+                        "Pick any opening below and play it against the computer, \
+                         including the opening you drilled above once the book ends."
+                    </p>
                 </div>
-            </section>
 
-            // ── Hierarchy: what the player faces ────────────────────────────
-            <section aria-labelledby="sc-browse" style=panel_style()>
-                <h2 id="sc-browse" style=heading_style()>"Browse by what you face"</h2>
-                {Category::ALL.into_iter()
-                    .map(|c| category_section(c, state))
-                    .collect_view()}
+                // ── Rating slider ───────────────────────────────────────────────
+                <div style=panel_style()>
+                    <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
+                                                          letter-spacing:0.1em; text-transform:uppercase;")>
+                        "Opponent Rating"
+                    </label>
+                    <div style="display:flex; align-items:center; gap:1rem; width:100%;">
+                        <span style=format!("color:{MUTED}; font-size:0.75rem;")>"800"</span>
+                        <input
+                            id="sc-rating"
+                            class="sc-field"
+                            type="range"
+                            min="800"
+                            max="2500"
+                            step="100"
+                            prop:value=move || rating.get().to_string()
+                            style=format!("flex:1; min-height:44px; accent-color:{ACCENT};")
+                            on:input=move |e| {
+                                if let Ok(v) = event_target_value(&e).parse::<u16>() {
+                                    rating.set(v);
+                                }
+                            }
+                        />
+                        <span style=format!("color:{MUTED}; font-size:0.75rem;")>"2500"</span>
+                    </div>
+                    <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
+                        {move || format!("{}", rating.get())}
+                    </span>
+                </div>
+
+                // ── Your priorities (featured packs) ────────────────────────────
+                <section aria-labelledby="sc-priorities" style=panel_style()>
+                    <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
+                    <div style=card_grid_style(170)>
+                        {families().into_iter().filter(|f| f.priority)
+                            .map(|f| pack_card(f, state, true))
+                            .collect_view()}
+                    </div>
+                </section>
+
+                // ── Hierarchy: what the player faces ────────────────────────────
+                <section aria-labelledby="sc-browse" style=panel_style()>
+                    <h3 id="sc-browse" style=heading_style()>"Browse by what you face"</h3>
+                    {Category::ALL.into_iter()
+                        .map(|c| category_section(c, state))
+                        .collect_view()}
+                </section>
             </section>
 
             // ── Error alert (in normal flow above the action bar) ───────────
@@ -695,7 +728,7 @@ fn category_section(category: Category, state: SetupState) -> impl IntoView {
 
     view! {
         <section aria-labelledby=label_id.clone() style="margin-top:0.5rem;">
-            <h3 style="margin:0;">
+            <h4 style="margin:0;">
                 <button
                     type="button"
                     class="sc-toggle"
@@ -716,7 +749,7 @@ fn category_section(category: Category, state: SetupState) -> impl IntoView {
                         {format!("{count} pack{}", if count == 1 { "" } else { "s" })}
                     </span>
                 </button>
-            </h3>
+            </h4>
             <div
                 id=body_id.clone()
                 style=move || if expanded.get() {

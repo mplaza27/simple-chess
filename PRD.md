@@ -56,6 +56,7 @@ Shown on first load and after "Back to Setup" is pressed.
 1. **Side selector**: White | Black toggle buttons.
    - Determines which side the human controls and sets board orientation.
 2. **Available Opening Packs**: six curated packs defined in `src/families.rs` (single source of truth with `Category` taxonomy: `VsE4`, `VsD4`, `Versatile`, `WhiteRepertoire`), shown as a hierarchy grouped by what the player faces:
+   - Both lists sit under the section heading **Free practice** (opening picker; the Learn trainer is above it).
    - **Your priorities** row (`priority: true`): Queen's Gambit (White), Modern Defense (Black), Pirc Defense (Black), King's Indian Defense (Black).
    - **Browse by what you face**: four collapsible sections with counts, expanded when they hold a featured pack: Play as White (Queen's Gambit, Italian Game), Defend vs 1.e4 (Pirc Defense, Caro-Kann Defense), Defend vs 1.d4 (King's Indian Defense), Versatile (Modern Defense).
    - Click a card to select; "▶ Start Opening" becomes enabled (a sticky bottom bar on phones).
@@ -345,5 +346,23 @@ simple-chess/
     ├── setup.rs      Setup screen component
     ├── board.rs      Game board component
     ├── explorer.rs   Lichess Explorer API client + cache
+    ├── repertoire.rs Repertoire trees (Queen's Gambit, Modern Defense)
+    ├── trainer.rs    Levels, mastery, opponent-branch chooser, castling input
+    ├── trainer_view.rs  Learn cards, drill screen, study screen
     └── app.rs        Root component + phase management
 ```
+
+---
+
+## 17. Repertoire Trainer ("Learn" Mode)
+
+- Master ONE opening for White (Queen's Gambit) and ONE for Black (Modern Defense).
+- **Levels**: six levels per repertoire. Levels are disjoint: a player move belongs to the first level that claims it. Unlocking is transitive: level `n` is unlocked only while EVERY earlier level (`1..n-1`) has >= 90% of its moves mastered. If an earlier level drops below 90% (a hint or miss resets a move), all later levels lock again. A locked level neither credits nor penalises: a correct move, a hint or a miss on one of its moves leaves its streak unchanged, and the drill does not offer its moves.
+- **Mastery**: a move is mastered after 3 consecutive correct answers with no hint and no miss on that move. A wrong move or a hint resets the streak to 0, and the correct move played after a hint or a miss earns no credit. Repetition is streak-based only: there is no time-based scheduling.
+- **Thought process**: every player move has a `because` explanation; every opponent move has a `what_trying` description.
+- **Drill**: interactive board. The opponent's reply is chosen among the branches that hold unmastered moves of an unlocked level (the active level first, then weak moves left behind in earlier unlocked levels), weighted toward the lowest streaks with a random tie-break; no branch is starved, and a re-locked level's branches are never chosen over a drillable one. The drill stops before a move that belongs to a later level or to a level that is locked right now (it says so), so locked levels earn no credit and lose nothing. The "Level N complete" banner fires only for the level being drilled, on the move that completes it. If the browser refuses to store the progress, a small non-blocking note says so. Wrong moves snap back and show a hint. The Hint button works only on the player's turn. Castling is entered by clicking the king and then the g/c-file square or the rook. Squares work from the keyboard (Enter / Space). When a level is complete (90%+ of its moves mastered) a banner offers "Next level" (the last level says it completes the repertoire). When the book ends (no opponent move, or no reply to the opponent's move) the drill ends (it names the opponent move that has no reply); it tells the user to go back to Setup and pick the opening in Free practice to play past the book. If an opponent book move cannot be applied, the drill stops with a message and a "Back to Learn" button.
+- **Study**: move-by-move walkthrough of every line of one repertoire, with thought annotations. "Study Lines" on the home card opens the first line of the active level. "Start Drill" opens the drill at the studied line's level, never a locked one.
+- **Persistence**: progress is stored in localStorage under `simple-chess.progress.v1`. Missing or unknown fields load as defaults; corrupt JSON falls back to an empty progress.
+- **One reply per position** (shown on the Learn home): "One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice." The Learn home adds "Pick this opening in Free practice to play past the book." and the drill's off-book messages end with the same sentence.
+- **A hint resets that move** (owner decision): a hint or a miss on an already mastered move sets its streak back to 0, so the percent and level unlocks can drop. Shown as a note under the progress bars ("A hint resets that move: its streak goes back to 0, so the percent and level unlocks can drop.").
+- **Not built**: time-based review scheduling, mastery dots per move, lines for every Black defence (e.g. Grünfeld, Benko, 3...c5 and 3...d5 sidelines are follow-ups).

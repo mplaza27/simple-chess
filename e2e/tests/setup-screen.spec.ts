@@ -21,6 +21,7 @@ test.describe('Initial state', () => {
 
     await expect(page.getByRole('heading', { name: '♟ Simple Chess ♟' })).toBeVisible();
     await expect(page.getByText('Opening Trainer')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Free practice' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your priorities' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Browse by what you face' })).toBeVisible();
     await expect(START(page)).toBeVisible();
@@ -446,8 +447,8 @@ test.describe('Accessibility', () => {
 
   test('section headings are real headings wrapping a button with aria-expanded', async ({ page }) => {
     await gotoSetup(page);
-    await expect(page.locator('h3 > button[aria-expanded]')).toHaveCount(4);
-    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3); // priorities, browse, request
+    await expect(page.locator('h4 > button[aria-expanded]')).toHaveCount(4);
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3); // repertoire trainer, free practice, request
   });
 
   test('keyboard: Tab reaches a card, focus ring is visible, Enter selects it', async ({ page }) => {
@@ -487,7 +488,7 @@ test.describe('Accessibility', () => {
 async function expectTapTargets(page: Page) {
   const targets = [
     ...await page.locator('button[aria-pressed]').all(),
-    ...await page.locator('h3 > button').all(),
+    ...await page.locator('h4 > button').all(),
     START(page),
     SEARCH(page),
   ];
@@ -540,13 +541,15 @@ test.describe('Phone layout (375px)', () => {
     await gotoSetup(page);
     const qg = PACKS.find(p => p.name === "Queen's Gambit")!;
     const card = packCard(prioritiesRegion(page), qg.name);
-    // The card is already on screen, so tapping it needs no scroll.
+    // The Learn trainer sits above "Free practice", so bring the card on screen first; tapping it
+    // must then not scroll the page.
+    await card.scrollIntoViewIfNeeded();
     await expect(card).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const scrollBefore = await page.evaluate(() => window.scrollY);
 
     await card.click();
 
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
     await expect(START(page)).toBeEnabled();
     await expect(START(page)).toBeInViewport({ ratio: 1 });
     const summary = page.getByText("Selected: Queen's Gambit · you play White");
