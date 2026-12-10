@@ -36,7 +36,7 @@ pub mod theory_view;
 /// Repertoire trainer data and opening trees.
 pub mod repertoire;
 
-/// Repertoire trainer engine and spaced repetition logic.
+/// Repertoire trainer engine: levels, streak-based mastery, opponent-branch chooser.
 pub mod trainer;
 
 /// Repertoire trainer UI views: Learn cards, drill screen, study mode.

@@ -2,14 +2,16 @@
 //!
 //! Provides the UI for:
 //! 1. **Learn Home Cards**: Repertoire cards for Queen's Gambit (White) and Modern Defense (Black)
-//!    with percentage progress bars, level labels, streak/star indicators, and action buttons.
-//! 2. **Drill Screen**: Interactive drill board that auto-plays opponent moves, gives green feedback
-//!    and thought process on correct moves, automatically snaps back and displays hints on wrong moves,
-//!    tracks spaced-repetition streaks, and shows level completion celebrations.
-//! 3. **Study Screen** ("Walk me through it"): Step-by-step interactive walkthrough of all repertoire
-//!    lines with full thought-process explanations and opponent branch selection.
+//!    with percentage progress bars, level labels, level stars, and action buttons.
+//! 2. **Drill Screen**: Interactive drill board. The opponent's replies are auto-played (branch
+//!    chosen by `choose_opponent_branch`), correct moves give green feedback and the thought
+//!    process, wrong moves snap back and show the hint. A hinted or missed move never earns
+//!    streak credit. The drill stops before moves that belong to a still-locked level.
+//! 3. **Study Screen** ("Walk me through it"): Step-by-step walkthrough of every repertoire line
+//!    with the thought process of each move.
 //!
-//! Responsive retro brown styling, accessible tap targets (>= 44px), ARIA progressbars and labels.
+//! Responsive retro brown styling, tap targets >= 44px (board squares included), keyboard-operable
+//! squares (Enter / Space), ARIA progressbars and labels.
 
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -18,9 +20,12 @@ use shakmaty::{Color, Role, Square};
 
 use crate::game::{GameState, Outcome};
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
+use crate::setup::random_index;
 use crate::trainer::{
-    current_active_level, extract_lines, is_level_unlocked, levels_for_color, load_progress,
-    overall_percentage, reset_progress, save_progress, Progress,
+    choose_opponent_branch, click_matches_node, current_active_level, display_targets, display_to,
+    drill_level_for_line, expected_player_node, extract_lines, first_line_for_level,
+    is_beyond_level, is_level_unlocked, levels_for_color, load_progress, normalize_castle_target,
+    overall_percentage, reset_progress, save_progress, Attempt, Progress,
 };
 
 // ── Palette constants ───────────────────────────────────────────────────────
@@ -39,6 +44,16 @@ const HINT_TO: &str = "#a599ff";
 const LAST_MOVE_FROM: &str = "#d9be8c";
 const LAST_MOVE_TO: &str = "#e3caa1";
 const FONT: &str = "'Courier New', monospace";
+
+/// Focus rings and disabled look for the trainer's controls (rendered on every trainer screen).
+const TRAINER_CSS: &str = "\
+.sc-btn:focus-visible,.sc-select:focus-visible{outline:3px solid #f6f669;outline-offset:2px;}\
+.sc-sq:focus-visible{outline:3px solid #f6f669;outline-offset:-3px;}\
+.sc-btn:disabled{opacity:0.45;cursor:not-allowed;}";
+
+/// Each board square is at least 44px; below ~375px of viewport the board scrolls sideways
+/// instead of shrinking the squares under the 44px tap-target minimum.
+const GRID_STYLE: &str = "display:grid;grid-template-columns:repeat(8, clamp(44px, 11vw, 56px));grid-template-rows:repeat(8, clamp(44px, 11vw, 56px));";
 
 fn piece_glyph(color: Color, role: Role) -> &'static str {
     match (color, role) {
@@ -64,12 +79,157 @@ fn coords_to_sq(file: u8, rank: u8) -> Square {
     )
 }
 
-fn sq_file_rank(sq: Square) -> (u8, u8) {
-    let idx = sq as u8;
-    (idx % 8, idx / 8)
+/// Display order (file, rank) of the 64 squares, from the viewpoint of `color`.
+fn display_order(color: Color) -> Vec<(u8, u8)> {
+    let ranks: Vec<u8> = if color == Color::White {
+        (0u8..8).rev().collect()
+    } else {
+        (0u8..8).collect()
+    };
+    let files: Vec<u8> = if color == Color::White {
+        (0u8..8).collect()
+    } else {
+        (0u8..8).rev().collect()
+    };
+    ranks
+        .iter()
+        .flat_map(|&r| files.iter().map(move |&f| (f, r)))
+        .collect()
+}
+
+fn is_light_square(file: u8, rank: u8) -> bool {
+    (file + rank) % 2 == 1
 }
 
 // ── 1. Learn Home Cards Component ──────────────────────────────────────────
+
+/// One repertoire card (shared by White and Black).
+fn rep_card<D, S>(
+    color: Color,
+    progress: RwSignal<Progress>,
+    drill_sv: StoredValue<D, LocalStorage>,
+    study_sv: StoredValue<S, LocalStorage>,
+) -> impl IntoView
+where
+    D: Fn(Color, usize) + 'static,
+    S: Fn(Color, usize) + 'static,
+{
+    let (badge, heading, blurb, bar_label) = if color == Color::White {
+        (
+            "White Repertoire",
+            "Play White: Queen's Gambit",
+            "1.d4 and 2.c4 setup with reliable, low-theory answers to Black's main replies.",
+            "Queen's Gambit overall progress",
+        )
+    } else {
+        (
+            "Black Repertoire",
+            "Play Black: Modern Defense",
+            "Universal ...g6, ...Bg7, ...d6 setup against 1.e4, 1.d4, 1.c4, and 1.Nf3.",
+            "Modern Defense overall progress",
+        )
+    };
+
+    move || {
+        let p = progress.get();
+        let pct = overall_percentage(color, &p);
+        let levels = levels_for_color(color);
+        let total_levels = levels.len();
+        let active_idx = current_active_level(color, &p);
+        let active_lvl = &levels[active_idx];
+        let lvl_pct = active_lvl.percentage(&p);
+        let short_title = active_lvl
+            .title
+            .split_once(": ")
+            .map_or(active_lvl.title, |(_, t)| t);
+
+        view! {
+            <div style=format!("background:{FEATURED_BG};border:2px solid {BORDER};border-radius:8px;padding:1.1rem;display:flex;flex-direction:column;gap:0.8rem;")>
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                    <div>
+                        <span style=format!("display:inline-block;background:{ACCENT};color:#1a0e0a;font-size:0.75rem;font-weight:bold;padding:0.2rem 0.5rem;border-radius:4px;text-transform:uppercase;margin-bottom:0.4rem;")>
+                            {badge}
+                        </span>
+                        <h3 style=format!("margin:0;color:{TEXT};font-size:1.15rem;font-family:{FONT};")>
+                            {heading}
+                        </h3>
+                    </div>
+                    <span style=format!("font-size:1.3rem;font-weight:bold;color:{ACCENT};font-family:{FONT};")>
+                        {format!("{pct}%")}
+                    </span>
+                </div>
+
+                <p style=format!("margin:0;color:{MUTED};font-size:0.85rem;")>{blurb}</p>
+
+                // Progress Bar
+                <div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:0.3rem;">
+                        <span style=format!("color:{TEXT};")>
+                            {format!("Level {} of {}: {}", active_idx + 1, total_levels, short_title)}
+                        </span>
+                        <span style=format!("color:{ACCENT};font-weight:bold;")>
+                            {format!("{lvl_pct}%")}
+                        </span>
+                    </div>
+                    <div
+                        role="progressbar"
+                        aria-valuenow=pct
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-label=bar_label
+                        style=format!("background:#1a0e0a;height:12px;border-radius:6px;overflow:hidden;border:1px solid {BORDER};")
+                    >
+                        <div style=format!("background:{ACCENT};height:100%;width:{pct}%;transition:width 0.3s ease;") />
+                    </div>
+                </div>
+
+                // Level star indicators
+                <div style="display:flex;gap:0.3rem;align-items:center;">
+                    {levels.iter().enumerate().map(|(idx, lvl)| {
+                        let unlocked = is_level_unlocked(color, idx, &p);
+                        let complete = lvl.is_complete(&p);
+                        let (icon, state) = if complete {
+                            ("★", "mastered")
+                        } else if unlocked {
+                            ("☆", "unlocked")
+                        } else {
+                            ("🔒", "locked")
+                        };
+                        let tint = if complete { ACCENT } else if unlocked { TEXT } else { MUTED };
+                        view! {
+                            <span
+                                role="img"
+                                aria-label=format!("{}: {}", lvl.title, state)
+                                style=format!("color:{tint};font-size:1rem;")
+                                title=lvl.title
+                            >
+                                {icon}
+                            </span>
+                        }
+                    }).collect_view()}
+                </div>
+
+                // Buttons
+                <div style="display:flex;gap:0.6rem;margin-top:auto;flex-wrap:wrap;">
+                    <button
+                        class="sc-btn"
+                        style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1rem;border-radius:6px;font-weight:bold;cursor:pointer;flex:1;min-height:44px;font-size:0.95rem;")
+                        on:click=move |_| drill_sv.with_value(|cb| cb(color, active_idx))
+                    >
+                        "▶ Continue Drill"
+                    </button>
+                    <button
+                        class="sc-btn"
+                        style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 0.8rem;border-radius:6px;cursor:pointer;min-height:44px;font-size:0.85rem;")
+                        on:click=move |_| study_sv.with_value(|cb| cb(color, first_line_for_level(color, active_idx)))
+                    >
+                        "📖 Study Lines"
+                    </button>
+                </div>
+            </div>
+        }
+    }
+}
 
 /// Renders the prominent Repertoire Trainer cards for Queen's Gambit and Modern Defense.
 #[component]
@@ -90,6 +250,7 @@ pub fn LearnHomeCards(
     let study_sv = StoredValue::new_local(on_start_study);
 
     view! {
+        <style>{TRAINER_CSS}</style>
         <section
             aria-label="Repertoire Trainer"
             style=format!(
@@ -98,11 +259,11 @@ pub fn LearnHomeCards(
         >
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
                 <div>
-                    <div style=format!("margin:0 0 0.2rem 0;color:{ACCENT};font-size:1.25rem;font-weight:bold;font-family:{FONT};")>
+                    <h2 style=format!("margin:0 0 0.2rem 0;color:{ACCENT};font-size:1.25rem;font-weight:bold;font-family:{FONT};")>
                         "★ Repertoire Trainer"
-                    </div>
+                    </h2>
                     <p style=format!("margin:0;color:{TEXT};font-size:0.85rem;opacity:0.9;")>
-                        "Master one opening for White and one for Black with spaced repetition & explanations."
+                        "Master one opening for White and one for Black with repeated practice & explanations."
                     </p>
                 </div>
                 <div>
@@ -113,14 +274,14 @@ pub fn LearnHomeCards(
                                     <span style="color:#ff8a8a;font-size:0.85rem;">"Reset all progress?"</span>
                                     <button
                                         class="sc-btn"
-                                        style="background:#c92a2a;color:#fff;border:none;padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer;font-weight:bold;min-height:36px;"
+                                        style="background:#c92a2a;color:#fff;border:none;padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer;font-weight:bold;min-height:44px;"
                                         on:click=move |_| handle_reset()
                                     >
                                         "Yes, Reset"
                                     </button>
                                     <button
                                         class="sc-btn"
-                                        style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer;min-height:36px;")
+                                        style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer;min-height:44px;")
                                         on:click=move |_| show_reset_confirm.set(false)
                                     >
                                         "Cancel"
@@ -143,179 +304,8 @@ pub fn LearnHomeCards(
             </div>
 
             <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:1rem;">
-                // Card 1: White Queen's Gambit
-                {move || {
-                    let p = progress.get();
-                    let pct = overall_percentage(Color::White, &p);
-                    let levels = levels_for_color(Color::White);
-                    let active_idx = current_active_level(Color::White, &p);
-                    let active_lvl = &levels[active_idx];
-                    let lvl_pct = active_lvl.percentage(&p);
-
-                    view! {
-                        <div style=format!("background:{FEATURED_BG};border:2px solid {BORDER};border-radius:8px;padding:1.1rem;display:flex;flex-direction:column;gap:0.8rem;")>
-                            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-                                <div>
-                                    <span style=format!("display:inline-block;background:{ACCENT};color:#1a0e0a;font-size:0.75rem;font-weight:bold;padding:0.2rem 0.5rem;border-radius:4px;text-transform:uppercase;margin-bottom:0.4rem;")>
-                                        "White Repertoire"
-                                    </span>
-                                    <h3 style=format!("margin:0;color:{TEXT};font-size:1.15rem;font-family:{FONT};")>
-                                        "Play White: Queen's Gambit"
-                                    </h3>
-                                </div>
-                                <span style=format!("font-size:1.3rem;font-weight:bold;color:{ACCENT};font-family:{FONT};")>
-                                    {format!("{pct}%")}
-                                </span>
-                            </div>
-
-                            <p style=format!("margin:0;color:{MUTED};font-size:0.85rem;")>
-                                "1.d4 and 2.c4 setup with reliable, low-theory answers against every Black defense."
-                            </p>
-
-                            // Progress Bar
-                            <div>
-                                <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:0.3rem;">
-                                    <span style=format!("color:{TEXT};")>
-                                        {format!("Level {} of 6: {}", active_idx + 1, active_lvl.title.replace("Level ", "Lvl "))}
-                                    </span>
-                                    <span style=format!("color:{ACCENT};font-weight:bold;")>
-                                        {format!("{lvl_pct}%")}
-                                    </span>
-                                </div>
-                                <div
-                                    role="progressbar"
-                                    aria-valuenow=pct
-                                    aria-valuemin="0"
-                                    aria-valuemax="100"
-                                    aria-label="Queen's Gambit overall progress"
-                                    style=format!("background:#1a0e0a;height:12px;border-radius:6px;overflow:hidden;border:1px solid {BORDER};")
-                                >
-                                    <div style=format!("background:{ACCENT};height:100%;width:{pct}%;transition:width 0.3s ease;") />
-                                </div>
-                            </div>
-
-                            // Level star indicators
-                            <div style="display:flex;gap:0.3rem;align-items:center;">
-                                {levels.iter().enumerate().map(|(idx, lvl)| {
-                                    let unlocked = is_level_unlocked(Color::White, idx, &p);
-                                    let complete = lvl.is_complete(&p);
-                                    let icon = if complete { "★" } else if unlocked { "☆" } else { "🔒" };
-                                    let color = if complete { ACCENT } else if unlocked { TEXT } else { MUTED };
-                                    view! {
-                                        <span style=format!("color:{color};font-size:1rem;") title=lvl.title>
-                                            {icon}
-                                        </span>
-                                    }
-                                }).collect_view()}
-                            </div>
-
-                            // Buttons
-                            <div style="display:flex;gap:0.6rem;margin-top:auto;flex-wrap:wrap;">
-                                <button
-                                    class="sc-btn"
-                                    style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1rem;border-radius:6px;font-weight:bold;cursor:pointer;flex:1;min-height:44px;font-size:0.95rem;")
-                                    on:click=move |_| drill_sv.with_value(|cb| cb(Color::White, active_idx))
-                                >
-                                    "▶ Continue Drill"
-                                </button>
-                                <button
-                                    class="sc-btn"
-                                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 0.8rem;border-radius:6px;cursor:pointer;min-height:44px;font-size:0.85rem;")
-                                    on:click=move |_| study_sv.with_value(|cb| cb(Color::White, 0))
-                                >
-                                    "📖 Study Lines"
-                                </button>
-                            </div>
-                        </div>
-                    }
-                }}
-
-                // Card 2: Black Modern Defense
-                {move || {
-                    let p = progress.get();
-                    let pct = overall_percentage(Color::Black, &p);
-                    let levels = levels_for_color(Color::Black);
-                    let active_idx = current_active_level(Color::Black, &p);
-                    let active_lvl = &levels[active_idx];
-                    let lvl_pct = active_lvl.percentage(&p);
-
-                    view! {
-                        <div style=format!("background:{FEATURED_BG};border:2px solid {BORDER};border-radius:8px;padding:1.1rem;display:flex;flex-direction:column;gap:0.8rem;")>
-                            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-                                <div>
-                                    <span style=format!("display:inline-block;background:{ACCENT};color:#1a0e0a;font-size:0.75rem;font-weight:bold;padding:0.2rem 0.5rem;border-radius:4px;text-transform:uppercase;margin-bottom:0.4rem;")>
-                                        "Black Repertoire"
-                                    </span>
-                                    <h3 style=format!("margin:0;color:{TEXT};font-size:1.15rem;font-family:{FONT};")>
-                                        "Play Black: Modern Defense"
-                                    </h3>
-                                </div>
-                                <span style=format!("font-size:1.3rem;font-weight:bold;color:{ACCENT};font-family:{FONT};")>
-                                    {format!("{pct}%")}
-                                </span>
-                            </div>
-
-                            <p style=format!("margin:0;color:{MUTED};font-size:0.85rem;")>
-                                "Universal ...g6, ...Bg7, ...d6 setup that works against 1.e4, 1.d4, 1.c4, and 1.Nf3."
-                            </p>
-
-                            // Progress Bar
-                            <div>
-                                <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:0.3rem;">
-                                    <span style=format!("color:{TEXT};")>
-                                        {format!("Level {} of 6: {}", active_idx + 1, active_lvl.title.replace("Level ", "Lvl "))}
-                                    </span>
-                                    <span style=format!("color:{ACCENT};font-weight:bold;")>
-                                        {format!("{lvl_pct}%")}
-                                    </span>
-                                </div>
-                                <div
-                                    role="progressbar"
-                                    aria-valuenow=pct
-                                    aria-valuemin="0"
-                                    aria-valuemax="100"
-                                    aria-label="Modern Defense overall progress"
-                                    style=format!("background:#1a0e0a;height:12px;border-radius:6px;overflow:hidden;border:1px solid {BORDER};")
-                                >
-                                    <div style=format!("background:{ACCENT};height:100%;width:{pct}%;transition:width 0.3s ease;") />
-                                </div>
-                            </div>
-
-                            // Level star indicators
-                            <div style="display:flex;gap:0.3rem;align-items:center;">
-                                {levels.iter().enumerate().map(|(idx, lvl)| {
-                                    let unlocked = is_level_unlocked(Color::Black, idx, &p);
-                                    let complete = lvl.is_complete(&p);
-                                    let icon = if complete { "★" } else if unlocked { "☆" } else { "🔒" };
-                                    let color = if complete { ACCENT } else if unlocked { TEXT } else { MUTED };
-                                    view! {
-                                        <span style=format!("color:{color};font-size:1rem;") title=lvl.title>
-                                            {icon}
-                                        </span>
-                                    }
-                                }).collect_view()}
-                            </div>
-
-                            // Buttons
-                            <div style="display:flex;gap:0.6rem;margin-top:auto;flex-wrap:wrap;">
-                                <button
-                                    class="sc-btn"
-                                    style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1rem;border-radius:6px;font-weight:bold;cursor:pointer;flex:1;min-height:44px;font-size:0.95rem;")
-                                    on:click=move |_| drill_sv.with_value(|cb| cb(Color::Black, active_idx))
-                                >
-                                    "▶ Continue Drill"
-                                </button>
-                                <button
-                                    class="sc-btn"
-                                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 0.8rem;border-radius:6px;cursor:pointer;min-height:44px;font-size:0.85rem;")
-                                    on:click=move |_| study_sv.with_value(|cb| cb(Color::Black, 0))
-                                >
-                                    "📖 Study Lines"
-                                </button>
-                            </div>
-                        </div>
-                    }
-                }}
+                {rep_card(Color::White, progress, drill_sv, study_sv)}
+                {rep_card(Color::Black, progress, drill_sv, study_sv)}
             </div>
         </section>
     }
@@ -332,8 +322,8 @@ pub fn TrainerDrillScreen(
 ) -> impl IntoView {
     let rep = StoredValue::new(repertoire_for_color(color));
     let levels = StoredValue::new(levels_for_color(color));
-    let initial_lvl = level_idx.min(levels.with_value(|lvls| lvls.len().saturating_sub(1)));
-    let active_lvl_idx = RwSignal::new(initial_lvl);
+    let level_count = levels.with_value(|lvls| lvls.len());
+    let active_lvl_idx = RwSignal::new(level_idx.min(level_count.saturating_sub(1)));
     let progress = RwSignal::new(load_progress());
 
     // Game state signals
@@ -345,25 +335,26 @@ pub fn TrainerDrillScreen(
     let feedback_msg = RwSignal::new(Option::<(bool, String)>::None); // (is_success, text)
     let opponent_msg = RwSignal::new(Option::<String>::None);
     let line_complete = RwSignal::new(false);
-    let level_celebration = RwSignal::new(Option::<String>::None);
+    // (text, has_next_level)
+    let level_celebration = RwSignal::new(Option::<(String, bool)>::None);
     let generation = RwSignal::new(0u32);
+    // Whether a hint or a miss already happened on the move being played (no credit then).
+    let attempt = RwSignal::new(Attempt::default());
 
-    // Active path of nodes in the current drill line
+    // Last repertoire node played in the current drill line (None = start position)
     let current_node = RwSignal::new(Option::<RepertoireNode>::None);
 
-    let ranks: Vec<u8> = if color == Color::White {
-        (0u8..8).rev().collect()
-    } else {
-        (0u8..8).collect()
+    // The player's next repertoire move after `cur`, or None when the line ends for this level
+    // (no more moves, or the next move belongs to a level that is still locked).
+    let target_for = move |cur: Option<RepertoireNode>| -> Option<RepertoireNode> {
+        let node = rep.with_value(|r| expected_player_node(r, cur.as_ref()).cloned())?;
+        let lvl = active_lvl_idx.get_untracked();
+        if levels.with_value(|l| is_beyond_level(l, &node.id, lvl)) {
+            None
+        } else {
+            Some(node)
+        }
     };
-    let files: Vec<u8> = if color == Color::White {
-        (0u8..8).collect()
-    } else {
-        (0u8..8).rev().collect()
-    };
-
-    let ranks_sv = StoredValue::new(ranks);
-    let files_sv = StoredValue::new(files);
 
     // Helper to start/reset the drill
     let reset_drill = move || {
@@ -377,6 +368,7 @@ pub fn TrainerDrillScreen(
         opponent_msg.set(None);
         line_complete.set(false);
         level_celebration.set(None);
+        attempt.set(Attempt::default());
         current_node.set(None);
     };
 
@@ -392,6 +384,9 @@ pub fn TrainerDrillScreen(
 
         // Only auto-play on opponent's turn
         if turn == color {
+            return;
+        }
+        if line_complete.get_untracked() {
             return;
         }
 
@@ -410,22 +405,18 @@ pub fn TrainerDrillScreen(
             return;
         }
 
-        // Pick an opponent candidate move (preferring branches relevant to active level)
-        let chosen = levels.with_value(|all_lvls| {
-            let active_lvl = &all_lvls[lvl_i];
-            candidates
-                .iter()
-                .find(|c| {
-                    let mut ids = Vec::new();
-                    c.collect_player_node_ids(color, &mut ids);
-                    ids.iter().any(|id| active_lvl.node_ids.contains(id))
-                })
-                .cloned()
-                .unwrap_or_else(|| candidates[0].clone())
-        });
+        // Pick among the level's unmastered branches (weighted to the lowest streaks, random
+        // tie-break; no branch is ever starved).
+        let p = progress.get_untracked();
+        let roll = random_index(1_000_000) as u32;
+        let idx = levels
+            .with_value(|all| choose_opponent_branch(&candidates, color, &all[lvl_i], &p, roll))
+            .unwrap_or(0);
+        let chosen = candidates[idx].clone();
 
         spawn_local(async move {
             TimeoutFuture::new(450).await;
+            // Double-move guards: a restart or a second effect run must not play this move.
             if generation.get_untracked() != gen_snap {
                 return;
             }
@@ -435,257 +426,262 @@ pub fn TrainerDrillScreen(
             }
 
             if g.apply_move(chosen.from, chosen.to) {
-                game.set(g);
-                last_move.set(Some((chosen.from, chosen.to)));
-                opponent_msg.set(Some(format!(
+                let mut note = format!(
                     "{} plays {}: {}",
                     if color == Color::White { "Black" } else { "White" },
                     chosen.san,
                     chosen.what_trying
-                )));
+                );
                 current_node.set(Some(chosen.clone()));
-
                 if chosen.children.is_empty() {
                     line_complete.set(true);
+                } else if target_for(Some(chosen.clone())).is_none() {
+                    note.push_str(" — the rest of this line unlocks with the next level.");
+                    line_complete.set(true);
                 }
+                last_move.set(Some((chosen.from, chosen.to)));
+                opponent_msg.set(Some(note));
+                game.set(g);
             }
         });
     });
 
-    // Handle user square clicks
+    // Handle user square clicks / key presses
     let on_square_click = move |sq: Square| {
         let state = game.get_untracked();
-        if state.turn() != color || state.outcome() != Outcome::InProgress {
+        if state.turn() != color
+            || state.outcome() != Outcome::InProgress
+            || line_complete.get_untracked()
+        {
             return;
         }
 
-        let sel = selected.get_untracked();
-        match sel {
-            None => {
-                if let Some((p_color, _role)) = state.piece_at(sq) {
-                    if p_color == color {
-                        selected.set(Some(sq));
-                        let legals = state.reachable_squares(sq);
-                        reachable.set(legals);
-                    }
-                }
+        let is_own = |s: Square| matches!(state.piece_at(s), Some((c, _)) if c == color);
+        let select = |s: Square| {
+            selected.set(Some(s));
+            reachable.set(display_targets(&state, s));
+        };
+        let deselect = || {
+            selected.set(None);
+            reachable.set(Vec::new());
+        };
+
+        let Some(from_sq) = selected.get_untracked() else {
+            if is_own(sq) {
+                select(sq);
             }
-            Some(from_sq) => {
-                if from_sq == sq {
-                    selected.set(None);
-                    reachable.set(Vec::new());
-                    return;
-                }
+            return;
+        };
 
-                // If user clicked another of their pieces, switch selection
-                if let Some((p_color, _role)) = state.piece_at(sq) {
-                    if p_color == color {
-                        selected.set(Some(sq));
-                        reachable.set(state.reachable_squares(sq));
-                        return;
-                    }
-                }
+        if from_sq == sq {
+            deselect();
+            return;
+        }
 
-                // Attempt to play move from_sq -> sq
-                let legals = state.reachable_squares(from_sq);
-                if !legals.contains(&sq) {
-                    selected.set(None);
-                    reachable.set(Vec::new());
-                    return;
-                }
+        // Legality first: castling is king -> rook square internally, and the player may click
+        // either the king's destination (g/c file) or the rook.
+        let to_sq = normalize_castle_target(&state, from_sq, sq);
+        if !state.reachable_squares(from_sq).contains(&to_sq) {
+            if is_own(sq) {
+                select(sq);
+            } else {
+                deselect();
+            }
+            return;
+        }
 
-                // Find expected player move from repertoire
-                let curr = current_node.get_untracked();
-                let expected: Option<RepertoireNode> = match curr {
-                    None => {
-                        if color == Color::White {
-                            rep.with_value(|r| r.roots.first().cloned())
-                        } else {
-                            None
-                        }
-                    }
-                    Some(node) => node.children.first().cloned(),
-                };
+        let Some(target) = target_for(current_node.get_untracked()) else {
+            return;
+        };
 
-                let Some(target) = expected else {
-                    return;
-                };
+        if click_matches_node(&state, &target, from_sq, sq) {
+            // Correct move played!
+            let mut g = state.clone();
+            g.apply_move(target.from, target.to);
 
-                // Check if the user's move matches the repertoire target
-                let is_correct = target.from == from_sq && target.to == sq;
+            let mut p = progress.get_untracked();
+            let mut att = attempt.get_untracked();
+            let assisted = att.is_assisted();
+            let cur_lvl = active_lvl_idx.get_untracked();
+            let was_complete = levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
+            att.correct(&mut p, &target.id);
+            attempt.set(att);
+            save_progress(&p);
+            let is_complete_now = levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
+            progress.set(p);
 
-                if is_correct {
-                    // Correct move played!
-                    let mut g = state.clone();
-                    g.apply_move(from_sq, sq);
-                    game.set(g);
-                    last_move.set(Some((from_sq, sq)));
-                    selected.set(None);
-                    reachable.set(Vec::new());
-                    hint_active.set(false);
-
-                    // Update progress streak
-                    let mut p = progress.get_untracked();
-                    let cur_lvl = active_lvl_idx.get_untracked();
-                    let was_complete = levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
-                    p.record_success(&target.id);
-                    save_progress(&p);
-                    progress.set(p.clone());
-
-                    feedback_msg.set(Some((true, format!("✓ Correct! {}", target.because))));
-                    current_node.set(Some(target.clone()));
-
-                    let is_complete_now = levels.with_value(|lvls| lvls[cur_lvl].is_complete(&p));
-                    if !was_complete && is_complete_now {
-                        level_celebration.set(Some(format!(
-                            "🎉 Congratulations! Level {} Mastered! Next Level Unlocked!",
-                            cur_lvl + 1
-                        )));
-                    }
-
-                    if target.children.is_empty() {
-                        line_complete.set(true);
-                    }
+            deselect();
+            hint_active.set(false);
+            last_move.set(Some((target.from, display_to(&target))));
+            feedback_msg.set(Some((
+                true,
+                if assisted {
+                    format!(
+                        "✓ Correct! (No streak credit: you used a hint or missed this move.) {}",
+                        target.because
+                    )
                 } else {
-                    // Wrong move!
-                    // Reject (snap back), auto-show hint, reset streak
-                    selected.set(None);
-                    reachable.set(Vec::new());
-                    hint_active.set(true);
+                    format!("✓ Correct! {}", target.because)
+                },
+            )));
+            current_node.set(Some(target.clone()));
+            game.set(g);
 
-                    let mut p = progress.get_untracked();
-                    p.record_failure(&target.id);
-                    save_progress(&p);
-                    progress.set(p);
-
-                    feedback_msg.set(Some((
-                        false,
+            if !was_complete && is_complete_now {
+                level_celebration.set(Some(if cur_lvl + 1 < level_count {
+                    (
                         format!(
-                            "✗ Not the repertoire move. Play {}: {}",
-                            target.san, target.because
+                            "🎉 Level {} mastered! Level {} unlocked.",
+                            cur_lvl + 1,
+                            cur_lvl + 2
                         ),
-                    )));
-                }
+                        true,
+                    )
+                } else {
+                    (
+                        format!(
+                            "🏆 Level {} mastered! That completes every level of this repertoire.",
+                            cur_lvl + 1
+                        ),
+                        false,
+                    )
+                }));
             }
+        } else {
+            // Wrong move: reject (snap back), auto-show hint, reset streak, no credit for the
+            // correct move that follows.
+            deselect();
+            hint_active.set(true);
+
+            let mut p = progress.get_untracked();
+            let mut att = attempt.get_untracked();
+            att.wrong(&mut p, &target.id);
+            attempt.set(att);
+            save_progress(&p);
+            progress.set(p);
+
+            feedback_msg.set(Some((
+                false,
+                format!(
+                    "✗ Not the repertoire move. Play {}: {}",
+                    target.san, target.because
+                ),
+            )));
         }
     };
 
     let on_square_click_sv = StoredValue::new_local(on_square_click);
 
-    // Hint button handler
+    // Hint button handler (only meaningful on the player's turn)
     let on_hint_click = move || {
-        let curr = current_node.get_untracked();
-        let expected: Option<RepertoireNode> = match curr {
-            None => {
-                if color == Color::White {
-                    rep.with_value(|r| r.roots.first().cloned())
-                } else {
-                    None
-                }
-            }
-            Some(node) => node.children.first().cloned(),
-        };
-
-        if let Some(target) = expected {
+        let state = game.get_untracked();
+        if state.turn() != color
+            || state.outcome() != Outcome::InProgress
+            || line_complete.get_untracked()
+        {
+            return;
+        }
+        if let Some(target) = target_for(current_node.get_untracked()) {
             hint_active.set(true);
             let mut p = progress.get_untracked();
-            p.record_hint(&target.id);
+            let mut att = attempt.get_untracked();
+            att.hint(&mut p, &target.id);
+            attempt.set(att);
             save_progress(&p);
             progress.set(p);
             feedback_msg.set(Some((
                 false,
-                format!("💡 Hint: Play {}. {}", target.san, target.because),
+                format!(
+                    "💡 Hint: Play {}. {} (No streak credit for this move.)",
+                    target.san, target.because
+                ),
             )));
         }
     };
 
-    let squares_view = move || {
-        let state = game.get();
-        let sel_opt = selected.get();
-        let reach = reachable.get();
-        let lm = last_move.get();
-        let hint_on = hint_active.get();
+    // Hint squares (from, to): only on the player's turn.
+    let hint_squares = Memo::new(move |_| {
+        if game.with(|g| g.turn()) != color || line_complete.get() {
+            return (None, None);
+        }
+        match target_for(current_node.get()) {
+            Some(t) => (Some(t.from), Some(display_to(&t))),
+            None => (None, None),
+        }
+    });
 
-        let curr = current_node.get();
-        let expected_target: Option<RepertoireNode> = match curr {
-            None => {
-                if color == Color::White {
-                    rep.with_value(|r| r.roots.first().cloned())
+    // The 64 squares are created once and stay in the DOM (so keyboard focus survives a move);
+    // each square's look is a reactive function of the game signals.
+    let squares = display_order(color)
+        .into_iter()
+        .map(|(file, rank)| {
+            let sq = coords_to_sq(file, rank);
+            let light = is_light_square(file, rank);
+            let piece = move || game.with(|g| g.piece_at(sq));
+
+            let bg = move || {
+                let (hint_from, hint_to) = hint_squares.get();
+                let hint_on = hint_active.get();
+                let is_lm = last_move.get().map_or(false, |(f, t)| f == sq || t == sq);
+                if hint_on && hint_from == Some(sq) {
+                    HINT_FROM
+                } else if hint_on && hint_to == Some(sq) {
+                    HINT_TO
+                } else if selected.get() == Some(sq) {
+                    SELECTED
+                } else if is_lm {
+                    if light { LAST_MOVE_TO } else { LAST_MOVE_FROM }
+                } else if light {
+                    LIGHT_SQ
                 } else {
-                    None
+                    DARK_SQ
                 }
-            }
-            Some(node) => node.children.first().cloned(),
-        };
+            };
 
-        let hint_from = expected_target.as_ref().map(|t| t.from);
-        let hint_to = expected_target.as_ref().map(|t| t.to);
-
-        let mut cells = Vec::with_capacity(64);
-
-        ranks_sv.with_value(|rank_order| {
-            files_sv.with_value(|file_order| {
-                for &display_rank in rank_order {
-                    for &file in file_order {
-                        let sq = coords_to_sq(file, display_rank);
-                        let (_, rank) = sq_file_rank(sq);
-                        let is_light = (file + rank) % 2 == 1;
-
-                        let piece_opt = state.piece_at(sq);
-                        let is_hint_from = hint_on && hint_from == Some(sq);
-                        let is_hint_to = hint_on && hint_to == Some(sq);
-                        let is_sel = sel_opt == Some(sq);
-                        let is_reach = reach.contains(&sq);
-                        let is_lm = lm.map_or(false, |(from, to)| from == sq || to == sq);
-
-                        let bg = if is_hint_from {
-                            HINT_FROM
-                        } else if is_hint_to {
-                            HINT_TO
-                        } else if is_sel {
-                            SELECTED
-                        } else if is_lm {
-                            if is_light { LAST_MOVE_TO } else { LAST_MOVE_FROM }
-                        } else if is_light {
-                            LIGHT_SQ
-                        } else {
-                            DARK_SQ
-                        };
-
-                        let glyph = piece_opt.map_or("", |(c, r)| piece_glyph(c, r));
-                        let aria_label = format!("{}: {}", sq, piece_opt.map_or("empty".to_string(), |(c, r)| format!("{:?} {:?}", c, r)));
-
-                        cells.push(view! {
-                            <div
-                                role="button"
-                                tabindex="0"
-                                aria-label=aria_label
-                                style=format!(
-                                    "background:{bg};width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:clamp(1.5rem, 5vw, 2.4rem);cursor:pointer;user-select:none;position:relative;"
-                                )
-                                on:click=move |_| on_square_click_sv.with_value(|cb| cb(sq))
-                            >
-                                {if is_reach && piece_opt.is_none() {
-                                    view! {
-                                        <div style="width:12px;height:12px;border-radius:50%;background:rgba(0,0,0,0.25);" />
-                                    }.into_any()
-                                } else {
-                                    view! {
-                                        <span>{glyph}</span>
-                                    }.into_any()
-                                }}
-                            </div>
-                        });
+            view! {
+                <div
+                    class="sc-sq"
+                    role="button"
+                    tabindex="0"
+                    aria-label=move || format!(
+                        "{}: {}",
+                        sq,
+                        piece().map_or("empty".to_string(), |(c, r)| format!("{:?} {:?}", c, r))
+                    )
+                    aria-pressed=move || (selected.get() == Some(sq)).to_string()
+                    style=move || format!(
+                        "background:{};width:100%;height:100%;min-width:44px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:clamp(1.5rem, 5vw, 2.4rem);cursor:pointer;user-select:none;position:relative;",
+                        bg()
+                    )
+                    on:click=move |_| on_square_click_sv.with_value(|cb| cb(sq))
+                    on:keydown=move |ev| {
+                        let key = ev.key();
+                        if key == "Enter" || key == " " {
+                            ev.prevent_default();
+                            on_square_click_sv.with_value(|cb| cb(sq));
+                        }
                     }
-                }
-            });
-        });
-
-        cells
-    };
+                >
+                    {move || {
+                        let p = piece();
+                        if p.is_none() && reachable.with(|r| r.contains(&sq)) {
+                            view! {
+                                <div style="width:12px;height:12px;border-radius:50%;background:rgba(0,0,0,0.25);" />
+                            }.into_any()
+                        } else {
+                            view! {
+                                <span>{p.map_or("", |(c, r)| piece_glyph(c, r))}</span>
+                            }.into_any()
+                        }
+                    }}
+                </div>
+            }
+        })
+        .collect_view();
 
     view! {
-        <div style="max-width:800px;margin:0 auto;padding:1rem;">
+        <style>{TRAINER_CSS}</style>
+        <div style="max-width:800px;margin:0 auto;padding:0.5rem;">
             // Header bar
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
                 <button
@@ -696,9 +692,9 @@ pub fn TrainerDrillScreen(
                     "← Back to Setup"
                 </button>
                 <div style="text-align:right;">
-                    <h2 style=format!("margin:0;color:{ACCENT};font-size:1.2rem;font-family:{FONT};")>
+                    <h1 style=format!("margin:0;color:{ACCENT};font-size:1.2rem;font-family:{FONT};")>
                         {if color == Color::White { "White: Queen's Gambit" } else { "Black: Modern Defense" }}
-                    </h2>
+                    </h1>
                     <span style=format!("color:{MUTED};font-size:0.85rem;")>
                         {move || {
                             let idx = active_lvl_idx.get();
@@ -745,13 +741,34 @@ pub fn TrainerDrillScreen(
 
             // Celebration Banner
             {move || {
-                level_celebration.get().map(|msg| {
+                level_celebration.get().map(|(msg, has_next)| {
                     view! {
                         <div
                             role="status"
                             style="background:#1b4332;color:#d8f3dc;border:2px solid #52b788;padding:1rem;border-radius:8px;margin-bottom:1rem;text-align:center;font-weight:bold;font-size:1.05rem;"
                         >
-                            {msg}
+                            <div>{msg}</div>
+                            <div style="display:flex;gap:0.6rem;justify-content:center;flex-wrap:wrap;margin-top:0.6rem;">
+                                {has_next.then(|| view! {
+                                    <button
+                                        class="sc-btn"
+                                        style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                                        on:click=move |_| {
+                                            active_lvl_idx.update(|i| *i += 1);
+                                            reset_drill();
+                                        }
+                                    >
+                                        "Next level ▶"
+                                    </button>
+                                })}
+                                <button
+                                    class="sc-btn"
+                                    style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;min-height:44px;")
+                                    on:click=move |_| level_celebration.set(None)
+                                >
+                                    "Keep practising"
+                                </button>
+                            </div>
                         </div>
                     }
                 })
@@ -787,11 +804,11 @@ pub fn TrainerDrillScreen(
                 })
             }}
 
-            // 8x8 Board Grid
-            <div style="display:flex;justify-content:center;margin-bottom:1rem;">
-                <div style=format!("border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
-                    <div style="display:grid;grid-template-columns:repeat(8, minmax(36px, 56px));grid-template-rows:repeat(8, minmax(36px, 56px));">
-                        {squares_view}
+            // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
+            <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
+                <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
+                    <div style=GRID_STYLE>
+                        {squares}
                     </div>
                 </div>
             </div>
@@ -801,6 +818,10 @@ pub fn TrainerDrillScreen(
                 <button
                     class="sc-btn"
                     style=format!("background:{BTN_BG};color:{TEXT};border:1px solid {BORDER};padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
+                    disabled=move || {
+                        game.with(|g| g.turn() != color || g.outcome() != Outcome::InProgress)
+                            || line_complete.get()
+                    }
                     on:click=move |_| on_hint_click()
                 >
                     "💡 Hint"
@@ -850,19 +871,7 @@ pub fn TrainerStudyScreen(
     let active_line_idx = RwSignal::new(initial_idx);
     let step = RwSignal::new(0usize);
 
-    let ranks: Vec<u8> = if color == Color::White {
-        (0u8..8).rev().collect()
-    } else {
-        (0u8..8).collect()
-    };
-    let files: Vec<u8> = if color == Color::White {
-        (0u8..8).collect()
-    } else {
-        (0u8..8).rev().collect()
-    };
-
-    let ranks_sv = StoredValue::new(ranks);
-    let files_sv = StoredValue::new(files);
+    let order = StoredValue::new(display_order(color));
     let on_drill_sv = StoredValue::new_local(on_drill);
 
     // Board renderer for study mode
@@ -873,56 +882,49 @@ pub fn TrainerStudyScreen(
             let line = &lines[l_idx];
             let mut g = GameState::new();
             let mut last_mv = None;
-            for i in 0..cur_step.min(line.nodes.len()) {
-                let n = &line.nodes[i];
+            for n in line.nodes.iter().take(cur_step) {
                 g.apply_move(n.from, n.to);
-                last_mv = Some((n.from, n.to));
+                last_mv = Some((n.from, display_to(n)));
             }
             (g, last_mv)
         });
 
-        let mut cells = Vec::with_capacity(64);
+        order.with_value(|order| {
+            order
+                .iter()
+                .map(|&(file, rank)| {
+                    let sq = coords_to_sq(file, rank);
+                    let light = is_light_square(file, rank);
+                    let piece_opt = pos.piece_at(sq);
+                    let is_lm = lm.map_or(false, |(from, to)| from == sq || to == sq);
 
-        ranks_sv.with_value(|rank_order| {
-            files_sv.with_value(|file_order| {
-                for &display_rank in rank_order {
-                    for &file in file_order {
-                        let sq = coords_to_sq(file, display_rank);
-                        let (_, rank) = sq_file_rank(sq);
-                        let is_light = (file + rank) % 2 == 1;
+                    let bg = if is_lm {
+                        if light { LAST_MOVE_TO } else { LAST_MOVE_FROM }
+                    } else if light {
+                        LIGHT_SQ
+                    } else {
+                        DARK_SQ
+                    };
 
-                        let piece_opt = pos.piece_at(sq);
-                        let is_lm = lm.map_or(false, |(from, to)| from == sq || to == sq);
+                    let glyph = piece_opt.map_or("", |(c, r)| piece_glyph(c, r));
 
-                        let bg = if is_lm {
-                            if is_light { LAST_MOVE_TO } else { LAST_MOVE_FROM }
-                        } else if is_light {
-                            LIGHT_SQ
-                        } else {
-                            DARK_SQ
-                        };
-
-                        let glyph = piece_opt.map_or("", |(c, r)| piece_glyph(c, r));
-
-                        cells.push(view! {
-                            <div
-                                style=format!(
-                                    "background:{bg};width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:clamp(1.5rem, 5vw, 2.4rem);user-select:none;"
-                                )
-                            >
-                                <span>{glyph}</span>
-                            </div>
-                        });
+                    view! {
+                        <div
+                            style=format!(
+                                "background:{bg};width:100%;height:100%;min-width:44px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:clamp(1.5rem, 5vw, 2.4rem);user-select:none;"
+                            )
+                        >
+                            <span>{glyph}</span>
+                        </div>
                     }
-                }
-            });
-        });
-
-        cells
+                })
+                .collect_view()
+        })
     };
 
     view! {
-        <div style="max-width:800px;margin:0 auto;padding:1rem;">
+        <style>{TRAINER_CSS}</style>
+        <div style="max-width:800px;margin:0 auto;padding:0.5rem;">
             // Header bar
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
                 <button
@@ -933,19 +935,24 @@ pub fn TrainerStudyScreen(
                     "← Back to Setup"
                 </button>
                 <div>
-                    <h2 style=format!("margin:0;color:{ACCENT};font-size:1.2rem;font-family:{FONT};")>
+                    <h1 style=format!("margin:0;color:{ACCENT};font-size:1.2rem;font-family:{FONT};")>
                         {format!("Study: {}", rep.with_value(|r| r.name))}
-                    </h2>
+                    </h1>
                 </div>
             </div>
 
             // Line Selector
             <div style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:0.8rem 1rem;margin-bottom:1rem;")>
-                <label style=format!("display:block;color:{TEXT};font-size:0.85rem;margin-bottom:0.4rem;font-weight:bold;")>
+                <label
+                    for="study-line"
+                    style=format!("display:block;color:{TEXT};font-size:0.85rem;margin-bottom:0.4rem;font-weight:bold;")
+                >
                     "Choose Repertoire Line / Variation:"
                 </label>
                 <select
-                    style=format!("background:#1a0e0a;color:{TEXT};border:1px solid {BORDER};padding:0.5rem;border-radius:4px;width:100%;font-family:{FONT};font-size:0.9rem;")
+                    id="study-line"
+                    class="sc-select"
+                    style=format!("background:#1a0e0a;color:{TEXT};border:1px solid {BORDER};padding:0.5rem;border-radius:4px;width:100%;min-height:44px;font-family:{FONT};font-size:0.9rem;")
                     on:change=move |ev| {
                         let val: usize = event_target_value(&ev).parse().unwrap_or(0);
                         active_line_idx.set(val);
@@ -976,9 +983,9 @@ pub fn TrainerStudyScreen(
                     if cur_step == 0 {
                         view! {
                             <div style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:1rem;margin-bottom:1rem;")>
-                                <h3 style=format!("margin:0 0 0.3rem 0;color:{ACCENT};font-size:1.05rem;")>
+                                <h2 style=format!("margin:0 0 0.3rem 0;color:{ACCENT};font-size:1.05rem;")>
                                     "Starting Position"
-                                </h3>
+                                </h2>
                                 <p style=format!("margin:0;color:{TEXT};font-size:0.9rem;line-height:1.4;")>
                                     "Click 'Next ▶' to step through the moves and read the thought process behind each one."
                                 </p>
@@ -994,9 +1001,9 @@ pub fn TrainerStudyScreen(
                         view! {
                             <div style=format!("background:{PANEL};border:1px solid {BORDER};border-radius:8px;padding:1rem;margin-bottom:1rem;")>
                                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
-                                    <span style=format!("color:{ACCENT};font-weight:bold;font-size:1.1rem;font-family:{FONT};")>
+                                    <h2 style=format!("margin:0;color:{ACCENT};font-weight:bold;font-size:1.1rem;font-family:{FONT};")>
                                         {ply_label}
-                                    </span>
+                                    </h2>
                                     <span style=format!("font-size:0.8rem;background:{BORDER};color:{TEXT};padding:0.2rem 0.5rem;border-radius:4px;")>
                                         {if is_player { "Your Move" } else { "Opponent Reply" }}
                                     </span>
@@ -1016,10 +1023,10 @@ pub fn TrainerStudyScreen(
                 })
             }}
 
-            // 8x8 Board Grid
-            <div style="display:flex;justify-content:center;margin-bottom:1rem;">
-                <div style=format!("border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
-                    <div style="display:grid;grid-template-columns:repeat(8, minmax(36px, 56px));grid-template-rows:repeat(8, minmax(36px, 56px));">
+            // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
+            <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
+                <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
+                    <div style=GRID_STYLE>
                         {study_squares_view}
                     </div>
                 </div>
@@ -1063,7 +1070,14 @@ pub fn TrainerStudyScreen(
                 <button
                     class="sc-btn"
                     style=format!("background:{ACCENT};color:#1a0e0a;border:none;padding:0.6rem 1.2rem;border-radius:6px;cursor:pointer;font-weight:bold;min-height:44px;")
-                    on:click=move |_| on_drill_sv.with_value(|cb| cb(0))
+                    on:click=move |_| {
+                        // Carry the studied line's level (never a locked one) into the drill.
+                        let p = load_progress();
+                        let lvl = all_lines.with_value(|lines| {
+                            drill_level_for_line(color, &lines[active_line_idx.get_untracked()], &p)
+                        });
+                        on_drill_sv.with_value(|cb| cb(lvl));
+                    }
                 >
                     "▶ Start Drill"
                 </button>

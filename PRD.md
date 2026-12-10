@@ -247,19 +247,6 @@ Shown as autocomplete dropdown when user types ≥ 1 character:
 
 ---
 
-## 17. Repertoire Trainer ("Learn" Mode)
-
-- Gamified opening repertoire trainer allowing the user to master ONE opening for White (Queen's Gambit) and ONE for Black (Modern Defense).
-- **Curriculum & Levels**: Split into progressive levels with gating (level unlocks only after >=90% of its nodes are mastered).
-- **Mastery & Spaced Repetition**: Node is mastered after 3 consecutive correct answers without hints; mistakes and hints reset streak to 0.
-- **Thought Process**: Every player move provides a concrete "why" explanation (`because`); opponent moves explain strategic intent (`what_trying`).
-- **Drill & Study Modes**:
-  - Drill: Interactive board drilling weak nodes first, auto-rejecting wrong moves with automatic hint explanation.
-  - Study: Move-by-move walkthrough of both sides with thought annotations.
-- **Persistence**: Progress stored in localStorage under `simple-chess.progress.v1`.
-
----
-
 ## 7. Success Criteria
 
 ### Already met (Phase 1 — Basic Chess)
@@ -358,5 +345,21 @@ simple-chess/
     ├── setup.rs      Setup screen component
     ├── board.rs      Game board component
     ├── explorer.rs   Lichess Explorer API client + cache
+    ├── repertoire.rs Repertoire trees (Queen's Gambit, Modern Defense)
+    ├── trainer.rs    Levels, mastery, opponent-branch chooser, castling input
+    ├── trainer_view.rs  Learn cards, drill screen, study screen
     └── app.rs        Root component + phase management
 ```
+
+---
+
+## 17. Repertoire Trainer ("Learn" Mode)
+
+- Master ONE opening for White (Queen's Gambit) and ONE for Black (Modern Defense).
+- **Levels**: six levels per repertoire. Levels are disjoint: a player move belongs to the first level that claims it. A level unlocks when >= 90% of the previous level's moves are mastered.
+- **Mastery**: a move is mastered after 3 consecutive correct answers with no hint and no miss on that move. A wrong move or a hint resets the streak to 0, and the correct move played after a hint or a miss earns no credit. Repetition is streak-based only: there is no time-based scheduling.
+- **Thought process**: every player move has a `because` explanation; every opponent move has a `what_trying` description.
+- **Drill**: interactive board. The opponent's reply is chosen among the active level's unmastered branches, weighted toward the lowest streaks with a random tie-break; no branch is starved. The drill stops before a move that belongs to a still-locked level, so locked levels earn no credit. Wrong moves snap back and show a hint. The Hint button works only on the player's turn. Castling is entered by clicking the king and then the g/c-file square or the rook. Squares work from the keyboard (Enter / Space). When a level is mastered a banner offers "Next level" (the last level says it completes the repertoire).
+- **Study**: move-by-move walkthrough of every line of one repertoire, with thought annotations. "Study Lines" on the home card opens the first line of the active level. "Start Drill" opens the drill at the studied line's level, never a locked one.
+- **Persistence**: progress is stored in localStorage under `simple-chess.progress.v1`. Missing or unknown fields load as defaults; corrupt JSON falls back to an empty progress.
+- **Not built**: time-based review scheduling, mastery dots per move, lines for every Black defence (e.g. Grünfeld, Benko, 3...c5 and 3...d5 sidelines are follow-ups).

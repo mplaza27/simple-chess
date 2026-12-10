@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { gotoSetup, boardCell } from './helpers';
 
 test.describe('Repertoire Trainer (Learn Mode)', () => {
@@ -119,8 +119,6 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
       nodes: {
         'w:d4': { streak: 2, total_attempts: 2, correct_attempts: 2, hint_count: 0, last_missed: false },
       },
-      active_level_white: 0,
-      active_level_black: 0,
     });
     await page.addInitScript((val) => {
       if (localStorage.getItem('simple-chess.progress.v1') === null) {
@@ -193,8 +191,6 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
       nodes: {
         'w:d4': { streak: 3, total_attempts: 3, correct_attempts: 3, hint_count: 0, last_missed: false },
       },
-      active_level_white: 0,
-      active_level_black: 0,
     });
 
     await page.addInitScript((val) => {
@@ -213,5 +209,215 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     // Progress bar reset to 0%
     const progressbar = trainerRegion.getByRole('progressbar', { name: "Queen's Gambit overall progress" });
     await expect(progressbar).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  // ── Round 2 ────────────────────────────────────────────────────────────────
+
+  const MASTERED = { streak: 3, total_attempts: 3, correct_attempts: 3, hint_count: 0, last_missed: false };
+  const W_L1 = [
+    'w:d4',
+    'w:d4_d5_c4',
+    'w:d4_d5_c4_e6_Nc3',
+    'w:d4_d5_c4_e6_Nc3_Nf6_cxd5',
+    'w:d4_d5_c4_e6_Nc3_Nf6_cxd5_exd5_Bg5',
+  ];
+  const QGD = 'w:d4_d5_c4_e6_Nc3_Nf6_cxd5_exd5_Bg5_Be7_e3';
+  const W_L2 = [QGD, `${QGD}_c6_Bd3`, `${QGD}_c6_Bd3_O-O_Qc2`, `${QGD}_c6_Bd3_O-O_Qc2_Nbd7_Nge2`, `${QGD}_c6_Bd3_O-O_Qc2_Nbd7_Nge2_Re8_O-O`];
+  const B_L1_BEFORE_CASTLE = [
+    'w:e4_g6',
+    'w:e4_g6_d4_Bg7',
+    'w:e4_g6_d4_Bg7_Nc3_d6',
+    'w:e4_g6_d4_Bg7_Nc3_d6_f4_Nf6',
+  ];
+  const B_CASTLE = 'w:e4_g6_d4_Bg7_Nc3_d6_f4_Nf6_Nf3_O-O';
+
+  async function seed(page: Page, nodes: Record<string, object>) {
+    await page.addInitScript((val) => {
+      if (localStorage.getItem('simple-chess.progress.v1') === null) {
+        localStorage.setItem('simple-chess.progress.v1', val);
+      }
+    }, JSON.stringify({ nodes }));
+  }
+  const allMastered = (ids: string[]) => Object.fromEntries(ids.map(id => [id, MASTERED]));
+  const streakOf = (page: Page, id: string) =>
+    page.evaluate((nid) => {
+      const p = JSON.parse(localStorage.getItem('simple-chess.progress.v1') || '{"nodes":{}}');
+      return p.nodes[nid] ? p.nodes[nid].streak : 0;
+    }, id);
+  const move = async (page: Page, from: string, to: string, side: 'white' | 'black') => {
+    await boardCell(page, from, side).click();
+    await boardCell(page, to, side).click();
+  };
+  const trainer = (page: Page) => page.getByRole('region', { name: 'Repertoire Trainer' });
+
+  /** Black drill with Level 1 mastered except the castling move: the opponent line is deterministic. */
+  async function blackDrillToCastle(page: Page) {
+    await seed(page, allMastered(B_L1_BEFORE_CASTLE));
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).nth(1).click();
+    await expect(page.getByText(/White plays e4/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'g7', 'g6', 'black');
+    await expect(page.getByText(/White plays d4/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'f8', 'g7', 'black');
+    await expect(page.getByText(/White plays Nc3/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'd7', 'd6', 'black');
+    await expect(page.getByText(/White plays f4/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'g8', 'f6', 'black');
+    await expect(page.getByText(/White plays Nf3/)).toBeVisible({ timeout: 5000 });
+  }
+
+  test('Drill castling: clicking the king, then the king destination g8, plays O-O', async ({ page }) => {
+    await blackDrillToCastle(page);
+    await move(page, 'e8', 'g8', 'black');
+    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(boardCell(page, 'g8', 'black')).toHaveAttribute('aria-label', 'g8: Black King');
+    await expect(boardCell(page, 'f8', 'black')).toHaveAttribute('aria-label', 'f8: Black Rook');
+    expect(await streakOf(page, B_CASTLE)).toBe(1);
+  });
+
+  test('Drill castling: clicking the king, then the rook h8, plays O-O', async ({ page }) => {
+    await blackDrillToCastle(page);
+    await move(page, 'e8', 'h8', 'black');
+    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(boardCell(page, 'g8', 'black')).toHaveAttribute('aria-label', 'g8: Black King');
+    await expect(boardCell(page, 'f8', 'black')).toHaveAttribute('aria-label', 'f8: Black Rook');
+    expect(await streakOf(page, B_CASTLE)).toBe(1);
+  });
+
+  test('Hint button is disabled on the opponent\'s turn', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).nth(1).click();
+    const hint = page.getByRole('button', { name: '💡 Hint' });
+    // White (the opponent) moves first in the Black drill
+    await expect(hint).toBeDisabled();
+    await expect(page.getByText(/White plays e4/)).toBeVisible({ timeout: 5000 });
+    await expect(hint).toBeEnabled();
+    // After the player's own move it is the opponent's turn again
+    await move(page, 'g7', 'g6', 'black');
+    await expect(hint).toBeDisabled();
+    await expect(page.getByText(/White plays d4/)).toBeVisible({ timeout: 5000 });
+    await expect(hint).toBeEnabled();
+  });
+
+  test('A hinted move earns no streak credit', async ({ page }) => {
+    await seed(page, { 'w:d4': { ...MASTERED, streak: 2 } });
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await page.getByRole('button', { name: '💡 Hint' }).click();
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByRole('alert')).toContainText('No streak credit');
+    expect(await streakOf(page, 'w:d4')).toBe(0);
+    await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  test('A missed move earns no streak credit for the correct move that follows', async ({ page }) => {
+    await seed(page, { 'w:d4': { ...MASTERED, streak: 2 } });
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await move(page, 'a2', 'a3', 'white');
+    await expect(page.getByRole('alert')).toContainText('Not the repertoire move');
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByRole('alert')).toContainText('No streak credit');
+    expect(await streakOf(page, 'w:d4')).toBe(0);
+  });
+
+  test('Mastering a level shows the banner, and "Next level" starts the next level', async ({ page }) => {
+    const nodes = allMastered(W_L1);
+    nodes['w:d4_d5_c4_e6_Nc3_Nf6_cxd5_exd5_Bg5'] = { ...MASTERED, streak: 2 };
+    await seed(page, nodes);
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c2', 'c4', 'white');
+    await expect(page.getByText(/Black plays e6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'b1', 'c3', 'white');
+    await expect(page.getByText(/Black plays Nf6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c4', 'd5', 'white');
+    await expect(page.getByText(/Black plays exd5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c1', 'g5', 'white');
+
+    const banner = page.getByRole('status');
+    await expect(banner).toContainText('Level 1 mastered! Level 2 unlocked.');
+    await expect(banner).not.toContainText('Next Level Unlocked');
+    await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute('aria-valuenow', '100');
+
+    await page.getByRole('button', { name: 'Next level ▶' }).click();
+    await expect(page.getByText("Level 2: QGD Main Line Depth").first()).toBeVisible();
+    await expect(page.getByRole('status')).toHaveCount(0);
+  });
+
+  test('Study Lines opens the active level, and Start Drill from Study carries the studied line\'s level', async ({ page }) => {
+    await seed(page, allMastered([...W_L1, ...W_L2]));
+    await gotoSetup(page);
+    await expect(trainer(page).getByText(/Level 3 of 6/)).toBeVisible();
+
+    await trainer(page).getByRole('button', { name: '📖 Study Lines' }).first().click();
+    // Level 3 is the Queen's Gambit Accepted: the first line of that level is shown, not line 0
+    await expect(page.locator('#study-line option:checked')).toContainText('dxc4');
+
+    await page.getByRole('button', { name: '▶ Start Drill' }).click();
+    await expect(page.getByText("Level 3: Queen's Gambit Accepted").first()).toBeVisible();
+  });
+
+  test('Start Drill from Study never opens a locked level', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '📖 Study Lines' }).first().click();
+    const select = page.locator('#study-line');
+    const value = await select.locator('option', { hasText: '2.c4 dxc4' }).first().getAttribute('value');
+    await select.selectOption(value!);
+    await page.getByRole('button', { name: '▶ Start Drill' }).click();
+    await expect(page.getByText('Level 1: QGD Core Fundamentals').first()).toBeVisible();
+  });
+
+  test('Board squares are at least 44px on a 390px-wide screen (drill and study)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    for (const sq of ['a1', 'd4', 'h8']) {
+      const box = await boardCell(page, sq, 'white').boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(43.9);
+      expect(box!.height).toBeGreaterThanOrEqual(43.9);
+    }
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await trainer(page).getByRole('button', { name: '📖 Study Lines' }).first().click();
+    const box = await boardCell(page, 'e4', 'white').boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(43.9);
+    expect(box!.height).toBeGreaterThanOrEqual(43.9);
+  });
+
+  test('Heading levels: panel h2, drill and study titles h1', async ({ page }) => {
+    await gotoSetup(page);
+    await expect(trainer(page).getByRole('heading', { level: 2, name: '★ Repertoire Trainer' })).toBeVisible();
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: "White: Queen's Gambit" })).toBeVisible();
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await trainer(page).getByRole('button', { name: '📖 Study Lines' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: "Study: Queen's Gambit" })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Starting Position' })).toBeVisible();
+    await page.getByRole('button', { name: 'Next ▶' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: '1. d4' })).toBeVisible();
+  });
+
+  test('Board squares work from the keyboard (Enter and Space) and keep focus', async ({ page }) => {
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    const d2 = boardCell(page, 'd2', 'white');
+    await d2.focus();
+    await page.keyboard.press('Enter');
+    await expect(d2).toHaveAttribute('aria-pressed', 'true');
+    await expect(d2).toBeFocused();
+    const d4 = boardCell(page, 'd4', 'white');
+    await d4.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('alert')).toContainText('Correct!');
+    await expect(d4).toBeFocused();
+    await expect(d4).toHaveAttribute('aria-label', 'd4: White Pawn');
+  });
+
+  test('The home card does not overclaim "every Black defense"', async ({ page }) => {
+    await gotoSetup(page);
+    await expect(trainer(page).getByText(/every Black defense/)).toHaveCount(0);
   });
 });

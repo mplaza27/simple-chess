@@ -201,8 +201,12 @@ Key constraints:
 ## Repertoire Trainer ("Learn" Mode)
 
 - `repertoire.rs`: Pure data and tree structures for the two curated repertoires (White Queen's Gambit, Black Modern Defense). Every player move has a `because` thought process; every opponent move has a `what_trying` description.
-- `trainer.rs`: Pure engine logic for levels, spaced-repetition mastery (3 consecutive correct without hints = mastered), unlock gating (>=90% mastered in level), and session line generator.
+- `trainer.rs`: Pure engine logic: disjoint levels (a move belongs to the first level that claims it), streak-based mastery (3 consecutive correct answers with no hint and no miss on that move; a hinted or missed move never earns credit, tracked by `Attempt`), unlock gating (>=90% mastered in a level), `choose_opponent_branch` (the drill's opponent reply: among the active level's unmastered branches, weighted toward the lowest streaks, random tie-break, no branch starved), castling input helpers (shakmaty reports castling as king square -> **rook** square, so the drill accepts king -> g/c file or king -> rook), and `drill_level_for_line` / `first_line_for_level` (Study -> Drill links). The drill stops before a move of a still-locked level (`is_beyond_level`) so locked levels earn no credit. Progress JSON uses `#[serde(default)]`: missing or unknown fields (e.g. the old `active_level_*`) still load.
 - `trainer_view.rs`: UI components for Learn home cards on setup screen (`LearnHomeCards`), interactive drill board (`TrainerDrillScreen`), and study walkthrough (`TrainerStudyScreen`).
+  - The drill's 64 squares are created once and styled reactively, so keyboard focus survives a move (Enter/Space play a square). The grid style must keep the literal `grid-template-columns:repeat(8,` and each square must be a direct child `div` (the e2e `boardCell` helper relies on both). Squares are >= 44px; below ~375px wide the board scrolls sideways.
+  - Opponent auto-play keeps the double-move guards (generation counter checked after the `TimeoutFuture`, plus a `turn() == color` re-check). Never remove them.
+  - Both colour cards come from one `rep_card` function. Level count is `levels.len()`, not a literal.
+- `examples/dump_repertoire.rs`: `cargo run --example dump_repertoire > .agents/repertoire-lines.md` prints every line, every `because`/`what_trying` text and the levels.
 - Persistence: Stored as a serde_json string (serde was already a dependency) in localStorage under key `'simple-chess.progress.v1'`. Deserialization gracefully falls back to empty defaults on missing or corrupt data.
 
 ---
@@ -218,7 +222,7 @@ app.rs (phase manager: Setup ↔ Game ↔ TrainerDrill ↔ TrainerStudy)
 
 repertoire.rs (pure opening tree data & thoughts)
   ↑ used by
-trainer.rs (spaced-repetition engine, progress & curriculum logic)
+trainer.rs (streak-based mastery engine, opponent-branch chooser, curriculum logic)
   ↑ rendered through
 trainer_view.rs (Learn cards, Drill screen, Study walkthrough)
 

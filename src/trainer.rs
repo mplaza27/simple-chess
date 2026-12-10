@@ -1,8 +1,9 @@
-//! # trainer.rs — Repertoire Trainer Engine & Spaced Repetition Logic
+//! # trainer.rs — Repertoire Trainer Engine & Streak-Based Mastery
 //!
 //! Pure business logic for repertoire training:
 //! - Level chunking and gating
-//! - Spaced-repetition mastery tracking (3 consecutive correct without hints = mastered)
+//! - Streak-based mastery tracking (3 consecutive correct answers, no hint and no miss on that
+//!   move = mastered; there is no time-based scheduling)
 //! - Progress calculations (per-node, per-level, overall)
 //! - Opponent-branch chooser (`choose_opponent_branch`): inside the active level it picks among the
 //!   branches that still hold unmastered nodes, weighted toward the lowest streaks

@@ -447,7 +447,7 @@ test.describe('Accessibility', () => {
   test('section headings are real headings wrapping a button with aria-expanded', async ({ page }) => {
     await gotoSetup(page);
     await expect(page.locator('h3 > button[aria-expanded]')).toHaveCount(4);
-    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3); // priorities, browse, request
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(4); // repertoire trainer, priorities, browse, request
   });
 
   test('keyboard: Tab reaches a card, focus ring is visible, Enter selects it', async ({ page }) => {
