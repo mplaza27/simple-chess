@@ -233,12 +233,12 @@ fn raw_queens_gambit() -> RawNode {
                 op("e6", "Black reinforces d5 with a solid pawn anchor, opening a diagonal for the dark-squared bishop.", vec![
                     pl("Nc3", "I develop my knight to pressure d5 and prepare central e4 expansion.", vec![
                         op("Nf6", "Black develops naturally, defending d5 and preparing kingside castling.", vec![
-                            pl("cxd5", "I clarify the central tension into a favorable Carlsbad structure with queenside minority attack potential.", vec![
+                            pl("cxd5", "I exchange to reach an Exchange QGD structure. My plans are the queenside minority attack (b4-b5) or the f3/e4 central break.", vec![
                                 op("exd5", "Black recaptures toward the centre to maintain a pawn anchor on d5.", vec![
                                     pl("Bg5", "I pin Black's key defender of d5 and prepare to develop my light-squared bishop.", vec![
                                         op("Be7", "Black breaks the pin on the knight and prepares to castle.", vec![
                                             pl("e3", "I solidify my d4 pawn and open a diagonal for my king's bishop now that my dark bishop is outside the chain.", vec![
-                                                op("c6", "Black fortifies d5 and creates an escape square on c7 for the queen.", vec![
+                                                op("c6", "Black supports d5, stops Nb5 and keeps ...Qc7 available.", vec![
                                                     pl("Bd3", "I develop my bishop to an active diagonal targeting Black's kingside.", vec![
                                                         op("O-O", "Black tucks the king to safety.", vec![
                                                             pl("Qc2", "I battery with my bishop on the b1-h7 diagonal to discourage ...Bf5 and pressure h7.", vec![
@@ -274,7 +274,7 @@ fn raw_queens_gambit() -> RawNode {
                                                 op("a6", "Black prepares ...b5 to gain queenside space.", vec![
                                                     pl("a4", "I halt Black's queenside expansion with ...b5 before continuing development.", vec![
                                                         op("Nc6", "Black develops the knight to pressure d4.", vec![
-                                                            pl("Qe2", "I connect my rooks and prepare Rd1 to pressure the d-file.", vec![]),
+                                                            pl("Qe2", "I guard Bc4, free d1 for the rook (Rd1) and prepare Nc3 and dxc5.", vec![]),
                                                         ]),
                                                     ]),
                                                 ]),
@@ -292,6 +292,14 @@ fn raw_queens_gambit() -> RawNode {
                     pl("Nf3", "I control e5 and develop a minor piece flexibly.", vec![
                         op("Nf6", "Black develops toward the centre and guards e4.", vec![
                             pl("Nc3", "I increase pressure on d5 and fight for central control.", vec![
+                                // 4...e6 (Semi-Slav)
+                                op("e6", "Black supports d5 with the e-pawn and prepares ...Nbd7: a Semi-Slav setup.", vec![
+                                    pl("e3", "I support d4 and open the diagonal for my f1 bishop.", vec![
+                                        op("Nbd7", "Black develops the knight and prepares ...e5 or ...dxc4.", vec![
+                                            pl("Bd3", "I develop my bishop to a natural square, eyeing h7 and keeping e4 in reserve.", vec![]),
+                                        ]),
+                                    ]),
+                                ]),
                                 op("dxc4", "Black captures on c4 aiming to develop the bishop to f5.", vec![
                                     pl("a4", "I prevent ...b5 so I can smoothly recover the c4 pawn with e3 and Bxc4.", vec![
                                         op("Bf5", "Black develops the light-squared bishop outside the pawn chain.", vec![
@@ -318,9 +326,13 @@ fn raw_queens_gambit() -> RawNode {
                         op("d4", "Black pushes the pawn forward to cramp my queenside development.", vec![
                             pl("Nf3", "I develop with tempo against the overextended d4 pawn.", vec![
                                 op("Nc6", "Black defends the d4 pawn with the knight.", vec![
-                                    pl("a3", "I prevent ...Bb4+ and ...Bg4 pins so I can surround d4 with Nbd2-b3.", vec![
-                                        op("Bg4", "Black attacks my knight to pressure e5.", vec![
-                                            pl("Nbd2", "I defend my knight and prepare Nb3 to win Black's overextended d4 pawn.", vec![]),
+                                    pl("g3", "I prepare Bg2, where my bishop eyes the long diagonal and covers my king after castling.", vec![
+                                        op("Be6", "Black develops the bishop and attacks my c4 pawn.", vec![
+                                            pl("Nbd2", "I develop my second knight and defend the c4 pawn; it is also ready for Nb3 against the d4 pawn.", vec![
+                                                op("Qd7", "Black develops the queen next to the e6 bishop and prepares to castle queenside.", vec![
+                                                    pl("Bg2", "I complete the fianchetto and prepare to castle.", vec![]),
+                                                ]),
+                                            ]),
                                         ]),
                                     ]),
                                 ]),
@@ -335,9 +347,9 @@ fn raw_queens_gambit() -> RawNode {
                         op("Nf6", "Black avoids an early queen recapture and seeks to regain d5 with a piece.", vec![
                             pl("Nf3", "I develop and maintain control over the central squares.", vec![
                                 op("cxd4", "Black takes on d4 to open the centre.", vec![
-                                    pl("Qxd4", "I centralize my queen where it cannot be easily harassed.", vec![
-                                        op("Qxd5", "Black seeks a queen trade to simplify.", vec![
-                                            pl("Nc3", "I develop with tempo on Black's queen, gaining an edge in active piece placement.", vec![]),
+                                    pl("Nxd4", "I recapture with a piece so my queen cannot be hit by ...Nc6, and my knight takes a central square.", vec![
+                                        op("Nxd5", "Black regains the d5 pawn with the knight.", vec![
+                                            pl("e4", "I attack the knight on d5 with a pawn and gain space in the centre.", vec![]),
                                         ]),
                                     ]),
                                 ]),
@@ -348,13 +360,13 @@ fn raw_queens_gambit() -> RawNode {
 
                 // 2...Bf5 (Baltic Defense)
                 op("Bf5", "Black develops the bishop early before playing ...e6.", vec![
-                    pl("cxd5", "I take on d5, exposing Black's weakened b7 square.", vec![
-                        op("Bxb1", "Black removes the knight to avoid being pinned.", vec![
-                            pl("Qa4+", "I check Black's king and target the b1 bishop before capturing it back.", vec![
+                    pl("cxd5", "I take the pawn on d5. If ...Bxb1, I check with Qa4+ and recapture the bishop on b1.", vec![
+                        op("Bxb1", "Black takes my knight on b1 with the bishop.", vec![
+                            pl("Qa4+", "I check first, so Black must respond before my rook takes the bishop on b1.", vec![
                                 op("c6", "Black blocks the check.", vec![
-                                    pl("Rxb1", "I recapture the bishop with the bishop pair and queenside pressure.", vec![
+                                    pl("Rxb1", "I recapture with the rook and keep the bishop pair.", vec![
                                         op("Qxd5", "Black recaptures on d5.", vec![
-                                            pl("Nf3", "I develop naturally, ready to exploit my lead in development and bishop pair.", vec![]),
+                                            pl("Nf3", "I develop naturally and keep my two bishops.", vec![]),
                                         ]),
                                     ]),
                                 ]),
@@ -371,7 +383,7 @@ fn raw_queens_gambit() -> RawNode {
                                 op("Bxf3", "Black trades the bishop for the knight to double my pawns.", vec![
                                     pl("gxf3", "I keep my central pawn mass intact and open the g-file for my rook.", vec![
                                         op("Qxd5", "Black recaptures with the queen.", vec![
-                                            pl("e3", "I protect d4 and open lines for both bishops with a powerful central pawn duo.", vec![]),
+                                            pl("e3", "I protect d4 and open lines for both bishops. My f-pawns are doubled, which I accept for the bishop pair.", vec![]),
                                         ]),
                                     ]),
                                 ]),
@@ -387,6 +399,26 @@ fn raw_queens_gambit() -> RawNode {
             pl("c4", "I claim central space and establish the Queen's Gambit pawn structure.", vec![
                 op("e6", "Black prepares ...d5 or ...Bb4+ (Nimzo/Bogo/QGD ideas).", vec![
                     pl("Nf3", "I develop flexibly, controlling e5 and keeping my options open.", vec![
+                        // 3...Bb4+ (Bogo-Indian)
+                        op("Bb4+", "Black checks with the bishop: the Bogo-Indian.", vec![
+                            pl("Bd2", "I block the check with my bishop. If it is traded, I recapture on d2 without doubling my pawns.", vec![
+                                op("Bxd2+", "Black trades the bishop for my bishop.", vec![
+                                    pl("Qxd2", "I recapture with the queen, keeping my pawn structure intact.", vec![]),
+                                ]),
+                            ]),
+                        ]),
+                        // 3...b6 (Queen's Indian)
+                        op("b6", "Black plans ...Bb7 to put the bishop on the long diagonal: the Queen's Indian.", vec![
+                            pl("g3", "I prepare Bg2 to contest the long diagonal and the e4 square.", vec![
+                                op("Bb7", "Black develops the bishop on the long diagonal.", vec![
+                                    pl("Bg2", "I put my bishop on the long diagonal opposite Black's, ready to castle.", vec![
+                                        op("Be7", "Black develops the bishop and prepares to castle.", vec![
+                                            pl("O-O", "I castle to put my king on a safe square and bring my rook toward the centre.", vec![]),
+                                        ]),
+                                    ]),
+                                ]),
+                            ]),
+                        ]),
                         op("d5", "Black transposes to the Queen's Gambit Declined.", vec![
                             pl("Nc3", "I develop my knight to its best square to pressure Black's centre.", vec![
                                 op("Be7", "Black prepares kingside castling.", vec![
@@ -473,11 +505,29 @@ fn raw_queens_gambit() -> RawNode {
 
 // ── 2. Modern Defense Repertoire (Black) ────────────────────────────────────
 
+/// White's replies to a Black ...e5 played after ...Nf6 and ...O-O with White pawns on c4/d4/e4:
+/// either White castles (Black develops with ...Nc6) or trades on e5 (Black recaptures and
+/// takes the d-file after the queen trade; the king has already castled).
+fn e5_replies() -> Vec<RawNode> {
+    vec![
+        op("O-O", "White castles kingside.", vec![
+            pl("Nc6", "I develop the knight and add a second attacker on d4.", vec![]),
+        ]),
+        op("dxe5", "White trades pawns and opens the d-file.", vec![
+            pl("dxe5", "I recapture with the pawn and keep a pawn on e5.", vec![
+                op("Qxd8", "White offers a queen trade.", vec![
+                    pl("Rxd8", "I recapture with the rook and take the open d-file. My king has already castled, so the queen trade does not cost me castling rights.", vec![]),
+                ]),
+            ]),
+        ]),
+    ]
+}
+
 fn raw_modern_defense() -> Vec<RawNode> {
     vec![
         // 1.e4
         op("e4", "White occupies the centre and opens diagonals for bishop and queen.", vec![
-            pl("g6", "I adopt a hypermodern setup, letting White occupy the centre while I prepare to undermine it with ...Bg7 and ...d6.", vec![
+            pl("g6", "...g6 prepares ...Bg7, which hits d4. Later ...c5 or ...e5 undermines the centre.", vec![
                 // 2.d4 (Main response)
                 op("d4", "White seizes the full centre with d4 and e4.", vec![
                     pl("Bg7", "I fianchetto my dark-squared bishop onto the long diagonal, eyeing d4.", vec![
@@ -485,11 +535,11 @@ fn raw_modern_defense() -> Vec<RawNode> {
                         op("Nc3", "White develops a knight to protect e4 and control d5.", vec![
                             pl("d6", "I prevent White from pushing e5 and secure key dark squares in my camp.", vec![
                                 // 4.f4 (Austrian Attack)
-                                op("f4", "White launches a 3-pawn aggressive centre to steamroll my kingside.", vec![
+                                op("f4", "White threatens e5 to gain space.", vec![
                                     pl("Nf6", "I develop my knight toward the centre and prepare kingside castling.", vec![
                                         op("Nf3", "White bolsters e5 and d4.", vec![
                                             pl("O-O", "I put my king in safety before striking at White's overextended pawn centre.", vec![
-                                                op("Bd3", "White develops the bishop aggressively toward h7.", vec![
+                                                op("Bd3", "White develops the bishop and protects e4.", vec![
                                                     pl("Na6", "I develop my knight to c7/b4 to support the ...c5 counter-break against White's centre.", vec![]),
                                                 ]),
                                             ]),
@@ -499,11 +549,11 @@ fn raw_modern_defense() -> Vec<RawNode> {
 
                                 // 4.Nf3 (Classical System)
                                 op("Nf3", "White develops harmoniously and controls central squares.", vec![
-                                    pl("a6", "I prepare queenside expansion with ...b5 and ...Bb7 to pressure e4.", vec![
+                                    pl("Nf6", "I attack e4 and reach a Pirc setup, ready to castle.", vec![
                                         op("Be2", "White prepares kingside castling.", vec![
-                                            pl("b5", "I seize queenside space and prepare to fianchetto my light-squared bishop to b7.", vec![
-                                                op("O-O", "White castles into safety.", vec![
-                                                    pl("Bb7", "I place my light-squared bishop on the long diagonal to directly attack White's e4 pawn.", vec![]),
+                                            pl("O-O", "I castle to put my king in safety.", vec![
+                                                op("O-O", "White castles too.", vec![
+                                                    pl("c6", "I prepare ...Nbd7 and a later ...e5; the pawn on c6 also supports ...b5.", vec![]),
                                                 ]),
                                             ]),
                                         ]),
@@ -558,13 +608,13 @@ fn raw_modern_defense() -> Vec<RawNode> {
 
                         // 3.c4 (Maróczy Bind / Averbakh)
                         op("c4", "White clamps down on d5 with pawns on c4 and e4.", vec![
-                            pl("d6", "I prepare the central counter-strike ...e5.", vec![
+                            pl("d6", "I control e5 and prepare ...Nf6 and ...O-O before striking with ...e5.", vec![
                                 op("Nc3", "White develops toward the centre.", vec![
-                                    pl("e5", "I challenge White's central space and open lines for my pieces.", vec![
-                                        op("Nf3", "White defends d4.", vec![
-                                            pl("Nd7", "I reinforce e5 and prepare ...Ne7.", vec![
-                                                op("Be2", "White develops the bishop.", vec![
-                                                    pl("Ne7", "I develop my knight without blocking the f-pawn, keeping ...f5 ideas alive.", vec![]),
+                                    pl("Nf6", "I attack e4 and develop toward castling.", vec![
+                                        op("Nf3", "White develops and protects the d4 pawn.", vec![
+                                            pl("O-O", "I castle to put my king in safety before striking in the centre.", vec![
+                                                op("Be2", "White prepares to castle.", vec![
+                                                    pl("e5", "My king is safe, so I strike at d4 with ...e5 to fight for the centre.", e5_replies()),
                                                 ]),
                                             ]),
                                         ]),
@@ -605,9 +655,17 @@ fn raw_modern_defense() -> Vec<RawNode> {
                 op("c4", "White enters English / Queen's Pawn structures.", vec![
                     pl("Bg7", "I develop my bishop to the long diagonal.", vec![
                         op("Nc3", "White controls d5 and e4.", vec![
-                            pl("d6", "I control e5 and prepare ...e5.", vec![
+                            pl("d6", "I control e5 and prepare ...Nf6 and ...O-O before striking with ...e5.", vec![
                                 op("d4", "White establishes a big pawn centre.", vec![
-                                    pl("e5", "I strike at White's d4 pawn to contest central space.", vec![]),
+                                    pl("Nf6", "I attack e4 and develop toward castling.", vec![
+                                        op("Nf3", "White develops and protects the d4 pawn.", vec![
+                                            pl("O-O", "I castle to put my king in safety before striking in the centre.", vec![
+                                                op("Be2", "White prepares to castle.", vec![
+                                                    pl("e5", "My king is safe, so I strike at d4 with ...e5 to fight for the centre.", e5_replies()),
+                                                ]),
+                                            ]),
+                                        ]),
+                                    ]),
                                 ]),
                             ]),
                         ]),
@@ -629,7 +687,7 @@ fn raw_modern_defense() -> Vec<RawNode> {
 
                 // 2.Bc4
                 op("Bc4", "White targets f7.", vec![
-                    pl("Bg7", "I develop my bishop while blunting White's c4 bishop.", vec![
+                    pl("Bg7", "I develop my bishop to the long diagonal, aiming at b2 and the centre.", vec![
                         op("Nf3", "White develops toward the centre.", vec![
                             pl("d6", "I stop e5 and prepare ...Nf6.", vec![
                                 op("d4", "White occupies the centre.", vec![
@@ -648,17 +706,13 @@ fn raw_modern_defense() -> Vec<RawNode> {
                 op("c4", "White claims queenside space.", vec![
                     pl("Bg7", "I put my bishop on the long diagonal.", vec![
                         op("Nc3", "White prepares e4.", vec![
-                            pl("d6", "I prepare the central break ...e5.", vec![
+                            pl("d6", "I control e5 and prepare ...Nf6 and ...O-O before striking with ...e5.", vec![
                                 op("e4", "White establishes the full pawn centre.", vec![
-                                    pl("e5", "I strike at d4 immediately to contest White's central space.", vec![
-                                        op("Nf3", "White defends d4.", vec![
-                                            pl("Nd7", "I reinforce e5 and prepare ...Ne7.", vec![
-                                                op("Be2", "White develops the bishop.", vec![
-                                                    pl("Ne7", "I develop my knight toward f5/g6 while keeping my f-pawn unblocked.", vec![
-                                                        op("O-O", "White castles into safety.", vec![
-                                                            pl("O-O", "I castle into safety with counterplay prepared on both flanks.", vec![]),
-                                                        ]),
-                                                    ]),
+                                    pl("Nf6", "I attack e4 and develop toward castling.", vec![
+                                        op("Nf3", "White develops and protects the d4 pawn.", vec![
+                                            pl("O-O", "I castle to put my king in safety before striking in the centre.", vec![
+                                                op("Be2", "White prepares to castle.", vec![
+                                                    pl("e5", "My king is safe, so I strike at d4 with ...e5 to fight for the centre.", e5_replies()),
                                                 ]),
                                             ]),
                                         ]),
@@ -678,9 +732,17 @@ fn raw_modern_defense() -> Vec<RawNode> {
                 op("Nf3", "White develops calmly.", vec![
                     pl("Bg7", "I fianchetto my bishop.", vec![
                         op("c4", "White takes queenside space.", vec![
-                            pl("d6", "I prepare ...e5.", vec![
+                            pl("d6", "I control e5 and prepare ...Nf6 and ...O-O before striking with ...e5.", vec![
                                 op("Nc3", "White prepares e4.", vec![
-                                    pl("e5", "I challenge White's d4 pawn.", vec![]),
+                                    pl("Nf6", "I attack e4 before White can play it and develop toward castling.", vec![
+                                        op("e4", "White establishes the full pawn centre.", vec![
+                                            pl("O-O", "I castle to put my king in safety before striking in the centre.", vec![
+                                                op("Be2", "White prepares to castle.", vec![
+                                                    pl("e5", "My king is safe, so I strike at d4 with ...e5 to fight for the centre.", e5_replies()),
+                                                ]),
+                                            ]),
+                                        ]),
+                                    ]),
                                 ]),
                             ]),
                         ]),
@@ -738,9 +800,17 @@ fn raw_modern_defense() -> Vec<RawNode> {
                 op("d4", "White transposes to 1.d4.", vec![
                     pl("Bg7", "I place my bishop on the long diagonal.", vec![
                         op("c4", "White grabs queenside space.", vec![
-                            pl("d6", "I prepare the ...e5 counter-strike.", vec![
+                            pl("d6", "I control e5 and prepare ...Nf6 and ...O-O before striking with ...e5.", vec![
                                 op("Nc3", "White controls d5.", vec![
-                                    pl("e5", "I challenge White's centre with ...e5.", vec![]),
+                                    pl("Nf6", "I attack e4 before White can play it and develop toward castling.", vec![
+                                        op("e4", "White establishes the full pawn centre.", vec![
+                                            pl("O-O", "I castle to put my king in safety before striking in the centre.", vec![
+                                                op("Be2", "White prepares to castle.", vec![
+                                                    pl("e5", "My king is safe, so I strike at d4 with ...e5 to fight for the centre.", e5_replies()),
+                                                ]),
+                                            ]),
+                                        ]),
+                                    ]),
                                 ]),
                             ]),
                         ]),

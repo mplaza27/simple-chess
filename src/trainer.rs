@@ -4,16 +4,21 @@
 //! - Level chunking and gating
 //! - Spaced-repetition mastery tracking (3 consecutive correct without hints = mastered)
 //! - Progress calculations (per-node, per-level, overall)
-//! - Session generator prioritizing unmastered nodes
+//! - Opponent-branch chooser (`choose_opponent_branch`): inside the active level it picks among the
+//!   branches that still hold unmastered nodes, weighted toward the lowest streaks
+//! - Castling input helpers (shakmaty reports castling as king -> rook square)
 //! - Persistence wrapper around `'simple-chess.progress.v1'` in localStorage
 //!
 //! No UI imports. Unit-tested natively.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
-use shakmaty::Color;
+use shakmaty::{Color, File, Role, Square};
 
-use crate::repertoire::{modern_defense_repertoire, queens_gambit_repertoire, Repertoire, RepertoireNode};
+use crate::game::GameState;
+use crate::repertoire::{
+    modern_defense_repertoire, queens_gambit_repertoire, repertoire_for_color, Repertoire, RepertoireNode,
+};
 
 /// Number of consecutive correct answers without hints required to master a move.
 pub const MASTERY_STREAK: u32 = 3;
@@ -25,7 +30,11 @@ pub const LEVEL_UNLOCK_PERCENT: u32 = 90;
 pub const PROGRESS_STORAGE_KEY: &str = "simple-chess.progress.v1";
 
 /// Mastery and attempt statistics for a single player-move node.
+///
+/// `#[serde(default)]`: a field added later in v1 must not make older saves fail to parse
+/// (a parse failure would silently reset all progress).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct NodeStats {
     /// Consecutive correct moves without hints.
     pub streak: u32,
@@ -40,14 +49,14 @@ pub struct NodeStats {
 }
 
 /// The player's overall training progress across all repertoires.
+///
+/// Older saves may still contain `active_level_white` / `active_level_black`; unknown keys are
+/// ignored on load (the active level is always derived from the mastery data).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct Progress {
     /// Stats keyed by `RepertoireNode::id`.
     pub nodes: HashMap<String, NodeStats>,
-    /// Currently selected level index for White (0-based).
-    pub active_level_white: usize,
-    /// Currently selected level index for Black (0-based).
-    pub active_level_black: usize,
 }
 
 impl Progress {
@@ -87,6 +96,14 @@ impl Progress {
         stats.last_missed = true;
     }
 
+    /// Records a correct move that was played AFTER a miss or a hint on the same attempt.
+    /// It never earns mastery credit: the streak stays at 0 and the node stays flagged as missed.
+    pub fn record_assisted_correct(&mut self, node_id: &str) {
+        let stats = self.nodes.entry(node_id.to_string()).or_default();
+        stats.streak = 0;
+        stats.last_missed = true;
+    }
+
     /// Serializes to a JSON string.
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_else(|_| "{}".to_string())
@@ -95,6 +112,45 @@ impl Progress {
     /// Deserializes from a JSON string, safely returning default on corrupt data.
     pub fn from_json(s: &str) -> Self {
         serde_json::from_str(s).unwrap_or_default()
+    }
+}
+
+/// Tracks one attempt at one player-move node, so a hinted or missed move can never earn credit.
+///
+/// Any hint or wrong move marks the attempt as assisted; the correct move that finally follows
+/// is then recorded with `record_assisted_correct` (no streak credit). The tracker resets after
+/// the correct move, so the next node starts clean.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Attempt {
+    assisted: bool,
+}
+
+impl Attempt {
+    /// True once a hint was shown or a wrong move was tried on this node.
+    pub fn is_assisted(&self) -> bool {
+        self.assisted
+    }
+
+    /// The user asked for a hint (button) on this node.
+    pub fn hint(&mut self, progress: &mut Progress, node_id: &str) {
+        self.assisted = true;
+        progress.record_hint(node_id);
+    }
+
+    /// The user played a wrong move on this node (the hint is then shown automatically).
+    pub fn wrong(&mut self, progress: &mut Progress, node_id: &str) {
+        self.assisted = true;
+        progress.record_failure(node_id);
+    }
+
+    /// The user played the repertoire move. Credits the streak only for an unassisted attempt.
+    pub fn correct(&mut self, progress: &mut Progress, node_id: &str) {
+        if self.assisted {
+            progress.record_assisted_correct(node_id);
+        } else {
+            progress.record_success(node_id);
+        }
+        *self = Attempt::default();
     }
 }
 
@@ -210,7 +266,7 @@ pub fn queens_gambit_levels() -> Vec<Level> {
         .cloned()
         .collect();
 
-    vec![
+    first_level_wins(vec![
         Level {
             index: 0,
             title: "Level 1: QGD Core Fundamentals",
@@ -220,7 +276,7 @@ pub fn queens_gambit_levels() -> Vec<Level> {
         Level {
             index: 1,
             title: "Level 2: QGD Main Line Depth",
-            description: "Deepen your QGD understanding: e3, Bd3, Qc2, Nge2, and castling in the Carlsbad structure.",
+            description: "Deepen your QGD understanding: e3, Bd3, Qc2, Nge2, and castling in the Exchange QGD structure.",
             node_ids: lvl2_ids,
         },
         Level {
@@ -232,7 +288,7 @@ pub fn queens_gambit_levels() -> Vec<Level> {
         Level {
             index: 3,
             title: "Level 4: Slav Defense",
-            description: "Solid, low-theory plan against 2...c6: Nf3, Nc3, a4 preventing ...b5, e3 and Bxc4.",
+            description: "Solid, low-theory plan against 2...c6: Nf3, Nc3, a4 preventing ...b5, e3 and Bxc4; plus e3 and Bd3 against the Semi-Slav 4...e6.",
             node_ids: lvl4_ids,
         },
         Level {
@@ -244,10 +300,10 @@ pub fn queens_gambit_levels() -> Vec<Level> {
         Level {
             index: 5,
             title: "Level 6: Move 1 Deviations",
-            description: "Standard Queen's Pawn setups against 1...Nf6 (Indian), 1...f5 (Dutch), 1...c5 (Benoni), and 1...g6.",
+            description: "Standard Queen's Pawn setups against 1...Nf6 (Indian, including 3...Bb4+ and 3...b6), 1...f5 (Dutch), 1...c5 (Benoni), and 1...g6.",
             node_ids: lvl6_ids,
         },
-    ]
+    ])
 }
 
 /// Returns the levels defined for Modern Defense (Black).
@@ -269,7 +325,7 @@ pub fn modern_defense_levels() -> Vec<Level> {
         .cloned()
         .collect();
 
-    // 2. Austrian & Classical vs 1.e4 (6...Na6 vs Austrian, 4...a6, 5...b5, 6...Bb7 vs Classical)
+    // 2. Austrian & Classical vs 1.e4 (6...Na6 vs Austrian; 4...Nf6, 5...O-O, 6...c6 vs Classical)
     let lvl2_ids = all_ids
         .iter()
         .filter(|id| {
@@ -290,7 +346,7 @@ pub fn modern_defense_levels() -> Vec<Level> {
         .cloned()
         .collect();
 
-    // 4. Positional White Setups vs 1.e4 (3.Nf3, 3.c4 Maróczy, 3.c3, 3.f4, 2.c4, 2.Nf3, 2.Bc4)
+    // 4. Positional White Setups vs 1.e4 (3.Nf3, 3.c4, 3.c3, 3.f4, 2.c4, 2.Nf3, 2.Bc4)
     let lvl4_ids = all_ids
         .iter()
         .filter(|id| {
@@ -319,7 +375,7 @@ pub fn modern_defense_levels() -> Vec<Level> {
         .cloned()
         .collect();
 
-    vec![
+    first_level_wins(vec![
         Level {
             index: 0,
             title: "Level 1: Modern vs 1.e4 Core",
@@ -329,7 +385,7 @@ pub fn modern_defense_levels() -> Vec<Level> {
         Level {
             index: 1,
             title: "Level 2: Austrian & Classical Attacks",
-            description: "Handle White's sharp 4.f4 Austrian Attack with ...Na6 and the solid 4.Nf3 Classical with queenside expansion.",
+            description: "Handle White's sharp 4.f4 Austrian Attack with ...Na6, and the Classical 4.Nf3 with the Pirc setup ...Nf6, ...O-O and ...c6.",
             node_ids: lvl2_ids,
         },
         Level {
@@ -341,13 +397,13 @@ pub fn modern_defense_levels() -> Vec<Level> {
         Level {
             index: 3,
             title: "Level 4: Positional White Lines",
-            description: "Precise counterplay against White's Maróczy Bind (3.c4), solid c3 systems, and 2nd move deviations.",
+            description: "Counterplay against 3.c4, solid c3 systems and 2nd move deviations: develop, castle, then strike with ...e5.",
             node_ids: lvl4_ids,
         },
         Level {
             index: 4,
             title: "Level 5: Modern Defense vs 1.d4",
-            description: "Defend against 1.d4 with ...g6, ...Bg7, and the central ...e5 counter-strike; handle London System setups.",
+            description: "Defend against 1.d4 with ...g6, ...Bg7, ...Nf6 and ...O-O before the central ...e5 counter-strike; handle London System setups.",
             node_ids: lvl5_ids,
         },
         Level {
@@ -356,7 +412,17 @@ pub fn modern_defense_levels() -> Vec<Level> {
             description: "Universal Modern Defense setups against the English Opening (1.c4) and Réti Opening (1.Nf3).",
             node_ids: lvl6_ids,
         },
-    ]
+    ])
+}
+
+/// Makes the levels pairwise disjoint: a node that matches several level filters belongs only to
+/// the earliest level, so level percentages and unlock gating never count a node twice.
+fn first_level_wins(mut levels: Vec<Level>) -> Vec<Level> {
+    let mut seen: HashSet<String> = HashSet::new();
+    for lvl in &mut levels {
+        lvl.node_ids.retain(|id| seen.insert(id.clone()));
+    }
+    levels
 }
 
 /// Returns the levels for the given colour.
@@ -402,6 +468,128 @@ pub fn current_active_level(color: Color, progress: &Progress) -> usize {
         }
     }
     levels.len().saturating_sub(1)
+}
+
+// ── Opponent branch selection ───────────────────────────────────────────────
+
+/// Sum over the level's nodes inside `node`'s subtree of the repetitions still missing
+/// (`MASTERY_STREAK - streak`), plus how many of the level's nodes the subtree contains.
+fn level_deficit(node: &RepertoireNode, color: Color, level: &Level, progress: &Progress) -> (usize, u32) {
+    let mut ids = Vec::new();
+    node.collect_player_node_ids(color, &mut ids);
+    let mut count = 0usize;
+    let mut deficit = 0u32;
+    for id in ids.iter().filter(|id| level.node_ids.contains(*id)) {
+        count += 1;
+        deficit += MASTERY_STREAK.saturating_sub(progress.streak(id));
+    }
+    (count, deficit)
+}
+
+/// Chooses which opponent reply the drill plays next. Returns an index into `candidates`.
+///
+/// - Branches that still hold unmastered nodes of the active level are chosen first, weighted by
+///   the repetitions they still need (lowest streaks weigh most). Every such branch has weight
+///   >= 1, so none is ever starved, and `roll` breaks ties randomly.
+/// - When every branch of the level is mastered (keep-practising), one of the level's branches
+///   is chosen uniformly.
+/// - A branch that holds no node of the level is only chosen when no candidate does.
+///
+/// `roll` is any random number; the function itself is deterministic.
+pub fn choose_opponent_branch(
+    candidates: &[RepertoireNode],
+    color: Color,
+    level: &Level,
+    progress: &Progress,
+    roll: u32,
+) -> Option<usize> {
+    if candidates.is_empty() {
+        return None;
+    }
+    let stats: Vec<(usize, u32)> = candidates
+        .iter()
+        .map(|c| level_deficit(c, color, level, progress))
+        .collect();
+
+    // Weight per candidate: deficit if unmastered, else 1 if relevant, else 1 only as a last resort.
+    let any_unmastered = stats.iter().any(|(_, d)| *d > 0);
+    let any_relevant = stats.iter().any(|(n, _)| *n > 0);
+    let weights: Vec<u32> = stats
+        .iter()
+        .map(|(n, d)| {
+            if any_unmastered {
+                *d
+            } else if any_relevant {
+                u32::from(*n > 0)
+            } else {
+                1
+            }
+        })
+        .collect();
+
+    let total: u32 = weights.iter().sum();
+    let mut pick = roll % total.max(1);
+    for (i, w) in weights.iter().enumerate() {
+        if pick < *w {
+            return Some(i);
+        }
+        pick -= *w;
+    }
+    Some(0)
+}
+
+// ── Castling input ──────────────────────────────────────────────────────────
+
+/// shakmaty reports a castling move as king square -> rook square, but a player clicks the king's
+/// destination (g1/c1/g8/c8). This converts a clicked king-destination into the rook square when
+/// that castling move is legal; every other click is returned unchanged.
+pub fn normalize_castle_target(game: &GameState, from: Square, clicked: Square) -> Square {
+    if let Some((_, Role::King)) = game.piece_at(from) {
+        if from.rank() == clicked.rank()
+            && (clicked.file() as i32 - from.file() as i32).abs() == 2
+        {
+            let rook_file = if clicked.file() > from.file() { File::H } else { File::A };
+            let rook = Square::from_coords(rook_file, from.rank());
+            if game.reachable_squares(from).contains(&rook) {
+                return rook;
+            }
+        }
+    }
+    clicked
+}
+
+/// Squares to mark as destinations for the piece on `from`: the legal squares, plus the king's
+/// own destination (g/c file) for a legal castling move.
+pub fn display_targets(game: &GameState, from: Square) -> Vec<Square> {
+    let mut targets = game.reachable_squares(from);
+    if let Some((color, Role::King)) = game.piece_at(from) {
+        for sq in game.reachable_squares(from) {
+            if let Some((c, Role::Rook)) = game.piece_at(sq) {
+                if c == color {
+                    let file = if sq.file() > from.file() { File::G } else { File::C };
+                    targets.push(Square::from_coords(file, from.rank()));
+                }
+            }
+        }
+    }
+    targets
+}
+
+/// True when the player's `from` -> `clicked` input is the repertoire move of `node`
+/// (castling accepted either as king -> g/c file or king -> rook).
+pub fn click_matches_node(game: &GameState, node: &RepertoireNode, from: Square, clicked: Square) -> bool {
+    from == node.from && normalize_castle_target(game, from, clicked) == node.to
+}
+
+/// The square to highlight as the destination of `node`'s move (castling shows the king's square).
+pub fn display_to(node: &RepertoireNode) -> Square {
+    if node.san.starts_with("O-O-O") {
+        Square::from_coords(File::C, node.from.rank())
+    } else if node.san.starts_with("O-O") {
+        Square::from_coords(File::G, node.from.rank())
+    } else {
+        node.to
+    }
 }
 
 // ── Lines & Study Traversal ─────────────────────────────────────────────────
@@ -460,6 +648,63 @@ fn collect_lines_recursive(
         }
     }
     current_path.pop();
+}
+
+// ── Study <-> Drill links ───────────────────────────────────────────────────
+
+/// Index of the level a node belongs to, if any.
+pub fn level_of_node(levels: &[Level], node_id: &str) -> Option<usize> {
+    levels.iter().position(|l| l.node_ids.iter().any(|id| id == node_id))
+}
+
+/// The deepest level among the player's moves in a line (a line belongs to the level that
+/// introduces its last new moves).
+pub fn level_for_line(levels: &[Level], line: &RepertoireLine, color: Color) -> usize {
+    line.nodes
+        .iter()
+        .filter(|n| n.color == color)
+        .filter_map(|n| level_of_node(levels, &n.id))
+        .max()
+        .unwrap_or(0)
+}
+
+/// The level a drill should start on after studying `line`: the line's own level, but never a
+/// locked one (clamped to the current active level).
+pub fn drill_level_for_line(color: Color, line: &RepertoireLine, progress: &Progress) -> usize {
+    let levels = levels_for_color(color);
+    level_for_line(&levels, line, color).min(current_active_level(color, progress))
+}
+
+/// Index of the first study line that contains a move of `level_idx` (0 when none does).
+pub fn first_line_for_level(color: Color, level_idx: usize) -> usize {
+    let levels = levels_for_color(color);
+    let lines = extract_lines(&repertoire_for_color(color));
+    lines
+        .iter()
+        .position(|l| {
+            l.nodes
+                .iter()
+                .any(|n| n.color == color && level_of_node(&levels, &n.id) == Some(level_idx))
+        })
+        .unwrap_or(0)
+}
+
+// ── Drill scope ─────────────────────────────────────────────────────────────
+
+/// The player's next repertoire move after `cur` (`None` = the start position).
+/// Only meaningful when it is the player's turn: on the opponent's turn it is the opponent's move.
+pub fn expected_player_node<'a>(rep: &'a Repertoire, cur: Option<&'a RepertoireNode>) -> Option<&'a RepertoireNode> {
+    match cur {
+        None if rep.color == Color::White => rep.roots.first(),
+        None => None,
+        Some(n) => n.children.first(),
+    }
+}
+
+/// True when the player's move `node_id` belongs to a later level than `active`. A drill on
+/// `active` stops before such a move: later levels are not unlocked yet and earn no credit.
+pub fn is_beyond_level(levels: &[Level], node_id: &str, active: usize) -> bool {
+    level_of_node(levels, node_id).map_or(false, |l| l > active)
 }
 
 // ── Persistence Wrappers ────────────────────────────────────────────────────
@@ -534,7 +779,6 @@ mod tests {
         p.record_success("w:d4");
         p.record_success("w:d4");
         p.record_success("w:d4");
-        p.active_level_white = 2;
 
         let json = p.to_json();
         let restored = Progress::from_json(&json);
@@ -543,6 +787,22 @@ mod tests {
         // Corrupt json safely returns default
         let corrupt = Progress::from_json("not valid json");
         assert_eq!(corrupt, Progress::default());
+    }
+
+    #[test]
+    fn test_progress_json_tolerates_missing_and_unknown_fields() {
+        // An empty object, a save from before a field was added, and a save that still carries
+        // the removed active_level_* keys must all load without wiping the stored stats.
+        assert_eq!(Progress::from_json("{}"), Progress::default());
+
+        let partial = Progress::from_json(r#"{"nodes":{"w:d4":{"streak":2}}}"#);
+        assert_eq!(partial.streak("w:d4"), 2);
+        assert_eq!(partial.nodes["w:d4"].hint_count, 0);
+
+        let old = Progress::from_json(
+            r#"{"nodes":{"w:d4":{"streak":3,"total_attempts":3,"correct_attempts":3,"hint_count":0,"last_missed":false}},"active_level_white":1,"active_level_black":0}"#,
+        );
+        assert!(old.is_mastered("w:d4"));
     }
 
     #[test]
@@ -615,5 +875,508 @@ mod tests {
             assert!(!line.nodes.is_empty());
             assert!(!line.title().is_empty());
         }
+    }
+}
+
+// ── Drill simulation tests ──────────────────────────────────────────────────
+
+#[cfg(test)]
+mod drill_tests {
+    use super::*;
+
+    /// Tiny deterministic generator so the simulations are reproducible.
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> u32 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (self.0 >> 33) as u32
+        }
+    }
+
+    /// How the simulated user treats each of his own moves.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Mode {
+        /// Plays the repertoire move straight away.
+        Clean,
+        /// Presses the Hint button first, then plays the move.
+        Hint,
+        /// Plays a wrong move first (auto-hint), then the repertoire move.
+        Wrong,
+        /// Hint, then a wrong move, then the repertoire move.
+        HintAndWrong,
+    }
+
+    #[derive(Default)]
+    struct CastleCounts {
+        king_to_target: usize,
+        king_to_rook: usize,
+    }
+
+    /// Plays one drill line from the start position exactly like the drill screen does: the user
+    /// moves through `click_matches_node`, the opponent through `choose_opponent_branch`.
+    /// Returns the number of the user's moves played.
+    fn drill_one_line(
+        rep: &Repertoire,
+        level: &Level,
+        progress: &mut Progress,
+        rng: &mut Lcg,
+        mode: Mode,
+        castles: &mut CastleCounts,
+    ) -> usize {
+        let color = rep.color;
+        let all_levels = levels_for_color(color);
+        let mut game = GameState::new();
+        let mut cur: Option<&RepertoireNode> = None;
+        let mut attempt = Attempt::default();
+        let mut played = 0;
+        loop {
+            if game.turn() == color {
+                let Some(target) = expected_player_node(rep, cur) else { break };
+                assert_eq!(target.color, color);
+                if is_beyond_level(&all_levels, &target.id, level.index) {
+                    break; // the drill stops before a move of a later (locked) level
+                }
+
+                // A wrong move: any legal move that is not the repertoire move.
+                if matches!(mode, Mode::Hint | Mode::HintAndWrong) {
+                    attempt.hint(progress, &target.id);
+                }
+                if matches!(mode, Mode::Wrong | Mode::HintAndWrong) {
+                    let wrong = game
+                        .legal_moves()
+                        .into_iter()
+                        .find(|m| m.from() != Some(target.from) || m.to() != target.to)
+                        .expect("a legal alternative exists");
+                    let (wf, wt) = (wrong.from().unwrap(), wrong.to());
+                    assert!(!click_matches_node(&game, target, wf, wt), "wrong move accepted at {}", target.id);
+                    attempt.wrong(progress, &target.id);
+                }
+
+                // Castling alternates between clicking the king's destination and the rook.
+                let clicked = if target.san.starts_with("O-O") {
+                    if (castles.king_to_target + castles.king_to_rook) % 2 == 0 {
+                        castles.king_to_target += 1;
+                        display_to(target)
+                    } else {
+                        castles.king_to_rook += 1;
+                        target.to
+                    }
+                } else {
+                    target.to
+                };
+                assert!(
+                    click_matches_node(&game, target, target.from, clicked),
+                    "correct move {} not accepted (clicked {})",
+                    target.id,
+                    clicked
+                );
+                attempt.correct(progress, &target.id);
+                let mv_to = normalize_castle_target(&game, target.from, clicked);
+                assert!(game.apply_move(target.from, mv_to), "could not play {}", target.id);
+                cur = Some(target);
+                played += 1;
+            } else {
+                let cands: &[RepertoireNode] = match cur {
+                    None => &rep.roots,
+                    Some(n) => &n.children,
+                };
+                let Some(idx) = choose_opponent_branch(cands, color, level, progress, rng.next()) else {
+                    break;
+                };
+                let chosen = &cands[idx];
+                assert!(game.apply_move(chosen.from, chosen.to), "could not play opponent {}", chosen.id);
+                cur = Some(chosen);
+            }
+        }
+        played
+    }
+
+    fn all_nodes<'a>(node: &'a RepertoireNode, out: &mut Vec<&'a RepertoireNode>) {
+        out.push(node);
+        for c in &node.children {
+            all_nodes(c, out);
+        }
+    }
+
+    fn nodes_of(rep: &Repertoire) -> Vec<&RepertoireNode> {
+        let mut out = Vec::new();
+        for r in &rep.roots {
+            all_nodes(r, &mut out);
+        }
+        out
+    }
+
+    /// A perfect, deterministic user drills every level of both repertoires to 100%, level by
+    /// level: the level must be locked before it is earned, complete after, and unlock the next.
+    #[test]
+    fn test_simulated_perfect_user_masters_every_level_and_unlocks_the_next() {
+        for color in [Color::White, Color::Black] {
+            let rep = repertoire_for_color(color);
+            let levels = levels_for_color(color);
+            let mut progress = Progress::default();
+            let mut rng = Lcg(0x5eed);
+            let mut castles = CastleCounts::default();
+            let mut total_lines = 0;
+
+            for (i, lvl) in levels.iter().enumerate() {
+                assert!(is_level_unlocked(color, i, &progress), "{:?} level {} should be unlocked", color, i + 1);
+                if i + 1 < levels.len() {
+                    assert!(
+                        !is_level_unlocked(color, i + 1, &progress),
+                        "{:?} level {} must stay locked until level {} is done",
+                        color, i + 2, i + 1
+                    );
+                }
+                let mut lines = 0;
+                while lvl.percentage(&progress) < 100 {
+                    lines += 1;
+                    assert!(
+                        lines <= 2000,
+                        "{:?} {} not reaching 100% after {} lines (at {}%)",
+                        color, lvl.title, lines, lvl.percentage(&progress)
+                    );
+                    drill_one_line(&rep, lvl, &mut progress, &mut rng, Mode::Clean, &mut castles);
+                }
+                assert!(lvl.is_complete(&progress), "{:?} {} complete", color, lvl.title);
+                if i + 1 < levels.len() {
+                    assert!(is_level_unlocked(color, i + 1, &progress), "{:?} level {} should unlock", color, i + 2);
+                }
+                println!("{:?} {}: {} nodes, {} lines to 100%", color, lvl.title, lvl.total_nodes(), lines);
+                total_lines += lines;
+            }
+
+            assert_eq!(overall_percentage(color, &progress), 100, "{:?} overall", color);
+            println!("{:?}: {} drill lines to master the whole repertoire", color, total_lines);
+            assert!(castles.king_to_target > 0, "{:?}: no castling by king destination exercised", color);
+            assert!(castles.king_to_rook > 0, "{:?}: no castling by rook square exercised", color);
+        }
+    }
+
+    /// Every hint / miss path: a node can never become mastered without three clean answers.
+    #[test]
+    fn test_hint_and_miss_paths_never_earn_mastery() {
+        let id = "w:d4";
+
+        // Unit paths on one node.
+        let mut p = Progress::default();
+        let mut a = Attempt::default();
+        for _ in 0..10 {
+            a.hint(&mut p, id);
+            a.correct(&mut p, id);
+        }
+        assert_eq!(p.streak(id), 0, "hint then correct, repeated");
+        for _ in 0..10 {
+            a.wrong(&mut p, id);
+            a.correct(&mut p, id);
+        }
+        assert_eq!(p.streak(id), 0, "miss then correct, repeated");
+        for _ in 0..10 {
+            a.hint(&mut p, id);
+            a.wrong(&mut p, id);
+            a.wrong(&mut p, id);
+            a.correct(&mut p, id);
+        }
+        assert_eq!(p.streak(id), 0, "hint + two misses then correct, repeated");
+        assert!(!p.is_mastered(id));
+
+        // Two clean answers, then a miss: back to zero, and three clean answers are needed again.
+        a.correct(&mut p, id);
+        a.correct(&mut p, id);
+        assert_eq!(p.streak(id), 2);
+        a.wrong(&mut p, id);
+        a.correct(&mut p, id);
+        assert_eq!(p.streak(id), 0);
+        for n in 1..=3 {
+            a.correct(&mut p, id);
+            assert_eq!(p.streak(id), n);
+        }
+        assert!(p.is_mastered(id));
+
+        // A mastered node that needs a hint loses its mastery, and the assisted correct move does
+        // not give it back.
+        a.hint(&mut p, id);
+        assert!(!p.is_mastered(id));
+        a.correct(&mut p, id);
+        assert!(!p.is_mastered(id));
+        assert!(p.nodes[id].last_missed);
+
+        // The attempt tracker resets after the correct move: the next answer is clean again.
+        assert!(!a.is_assisted());
+        a.correct(&mut p, id);
+        assert_eq!(p.streak(id), 1);
+    }
+
+    /// Whole-level simulation: a user who is assisted on every move (hint, miss, or both) never
+    /// masters a single node and never unlocks anything, however often he drills.
+    #[test]
+    fn test_assisted_drilling_never_masters_or_unlocks() {
+        for color in [Color::White, Color::Black] {
+            let rep = repertoire_for_color(color);
+            let levels = levels_for_color(color);
+            for mode in [Mode::Hint, Mode::Wrong, Mode::HintAndWrong] {
+                let mut progress = Progress::default();
+                let mut rng = Lcg(7);
+                let mut castles = CastleCounts::default();
+                for _ in 0..60 {
+                    drill_one_line(&rep, &levels[0], &mut progress, &mut rng, mode, &mut castles);
+                }
+                assert!(
+                    progress.nodes.values().all(|s| s.streak == 0),
+                    "{:?} {:?}: some node got a streak",
+                    color, mode
+                );
+                assert_eq!(levels[0].percentage(&progress), 0, "{:?} {:?}", color, mode);
+                assert_eq!(overall_percentage(color, &progress), 0);
+                assert!(!is_level_unlocked(color, 1, &progress), "{:?} {:?}: level 2 unlocked", color, mode);
+            }
+        }
+    }
+
+    /// A mix: clean on some lines, assisted on others. Mastery only ever comes from clean runs.
+    #[test]
+    fn test_mixed_clean_and_assisted_lines_need_clean_runs() {
+        let color = Color::White;
+        let rep = repertoire_for_color(color);
+        let levels = levels_for_color(color);
+        let mut progress = Progress::default();
+        let mut rng = Lcg(99);
+        let mut castles = CastleCounts::default();
+        // 1.d4 is on every line. Two clean lines, one hinted line, then two clean lines:
+        // the hint resets the streak, so 1.d4 is mastered only after the final three clean ones.
+        for mode in [Mode::Clean, Mode::Clean, Mode::Hint] {
+            drill_one_line(&rep, &levels[0], &mut progress, &mut rng, mode, &mut castles);
+        }
+        assert_eq!(progress.streak("w:d4"), 0);
+        for expected in 1..=3 {
+            drill_one_line(&rep, &levels[0], &mut progress, &mut rng, Mode::Clean, &mut castles);
+            assert_eq!(progress.streak("w:d4"), expected);
+        }
+        assert!(progress.is_mastered("w:d4"));
+    }
+
+    #[test]
+    fn test_levels_are_disjoint_and_cover_every_node() {
+        for color in [Color::White, Color::Black] {
+            let all = repertoire_for_color(color).player_node_ids();
+            let levels = levels_for_color(color);
+            let total: usize = levels.iter().map(|l| l.node_ids.len()).sum();
+            let unique: HashSet<&String> = levels.iter().flat_map(|l| l.node_ids.iter()).collect();
+            assert_eq!(total, unique.len(), "{:?}: a node sits in two levels", color);
+            assert_eq!(unique.len(), all.len(), "{:?}: levels do not cover every node", color);
+            for lvl in &levels {
+                assert!(!lvl.node_ids.is_empty(), "{:?} {} is empty", color, lvl.title);
+            }
+        }
+    }
+
+    /// The drill stops before a move of a later level, so the level that is not unlocked yet never
+    /// collects mastery as a side effect of drilling an earlier one.
+    #[test]
+    fn test_levels_are_monotone_along_every_line() {
+        for color in [Color::White, Color::Black] {
+            let levels = levels_for_color(color);
+            let rep = repertoire_for_color(color);
+            for line in extract_lines(&rep) {
+                let mut prev = 0;
+                for n in line.nodes.iter().filter(|n| n.color == color) {
+                    let l = level_of_node(&levels, &n.id).expect("every player node has a level");
+                    assert!(l >= prev, "{:?} {}: level {} node after a level {} node", color, n.id, l + 1, prev + 1);
+                    prev = l;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_drilling_a_level_gives_no_credit_to_later_levels() {
+        for color in [Color::White, Color::Black] {
+            let rep = repertoire_for_color(color);
+            let levels = levels_for_color(color);
+            let mut progress = Progress::default();
+            let mut rng = Lcg(3);
+            let mut castles = CastleCounts::default();
+            for _ in 0..200 {
+                drill_one_line(&rep, &levels[0], &mut progress, &mut rng, Mode::Clean, &mut castles);
+            }
+            for lvl in levels.iter().skip(1) {
+                assert_eq!(lvl.mastered_count(&progress), 0, "{:?} {} got credit while locked", color, lvl.title);
+            }
+            assert!(levels[0].is_complete(&progress));
+        }
+    }
+
+    #[test]
+    fn test_first_level_wins_removes_overlap() {
+        let mk = |index, ids: &[&str]| Level {
+            index,
+            title: "t",
+            description: "d",
+            node_ids: ids.iter().map(|s| s.to_string()).collect(),
+        };
+        let out = first_level_wins(vec![mk(0, &["a", "b"]), mk(1, &["b", "c"])]);
+        assert_eq!(out[0].node_ids, vec!["a", "b"]);
+        assert_eq!(out[1].node_ids, vec!["c"]);
+    }
+
+    #[test]
+    fn test_castling_input_in_every_castling_node() {
+        let mut checked = 0;
+        for color in [Color::White, Color::Black] {
+            let rep = repertoire_for_color(color);
+            for node in nodes_of(&rep) {
+                if !node.san.starts_with("O-O") {
+                    continue;
+                }
+                let game = GameState::from_fen(&node.fen_before).expect("fen");
+                let target = display_to(node);
+                assert_ne!(target, node.to, "{}: king target differs from the rook square", node.id);
+                assert!(click_matches_node(&game, node, node.from, target), "{}: king -> {}", node.id, target);
+                assert!(click_matches_node(&game, node, node.from, node.to), "{}: king -> rook", node.id);
+                assert!(display_targets(&game, node.from).contains(&target), "{}: g/c square shown", node.id);
+                // Another square is not the castling move.
+                let other = if target.file() as i32 > 3 { Square::E2 } else { Square::E7 };
+                assert!(!click_matches_node(&game, node, node.from, other));
+                // And it really plays.
+                let mut g = game.clone();
+                assert!(g.apply_move(node.from, normalize_castle_target(&game, node.from, target)));
+                checked += 1;
+            }
+        }
+        assert!(checked >= 8, "expected the repertoires to contain castling nodes, got {checked}");
+    }
+
+    #[test]
+    fn test_normalize_castle_target_leaves_other_clicks_alone() {
+        let game = GameState::new();
+        // King on e1 cannot castle at the start: g1 stays g1.
+        assert_eq!(normalize_castle_target(&game, Square::E1, Square::G1), Square::G1);
+        // A knight click is never changed.
+        assert_eq!(normalize_castle_target(&game, Square::G1, Square::F3), Square::F3);
+    }
+
+    /// Study mode replays every line through `apply_move(from, to)`, castling included.
+    #[test]
+    fn test_every_line_replays_for_study_mode() {
+        for color in [Color::White, Color::Black] {
+            let rep = repertoire_for_color(color);
+            let mut castles = 0;
+            for line in extract_lines(&rep) {
+                let mut g = GameState::new();
+                for n in &line.nodes {
+                    assert!(g.apply_move(n.from, n.to), "{}: {} does not replay", line.title(), n.san);
+                    if n.san.starts_with("O-O") {
+                        castles += 1;
+                    }
+                }
+            }
+            assert!(castles > 0, "{:?} has no castling line", color);
+        }
+    }
+
+    fn mastered_through(levels: &[Level], upto: usize) -> Progress {
+        let mut p = Progress::default();
+        for lvl in levels.iter().take(upto) {
+            for id in &lvl.node_ids {
+                for _ in 0..MASTERY_STREAK {
+                    p.record_success(id);
+                }
+            }
+        }
+        p
+    }
+
+    #[test]
+    fn test_study_line_carries_its_level_into_the_drill() {
+        for color in [Color::White, Color::Black] {
+            let levels = levels_for_color(color);
+            let lines = extract_lines(&repertoire_for_color(color));
+            for lvl_idx in 0..levels.len() {
+                let line_idx = first_line_for_level(color, lvl_idx);
+                let line = &lines[line_idx];
+                assert!(
+                    line.nodes.iter().any(|n| n.color == color && level_of_node(&levels, &n.id) == Some(lvl_idx)),
+                    "{:?} level {}: the first line must contain a move of the level",
+                    color, lvl_idx + 1
+                );
+                assert!(level_for_line(&levels, line, color) >= lvl_idx);
+
+                // Levels before it are mastered: the drill opens on the studied line's level.
+                let unlocked = mastered_through(&levels, lvl_idx);
+                assert_eq!(drill_level_for_line(color, line, &unlocked), lvl_idx);
+                // Nothing mastered: the drill is clamped to the first (unlocked) level.
+                assert_eq!(drill_level_for_line(color, line, &Progress::default()), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn test_choose_opponent_branch_weights_and_no_starvation() {
+        let color = Color::White;
+        let rep = repertoire_for_color(color);
+        let levels = levels_for_color(color);
+        // After 1.d4 d5 2.c4 the opponent's branches are the 2nd-move replies.
+        let after_c4 = &rep.roots[0].children[0].children[0].children;
+        assert!(after_c4.len() >= 5);
+        let level5 = &levels[4]; // countergambits: Albin / Symmetrical / Baltic / Chigorin
+
+        // Nothing mastered: every relevant branch is chosen for some roll; irrelevant ones never.
+        let progress = Progress::default();
+        let mut seen = HashSet::new();
+        for roll in 0..2000u32 {
+            let i = choose_opponent_branch(after_c4, color, level5, &progress, roll).unwrap();
+            seen.insert(after_c4[i].san);
+        }
+        for san in ["e5", "c5", "Bf5", "Nc6"] {
+            assert!(seen.contains(san), "branch ...{san} starved");
+        }
+        for san in ["e6", "dxc4", "c6"] {
+            assert!(!seen.contains(san), "irrelevant branch ...{san} chosen while level branches are open");
+        }
+
+        // Master the Albin branch: it is no longer chosen while others are open.
+        let mut p = Progress::default();
+        let albin = after_c4.iter().find(|c| c.san == "e5").unwrap();
+        let mut ids = Vec::new();
+        albin.collect_player_node_ids(color, &mut ids);
+        for id in &ids {
+            for _ in 0..MASTERY_STREAK {
+                p.record_success(id);
+            }
+        }
+        for roll in 0..500u32 {
+            let i = choose_opponent_branch(after_c4, color, level5, &p, roll).unwrap();
+            assert_ne!(after_c4[i].san, "e5", "mastered branch chosen over open ones");
+        }
+
+        // A branch with a lower streak is weighted more than one with a higher streak.
+        let mut p2 = Progress::default();
+        let symmetrical = after_c4.iter().find(|c| c.san == "c5").unwrap();
+        let mut c5_ids = Vec::new();
+        symmetrical.collect_player_node_ids(color, &mut c5_ids);
+        for id in &c5_ids {
+            p2.record_success(id);
+            p2.record_success(id);
+        }
+        let (mut c5_hits, mut e5_hits) = (0, 0);
+        for roll in 0..4000u32 {
+            let i = choose_opponent_branch(after_c4, color, level5, &p2, roll).unwrap();
+            match after_c4[i].san {
+                "c5" => c5_hits += 1,
+                "e5" => e5_hits += 1,
+                _ => {}
+            }
+        }
+        assert!(c5_hits > 0 && e5_hits > c5_hits, "streak-2 branch should be rarer: c5={c5_hits} e5={e5_hits}");
+
+        // Everything in the level mastered: keep practising picks level branches only.
+        let all_done = mastered_through(&levels, 5);
+        for roll in 0..300u32 {
+            let i = choose_opponent_branch(after_c4, color, level5, &all_done, roll).unwrap();
+            assert!(["e5", "c5", "Bf5", "Nc6"].contains(&after_c4[i].san));
+        }
+
+        // Empty candidates give None; a level with no node in any branch still gives an answer.
+        assert_eq!(choose_opponent_branch(&[], color, level5, &progress, 3), None);
+        assert!(choose_opponent_branch(after_c4, color, &levels[0], &Progress::default(), 11).is_some());
     }
 }

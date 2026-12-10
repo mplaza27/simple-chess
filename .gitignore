@@ -18,3 +18,6 @@ e2e/playwright-report/
 *.swp
 *.swo
 *~
+
+# Playwright output at the repo root
+test-results/
