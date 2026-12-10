@@ -9,8 +9,8 @@
 //!   leaves it, there is no computer reply and the board is locked; an end-state panel
 //!   (`EndStatePanel`) shows the post-book strategy advice and offers
 //!   Undo / Try another variation / Back to Setup.
-//! - Opening theory (`theory_view`): collapsible "Opening ideas" under the header and a
-//!   "Why this move" card under the move list.
+//! - Opening theory (`theory_view`): a "Why this move" card and the collapsible "Opening ideas"
+//!   below the board and its controls.
 //! - Last-move highlight (warm gold)
 //! - Move list in SAN notation with book line highlighted
 //! - Captured pieces and material balance display
@@ -44,6 +44,8 @@ const BG:             &str = "#1a0e0a";
 pub(crate) const PANEL:          &str = "#2a1a12";
 const BTN_BG:         &str = "#6b3a2a";
 pub(crate) const TEXT:           &str = "#f0d9b5";
+/// The one typeface of the whole app (also applied globally by `App`, see app.rs).
+pub(crate) const FONT:           &str = "'Courier New', monospace";
 
 // ── Hint state ─────────────────────────────────────────────────────────────
 
@@ -633,9 +635,9 @@ pub fn ChessBoard(
                     let hidden = if end_state().is_some() { "display:none;" } else { "" };
                     format!(
                         "background:{bg}; color:{TEXT}; border:1px solid {ACCENT}; \
-                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+                         padding:0.4rem 1rem; font-family:{FONT}; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         min-height:40px; border-radius:3px; {hidden}"
+                         min-height:40px; {hidden}"
                     )
                 }
                 on:click=move |_| hint_state.update(|h| *h = match *h {
@@ -665,9 +667,9 @@ pub fn ChessBoard(
                     let border_color = if mode == TrainingMode::Drill { ACCENT } else { "#8bc34a" };
                     format!(
                         "background:{PANEL}; color:{TEXT}; border:1px solid {border_color}; \
-                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+                         padding:0.4rem 1rem; font-family:{FONT}; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         min-height:40px; border-radius:3px;"
+                         min-height:40px;"
                     )
                 }
                 on:click=move |_| {
@@ -688,7 +690,7 @@ pub fn ChessBoard(
     };
 
     // ── Opening theory (only in opening mode) ─────────────────────────────
-    // Collapsible "Opening ideas" under the header, "Why this move" under the move list.
+    // "Why this move" and the collapsible "Opening ideas" go below the board controls.
     let ideas_view = theory_family
         .and_then(family_theory)
         .filter(|_| has_opening)
@@ -831,12 +833,12 @@ pub fn ChessBoard(
     view! {
         <div style=format!(
             "display:flex; flex-direction:column; align-items:center; \
-             font-family:'Courier New', monospace; background:{BG}; \
-             min-height:100vh; padding:1rem 0.5rem; gap:0.55rem; \
+             font-family:{FONT}; background:{BG}; \
+             min-height:100vh; padding:1.5rem 0.5rem; gap:0.65rem; \
              max-width:100vw; box-sizing:border-box;"
         )>
             // Title
-            <h1 style=format!("color:{ACCENT}; letter-spacing:0.12em; font-size:1.3rem; \
+            <h1 style=format!("color:{ACCENT}; letter-spacing:0.15em; font-size:1.4rem; \
                                text-transform:uppercase; margin:0;")>
                 "♟ Simple Chess ♟"
             </h1>
@@ -844,13 +846,10 @@ pub fn ChessBoard(
             // Opening ECO + name + move counter (opening mode only)
             {op_header}
 
-            // Collapsible family theory (opening mode only)
-            {ideas_view}
-
             // Status bar
             <div style=format!(
-                "color:{TEXT}; font-size:0.85rem; letter-spacing:0.06em; \
-                 padding:0.4rem 0.9rem; border:1px solid {BORDER}; background:{PANEL}; \
+                "color:{TEXT}; font-size:0.9rem; letter-spacing:0.08em; \
+                 padding:0.4rem 1.2rem; border:1px solid {BORDER}; background:{PANEL}; \
                  min-width:200px; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box;"
             )>
                 {move || status_msg.get()}
@@ -936,14 +935,11 @@ pub fn ChessBoard(
                 style=format!(
                     "background:{PANEL}; border:1px solid {BORDER}; padding:0.4rem 0.8rem; \
                      width:100%; max-width:min(90vw, 540px); min-height:2.2rem; \
-                     box-sizing:border-box; border-radius:3px;"
+                     box-sizing:border-box;"
                 )
             >
                 {move_list_view}
             </div>
-
-            // Why this move (opening mode only)
-            {why_view}
 
             // Control buttons row
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center; max-width:min(90vw, 540px);">
@@ -954,9 +950,9 @@ pub fn ChessBoard(
                     title="Start new game with different opening variation"
                     style=move || format!(
                         "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
-                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+                         padding:0.4rem 1rem; font-family:{FONT}; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         text-transform:uppercase; min-height:40px; border-radius:3px; {}",
+                         text-transform:uppercase; min-height:40px; {}",
                         row_hidden()
                     )
                     on:click=move |_| on_new_game_sv.with_value(|f| f())
@@ -971,9 +967,9 @@ pub fn ChessBoard(
                         let opacity = if empty { "opacity:0.4; cursor:default;" } else { "" };
                         format!(
                             "background:{BTN_BG}; color:{TEXT}; border:1px solid {ACCENT}; \
-                             padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+                             padding:0.4rem 1rem; font-family:{FONT}; \
                              font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                             text-transform:uppercase; min-height:40px; border-radius:3px; {opacity} {}",
+                             text-transform:uppercase; min-height:40px; {opacity} {}",
                             row_hidden()
                         )
                     }
@@ -986,9 +982,9 @@ pub fn ChessBoard(
                     title="Back to setup screen"
                     style=move || format!(
                         "background:{PANEL}; color:{ACCENT}; border:1px solid {BORDER}; \
-                         padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+                         padding:0.4rem 1rem; font-family:{FONT}; \
                          font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-                         text-transform:uppercase; min-height:40px; border-radius:3px; {}",
+                         text-transform:uppercase; min-height:40px; {}",
                         row_hidden()
                     )
                     on:click=move |_| on_back_sv.with_value(|f| f())
@@ -996,6 +992,11 @@ pub fn ChessBoard(
                     "← Setup"
                 </button>
             </div>
+
+            // Why this move, then the collapsible family theory (opening mode only). Both sit
+            // below the board and the controls so the board stays near the top of the screen.
+            {why_view}
+            {ideas_view}
         </div>
     }
 }
@@ -1033,9 +1034,9 @@ fn EndStatePanel(
     let btn = |bg: &str, fg: &str| {
         format!(
             "background:{bg}; color:{fg}; border:1px solid {ACCENT}; \
-             padding:0.45rem 0.9rem; font-family:'Courier New', monospace; \
+             padding:0.4rem 1rem; font-family:{FONT}; \
              font-size:0.85rem; cursor:pointer; letter-spacing:0.08em; \
-             min-height:44px; border-radius:3px; touch-action:manipulation;"
+             min-height:44px; touch-action:manipulation;"
         )
     };
     let summary_view = after.map(|a| view! { <AfterBookSummary after=a /> });
@@ -1049,9 +1050,8 @@ fn EndStatePanel(
             aria-label="Training result"
             style=format!(
                 "display:flex; flex-direction:column; align-items:center; gap:0.5rem; \
-                 padding:0.6rem 0.9rem; border:1px solid #8bc34a; background:{PANEL}; \
-                 width:100%; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box; \
-                 border-radius:3px;"
+                 padding:0.6rem 0.9rem; border:1px solid {BORDER}; background:{PANEL}; \
+                 width:100%; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box;"
             )
         >
             <div

@@ -25,6 +25,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shakmaty::Color;
 
+use crate::board::FONT;
 use crate::families::{
     by_category, color_for_group, entry_in_group, families, family_for_group, Category, Family,
     GroupKey,
@@ -32,7 +33,7 @@ use crate::families::{
 use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
 use crate::trainer::load_progress;
 use crate::trainer_view::LearnHomeCards;
-use crate::tutorial_view::{TourEvent, TutorialCtl, HOW_IT_WORKS_LABEL, REQUEST_PREVIEW_NOTE};
+use crate::tutorial_view::{TutorialCtl, HOW_IT_WORKS_LABEL};
 
 #[cfg(target_arch = "wasm32")]
 use js_sys;
@@ -43,7 +44,6 @@ use gloo_storage::{LocalStorage, Storage};
 // ── Visual constants ────────────────────────────────────────────────────────
 const BG: &str          = "#1a0e0a";
 const PANEL: &str       = "#2a1a12";
-const FEATURED_BG: &str = "#3a2216";
 const BORDER: &str      = "#6b3a2a";
 const ACCENT: &str      = "#c9a96e";
 const TEXT: &str        = "#f0d9b5";
@@ -51,7 +51,6 @@ const BTN_BG: &str      = "#6b3a2a";
 const SELECTED: &str    = "#8b4a1a";
 const MUTED: &str       = "#b3a08a";
 const ERROR: &str       = "#ff8a8a";
-const FONT: &str        = "'Courier New', monospace";
 
 /// Focus rings, hover feedback and the phone layout cannot be written as inline
 /// styles. The colours repeat `TEXT`, `BG` and `BORDER` above.
@@ -136,8 +135,6 @@ enum RequestStatus {
     Success,
     RateLimited,
     QueueClosed,
-    /// The guided tour is open: the press was acknowledged but nothing was sent.
-    TourPreview,
     Error(String),
 }
 
@@ -150,7 +147,7 @@ struct SetupState {
     search_text: RwSignal<String>,
     /// Start was pressed but the pack had no loadable line.
     start_failed: RwSignal<bool>,
-    /// The guided tour (tutorial_view.rs); it must never cause a request to be sent.
+    /// The guided tour (tutorial_view.rs); opened by the "How it works" button.
     tour: TutorialCtl,
 }
 
@@ -278,11 +275,6 @@ pub fn SetupScreen(
 
     // ── Request submission handler ──────────────────────────────────────────
     let do_submit_request = move |name: String| {
-        // The tour explains the request form but never sends anything.
-        if state.tour.is_active() {
-            state.request_status.set(RequestStatus::TourPreview);
-            return;
-        }
         if !REQUESTS_OPEN || FORMSPREE_ENDPOINT.is_none() {
             state.request_status.set(RequestStatus::QueueClosed);
             return;
@@ -304,15 +296,6 @@ pub fn SetupScreen(
             }
         });
     };
-
-    // The preview message belongs to the tour: drop it when the tour closes.
-    Effect::new(move |_| {
-        if !state.tour.active.get()
-            && state.request_status.get_untracked() == RequestStatus::TourPreview
-        {
-            state.request_status.set(RequestStatus::Idle);
-        }
-    });
 
     // ── View ────────────────────────────────────────────────────────────────
     view! {
@@ -387,13 +370,14 @@ pub fn SetupScreen(
                 style="display:flex; flex-direction:column; align-items:center; \
                        gap:1.25rem; width:100%;"
             >
-                <div style=format!("width:100%; max-width:{PAGE_MAX_WIDTH};")>
-                    <h2 id="sc-free-practice" style=format!(
-                        "color:{ACCENT}; font-size:1.25rem; font-weight:bold; margin:0 0 0.2rem 0;"
-                    )>
+                <div style=format!(
+                    "width:100%; max-width:{PAGE_MAX_WIDTH}; border-top:1px solid {BORDER}; \
+                     padding-top:1.25rem;"
+                )>
+                    <h2 id="sc-free-practice" style=format!("{} margin-bottom:0.3rem;", heading_style())>
                         "Free practice"
                     </h2>
-                    <p style=format!("color:{MUTED}; font-size:0.85rem; margin:0;")>
+                    <p style=format!("color:{MUTED}; font-size:0.8rem; margin:0;")>
                         "Pick any opening below and play it against the computer, \
                          including the opening you drilled above once the book ends."
                     </p>
@@ -430,7 +414,11 @@ pub fn SetupScreen(
                 </div>
 
                 // ── Your priorities (featured packs) ────────────────────────────
-                <section aria-labelledby="sc-priorities" data-tour="packs" style=panel_style()>
+                <section
+                    aria-labelledby="sc-priorities"
+                    data-tour="packs"
+                    style=format!("{}box-sizing:border-box; padding:0.5rem;", panel_style())
+                >
                     <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
                     <div style=card_grid_style(170)>
                         {families().into_iter().filter(|f| f.priority)
@@ -506,7 +494,8 @@ pub fn SetupScreen(
 
             // ── Request an Opening section ──────────────────────────────────
             <div data-tour="request" style=format!("display:flex; flex-direction:column; gap:0.5rem; \
-                                width:100%; max-width:{PAGE_MAX_WIDTH};")>
+                                width:100%; max-width:{PAGE_MAX_WIDTH}; border-top:1px solid {BORDER}; \
+                                padding-top:1.25rem;")>
                 <h2 style=heading_style()>"Request an Opening"</h2>
 
                 // Search input
@@ -576,10 +565,6 @@ pub fn SetupScreen(
                                         )
                                         on:click=move |_| {
                                             if let Some(ref f) = family {
-                                                if state.tour.is_active() {
-                                                    state.tour.notify(TourEvent::PackTapped);
-                                                    return;
-                                                }
                                                 select_pack(state, f.key);
                                             } else {
                                                 state.selected.set(Some(SelectedEntry::Request(name.to_string())));
@@ -717,8 +702,8 @@ fn pack_card(family: Family, state: SetupState, prominent: bool) -> impl IntoVie
     // The star marks the featured row only; a pack listed in its section says "Featured".
     let title = if prominent { format!("★ {}", family.name) } else { family.name.to_string() };
     let featured_tag = (!prominent && family.priority).then(|| view! {
-        <span style=format!("color:{ACCENT}; border:1px solid {ACCENT}; padding:0 0.3rem; \
-                             font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em;")>
+        <span style=format!("color:{MUTED}; font-size:0.7rem; font-weight:normal; \
+                             text-transform:uppercase; letter-spacing:0.05em;")>
             "Featured"
         </span>
     });
@@ -730,10 +715,6 @@ fn pack_card(family: Family, state: SetupState, prominent: bool) -> impl IntoVie
             aria-pressed=move || if is_selected() { "true" } else { "false" }
             style=move || card_style(is_selected(), prominent)
             on:click=move |_| {
-                if state.tour.is_active() {
-                    state.tour.notify(TourEvent::PackTapped);
-                    return;
-                }
                 select_pack(state, key);
             }
         >
@@ -779,8 +760,8 @@ fn category_section(category: Category, state: SetupState) -> impl IntoView {
                     aria-controls=body_id.clone()
                     style=format!(
                         "display:flex; align-items:center; gap:0.6rem; width:100%; \
-                         min-height:44px; padding:0.4rem 0.8rem; background:{BG}; \
-                         border:1px solid {BORDER}; color:{ACCENT}; font-family:{FONT}; \
+                         min-height:44px; padding:0.4rem 0.2rem; background:transparent; \
+                         border:0; border-bottom:1px solid {BORDER}; color:{ACCENT}; font-family:{FONT}; \
                          font-size:0.9rem; font-weight:bold; text-align:left; cursor:pointer;"
                     )
                     on:click=move |_| expanded.update(|e| *e = !*e)
@@ -867,13 +848,6 @@ fn request_panel_view(
                 </p>
             }.into_any()
         }
-        RequestStatus::TourPreview => {
-            view! {
-                <p role="status" style=format!("color:{ACCENT}; margin:0;")>
-                    {REQUEST_PREVIEW_NOTE}
-                </p>
-            }.into_any()
-        }
         RequestStatus::Error(msg) => {
             // Keep the button so the user can retry.
             view! {
@@ -920,7 +894,6 @@ const PAGE_MAX_WIDTH: &str = "800px";
 fn panel_style() -> String {
     format!(
         "display:flex; flex-direction:column; align-items:stretch; gap:0.6rem; \
-         padding:1rem; border:1px solid {BORDER}; background:{PANEL}; \
          width:100%; max-width:{PAGE_MAX_WIDTH};"
     )
 }
@@ -942,11 +915,12 @@ fn card_grid_style(min_card_px: u16) -> String {
 
 fn card_style(selected: bool, prominent: bool) -> String {
     let border = if selected { TEXT } else if prominent { ACCENT } else { BORDER };
-    let bg     = if selected { SELECTED } else if prominent { FEATURED_BG } else { PANEL };
-    let pad    = if prominent { "0.9rem 1rem" } else { "0.65rem 0.8rem" };
+    let bg     = if selected { SELECTED } else { PANEL };
+    let ring   = if selected { format!("box-shadow:0 0 0 1px {TEXT};") } else { String::new() };
+    let pad    = if prominent { "0.8rem 0.9rem" } else { "0.6rem 0.8rem" };
     format!(
-        "display:flex; flex-direction:column; align-items:flex-start; gap:0.3rem; \
-         width:100%; min-height:44px; padding:{pad}; border:2px solid {border}; \
+        "display:flex; flex-direction:column; align-items:flex-start; gap:0.25rem; \
+         width:100%; min-height:44px; padding:{pad}; border:1px solid {border}; {ring} \
          background:{bg}; color:{TEXT}; font-family:{FONT}; text-align:left; cursor:pointer;"
     )
 }

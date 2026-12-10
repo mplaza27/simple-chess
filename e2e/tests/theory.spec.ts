@@ -193,7 +193,8 @@ test.describe('Opening ideas panel', () => {
     // must begin on the first screen: its top row is fully visible (the board itself is
     // taller than 390 px, so only the start can be asked for).
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-    await expect(ideasButton(page)).toBeInViewport();
+    // "Opening ideas" sits below the board and its controls, so it is not on the first screen.
+    await expect(ideasButton(page)).toBeVisible();
     await expect(boardCell(page, 'a8', 'white')).toBeInViewport({ ratio: 1 });
     const box = await boardCell(page, 'a8', 'white').boundingBox();
     expect(box).not.toBeNull();

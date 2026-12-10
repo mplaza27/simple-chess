@@ -42,5 +42,5 @@ pub mod trainer;
 /// Repertoire trainer UI views: Learn cards, drill screen, study mode.
 pub mod trainer_view;
 
-/// Guided landing-page tutorial: step table, spotlight overlay, sandbox-drill hooks.
+/// Guided landing-page tour: a plain Back / Next click-through with a soft outline.
 pub mod tutorial_view;

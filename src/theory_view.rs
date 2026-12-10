@@ -11,7 +11,7 @@
 
 use leptos::prelude::*;
 
-use crate::board::{ACCENT, BORDER, PANEL, TEXT};
+use crate::board::{ACCENT, BORDER, FONT, TEXT};
 use crate::families::GroupKey;
 use crate::theory::{
     annotate_nearest, generic_tip, AdviceKind, AfterBook, FamilyTheory,
@@ -146,9 +146,9 @@ pub fn WhyCard(content: impl Fn() -> WhyContent + 'static) -> impl IntoView {
             role="region"
             aria-label="Why this move"
             style=format!(
-                "background:{PANEL}; border:1px solid {BORDER}; padding:0.5rem 0.8rem; \
+                "border-top:1px solid {BORDER}; padding:0.5rem 0.2rem 0 0.2rem; \
                  width:100%; max-width:min(90vw, 540px); box-sizing:border-box; \
-                 border-radius:3px; color:{TEXT}; text-align:left;"
+                 color:{TEXT}; text-align:left;"
             )
         >
             <h2 style=format!("color:{ACCENT}; font-size:0.8rem; margin:0 0 0.3rem 0; letter-spacing:0.06em;")>
@@ -187,7 +187,7 @@ fn bullet_list(items: &'static [&'static str]) -> impl IntoView {
 /// viewport is narrower than 600 px or shorter than 700 px (see
 /// [`ideas_start_collapsed`]), open otherwise. Until the user toggles it, it follows
 /// resize / orientation changes; after that their choice stays. The body scrolls
-/// (max 40vh) so an open panel never pushes the board off a short screen.
+/// (max 32vh) so an open panel never pushes the board off a short screen.
 #[component]
 pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
     let open = RwSignal::new(!viewport_collapsed());
@@ -208,15 +208,15 @@ pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
 
     view! {
         <div style=format!(
-            "background:{PANEL}; border:1px solid {BORDER}; width:100%; \
-             max-width:min(90vw, 540px); box-sizing:border-box; border-radius:3px; color:{TEXT};"
+            "border-top:1px solid {BORDER}; width:100%; \
+             max-width:min(90vw, 540px); box-sizing:border-box; color:{TEXT};"
         )>
             <button
                 aria-expanded=move || open.get().to_string()
                 style=format!(
                     "display:flex; justify-content:space-between; align-items:center; width:100%; \
-                     background:transparent; color:{ACCENT}; border:none; padding:0.35rem 0.9rem; \
-                     font-family:'Courier New', monospace; font-size:0.8rem; letter-spacing:0.08em; \
+                     background:transparent; color:{ACCENT}; border:none; padding:0.35rem 0.2rem; \
+                     font-family:{FONT}; font-size:0.8rem; letter-spacing:0.08em; \
                      cursor:pointer; min-height:40px; text-align:left; touch-action:manipulation;"
                 )
                 on:click=move |_| {
@@ -231,8 +231,8 @@ pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
                 <div
                     role="region"
                     aria-label="Opening ideas"
-                    style="padding:0 0.9rem 0.7rem 0.9rem; font-size:0.85rem; line-height:1.5; \
-                           max-height:min(40vh, 22rem); overflow-y:auto; text-align:left;"
+                    style="padding:0 0.2rem 0.5rem 0.2rem; font-size:0.85rem; line-height:1.5; \
+                           max-height:min(32vh, 16rem); overflow-y:auto; text-align:left;"
                 >
                     {heading("The big idea")}
                     <p style="margin:0;">{theory.big_idea}</p>
