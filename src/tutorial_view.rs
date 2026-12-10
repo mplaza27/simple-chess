@@ -254,7 +254,7 @@ border:2px solid rgba(201,169,110,0.7);\
 transition:left .2s,top .2s,width .2s,height .2s;}\
 .sc-tour-card{position:fixed;left:50%;transform:translateX(-50%);z-index:1003;\
 width:min(94vw,30rem);box-sizing:border-box;max-height:48vh;overflow-y:auto;background:#2a1a12;\
-color:#f0d9b5;border:1px solid #c9a96e;padding:0.8rem 1rem;box-shadow:0 4px 16px rgba(0,0,0,0.5);}\
+color:#f0d9b5;border:1px solid #c9a96e;padding:0.8rem 1rem;}\
 .sc-tour-card h2{margin:0 0 0.3rem 0;color:#c9a96e;font-size:1rem;}\
 .sc-tour-card p{margin:0 0 0.35rem 0;font-size:0.9rem;line-height:1.4;}\
 .sc-tour-card p.sc-tour-count{color:#b3a08a;font-size:0.75rem;margin:0 0 0.6rem 0;}\
@@ -294,6 +294,10 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
         loop_id.update_value(|n| *n = n.wrapping_add(1));
         let mine = loop_id.get_value();
         if active {
+            // A reopened tour must not draw the last open's ring before its first measure.
+            if geom.get_untracked() != Geom::default() {
+                geom.set(Geom::default());
+            }
             spawn_local(async move {
                 // Document-space top and height of the target at the last measurement, and
                 // the step they belong to. Used to tell layout moves from the user's scrolling.
@@ -713,5 +717,7 @@ mod tests {
         let ring_css = TOUR_CSS.split(".sc-tour-card{").next().unwrap();
         assert!(!ring_css.contains("border-radius"));
         assert!(!ring_css.contains("box-shadow"));
+        // The card has no glow either.
+        assert!(!TOUR_CSS.contains("box-shadow"));
     }
 }

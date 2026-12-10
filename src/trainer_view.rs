@@ -962,7 +962,7 @@ pub fn TrainerDrillScreen(
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
             <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
-                <div style=format!("width:fit-content;margin:0 auto;border:6px solid {BORDER};overflow:hidden;box-shadow:0 0 24px rgba(0,0,0,0.8);")>
+                <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
                     <div style=GRID_STYLE>
                         {squares}
                     </div>
@@ -1181,7 +1181,7 @@ pub fn TrainerStudyScreen(
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
             <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
-                <div style=format!("width:fit-content;margin:0 auto;border:6px solid {BORDER};overflow:hidden;box-shadow:0 0 24px rgba(0,0,0,0.8);")>
+                <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
                     <div style=GRID_STYLE>
                         {study_squares_view}
                     </div>

@@ -860,7 +860,7 @@ pub fn ChessBoard(
 
             // Board frame + labels
             <div style=format!(
-                "border:6px solid {BORDER}; box-shadow: 0 0 24px rgba(0,0,0,0.8); \
+                "border:4px solid {BORDER}; box-shadow: 0 0 20px rgba(0,0,0,0.8); \
                  max-width:100%; box-sizing:border-box;"
             )>
                 // Rank labels + grid side by side
