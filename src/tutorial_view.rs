@@ -79,31 +79,31 @@ pub const STEPS: &[StepDef] = &[
     StepDef {
         id: "openings",
         title: "Free practice openings",
-        body: "These cards are openings to play against the computer. Pick one, then press Start Opening.",
+        body: "Free practice lists openings to play against the computer. Pick one, then press Start Opening.",
         spot: "[data-tour=\"packs\"]",
     },
     StepDef {
         id: "request",
         title: "Request an opening",
-        body: "Cannot find yours? Search here and send us a request.",
+        body: "Cannot find yours? Search under Request an opening and send us a request.",
         spot: "[data-tour=\"request\"]",
     },
     StepDef {
         id: "learn",
         title: "Learn as White",
-        body: "This card teaches the Queen's Gambit move by move. Study the lines, then drill them.",
+        body: "Learn as White teaches the Queen's Gambit move by move. Study the lines, then drill them.",
         spot: "[data-tour=\"learn-white\"]",
     },
     StepDef {
         id: "progress",
         title: "Progress and levels",
-        body: "The bar shows how much you have mastered. Finish a level to unlock the next.",
+        body: "The progress bar shows how much you have mastered. Finish a level to unlock the next.",
         spot: "[data-tour=\"progress-white\"]",
     },
     StepDef {
         id: "ready",
         title: "You are ready",
-        body: "Press Done and pick an opening to begin. You can reopen this tour here.",
+        body: "Press Done and pick an opening to begin. Reopen this tour any time with How it works.",
         spot: "[data-tour=\"how-it-works\"]",
     },
 ];
@@ -171,6 +171,19 @@ pub fn card_at_top(spot: Option<Rect>, vh: f64) -> bool {
     spot.map_or(false, |s| s.y + s.h / 2.0 > vh * 0.55)
 }
 
+/// True when the target starts inside the viewport (a target taller than most of the screen
+/// only needs its top edge visible).
+pub fn in_view(spot: Rect, vh: f64) -> bool {
+    spot.y >= 0.0 && spot.y < vh && (spot.y + spot.h <= vh || spot.h > vh * 0.7)
+}
+
+/// Scroll when the target is first measured on a step, or when layout moved it (for example the
+/// Learn cards render after data loads) and it is no longer in view. A user's own scrolling does
+/// not count as a move, so the tour never fights it.
+pub fn should_scroll(first_seen: bool, layout_moved: bool, spot: Rect, vh: f64) -> bool {
+    first_seen || (layout_moved && !in_view(spot, vh))
+}
+
 // ── Shared state ────────────────────────────────────────────────────────────
 
 /// The tour's shared state, provided as context by `App`. Copy: it only holds signals.
@@ -235,8 +248,8 @@ impl Default for TutorialCtl {
 /// the global rule in `App`.
 const TOUR_CSS: &str = "\
 .sc-tour-ring{position:fixed;z-index:1001;pointer-events:none;box-sizing:border-box;\
-border:2px solid rgba(201,169,110,0.7);border-radius:3px;\
-box-shadow:0 0 8px 1px rgba(201,169,110,0.2);transition:left .2s,top .2s,width .2s,height .2s;}\
+border:2px solid rgba(201,169,110,0.7);\
+transition:left .2s,top .2s,width .2s,height .2s;}\
 .sc-tour-card{position:fixed;left:50%;transform:translateX(-50%);z-index:1003;\
 width:min(94vw,30rem);box-sizing:border-box;max-height:48vh;overflow-y:auto;background:#2a1a12;\
 color:#f0d9b5;border:1px solid #c9a96e;padding:0.8rem 1rem;box-shadow:0 4px 16px rgba(0,0,0,0.5);}\
@@ -276,15 +289,26 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
         let active = ctl.active.get();
         if active {
             spawn_local(async move {
-                let mut scrolled_for: Option<usize> = None;
+                // Document-space top and height of the target at the last measurement, and
+                // the step they belong to. Used to tell layout moves from the user's scrolling.
+                let mut last: Option<(usize, f64, f64)> = None;
                 while ctl.active.try_get_untracked() == Some(true) {
                     let idx = ctl.step.get_untracked().min(STEPS.len() - 1);
                     let step = &STEPS[idx];
                     let (vw, vh) = dom::viewport();
                     let spot = dom::union(step.spot);
-                    if scrolled_for != Some(idx) && spot.is_some() {
-                        dom::scroll_into_view(step.spot, spot.map_or(false, |s| s.h > vh * 0.7));
-                        scrolled_for = Some(idx);
+                    if let Some(s) = spot {
+                        let page_y = s.y + dom::scroll_y();
+                        let (first_seen, layout_moved) = match last {
+                            Some((i, y, h)) if i == idx => {
+                                (false, (page_y - y).abs() > 1.0 || (s.h - h).abs() > 1.0)
+                            }
+                            _ => (true, false),
+                        };
+                        if should_scroll(first_seen, layout_moved, s, vh) {
+                            dom::scroll_into_view(step.spot, s.h > vh * 0.7);
+                        }
+                        last = Some((idx, page_y, s.h));
                     }
                     let g = Geom { spot, vw, vh };
                     if geom.try_get_untracked() != Some(g) {
@@ -456,6 +480,10 @@ mod dom {
         })
     }
 
+    pub fn scroll_y() -> f64 {
+        web_sys::window().and_then(|w| w.scroll_y().ok()).unwrap_or(0.0)
+    }
+
     /// Scrolls the first match into view (instant, so reduced-motion users get no animation).
     pub fn scroll_into_view(selector: &str, tall: bool) {
         if let Some(el) = elements(selector).first() {
@@ -543,6 +571,9 @@ mod dom {
     pub fn union(_selector: &str) -> Option<Rect> {
         None
     }
+    pub fn scroll_y() -> f64 {
+        0.0
+    }
     pub fn scroll_into_view(_selector: &str, _tall: bool) {}
     pub fn focus(_selector: &str) {}
     pub fn storage_get(_key: &str) -> Option<Option<String>> {
@@ -629,5 +660,38 @@ mod tests {
         assert!(!card_at_top(Some(high), 800.0));
         assert!(card_at_top(Some(low), 800.0));
         assert!(!card_at_top(None, 800.0));
+    }
+
+    #[test]
+    fn test_scrolls_when_first_seen_or_moved_out_of_view() {
+        let vh = 800.0;
+        let visible = Rect { x: 0.0, y: 100.0, w: 100.0, h: 200.0 };
+        let below = Rect { x: 0.0, y: 1500.0, w: 100.0, h: 200.0 };
+        assert!(should_scroll(true, false, visible, vh), "first measurement always scrolls");
+        assert!(!should_scroll(false, false, below, vh), "user scrolling is left alone");
+        assert!(!should_scroll(false, true, visible, vh), "moved but still in view");
+        assert!(should_scroll(false, true, below, vh), "late layout pushed it off-screen");
+        // A tall target only needs its top edge in view.
+        let tall = Rect { x: 0.0, y: 0.0, w: 100.0, h: 900.0 };
+        assert!(in_view(tall, vh));
+        assert!(!in_view(Rect { y: -50.0, ..visible }, vh));
+    }
+
+    #[test]
+    fn test_texts_work_without_the_outline() {
+        // The outline is omitted when its target is missing, so no text may rely on it.
+        for s in STEPS {
+            let text = format!("{} {}", s.title, s.body).to_lowercase();
+            for pointing in ["this card", "these cards", "the bar shows", "search here", "tour here"] {
+                assert!(!text.contains(pointing), "{}: relies on the outline: {pointing:?}", s.id);
+            }
+        }
+    }
+
+    #[test]
+    fn test_ring_has_no_radius_and_no_glow() {
+        let ring_css = TOUR_CSS.split(".sc-tour-card{").next().unwrap();
+        assert!(!ring_css.contains("border-radius"));
+        assert!(!ring_css.contains("box-shadow"));
     }
 }

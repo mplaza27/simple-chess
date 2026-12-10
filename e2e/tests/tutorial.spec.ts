@@ -181,16 +181,37 @@ test.describe('Next and Back', () => {
     await expect(ring(page)).toBeVisible();
     const s = await ring(page).evaluate((el) => {
       const c = getComputedStyle(el);
-      return { anim: c.animationName, width: parseFloat(c.borderTopWidth) };
+      return {
+        anim: c.animationName,
+        width: parseFloat(c.borderTopWidth),
+        radius: c.borderTopLeftRadius,
+        shadow: c.boxShadow,
+      };
     });
     expect(s.anim).toBe('none');
     expect(s.width).toBeLessThanOrEqual(2);
+    // Flat outline: square corners, no glow.
+    expect(s.radius).toBe('0px');
+    expect(s.shadow).toBe('none');
   });
 });
 
 // ── The page behind the card ─────────────────────────────────────────────────
 
 test.describe('Page is inert while the tour is open', () => {
+  test('inert is absent (not "false") when the tour is not open', async ({ page }) => {
+    await page.addInitScript((k) => localStorage.setItem(k, '1'), TUTORIAL_KEY);
+    await open(page);
+    await expect(card(page)).toHaveCount(0);
+    expect(await page.evaluate(() => document.querySelectorAll('[inert]').length)).toBe(0);
+    expect(await page.evaluate(() => document.querySelector('[inert]'))).toBeNull();
+    // Opening and closing the tour must leave no inert attribute behind either.
+    await howItWorks(page).click();
+    await expect(page.locator('[inert]')).toHaveCount(1);
+    await skipBtn(page).click();
+    await expect(page.locator('[inert]')).toHaveCount(0);
+  });
+
   test('the page cannot be clicked or focused, and works again after closing', async ({ page }) => {
     await open(page);
     await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
@@ -250,6 +271,28 @@ test.describe('Phone and accessibility', () => {
       }
       await expectRingAroundTarget(page);
       if (id !== 'ready') await nextBtn(page).click();
+    }
+  });
+
+  test('phone: the outline is on screen for the Learn and progress steps', async ({ page }) => {
+    await open(page);
+    await goToStep(page, 'learn');
+    for (const id of ['learn', 'progress']) {
+      await expectStep(page, id);
+      const spot = (await card(page).getAttribute('data-tour-spot'))!;
+      // The Learn cards render after data loads, so the outline may need a moment to settle.
+      await expect.poll(async () => page.evaluate((sel) => {
+        const ringEl = document.querySelector('.sc-tour-ring');
+        const target = document.querySelector(sel);
+        if (!ringEl || !target) return 'missing';
+        const vh = window.innerHeight;
+        const r = ringEl.getBoundingClientRect();
+        const t = target.getBoundingClientRect();
+        if (t.top < 0 || t.top >= vh) return `target top ${t.top} outside 0..${vh}`;
+        if (r.top < 0 || r.top >= vh) return `ring top ${r.top} outside 0..${vh}`;
+        return 'ok';
+      }, spot), { message: `${id}: ring in viewport` }).toBe('ok');
+      if (id === 'learn') await nextBtn(page).click();
     }
   });
 

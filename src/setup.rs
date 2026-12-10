@@ -414,7 +414,11 @@ pub fn SetupScreen(
                 </div>
 
                 // ── Your priorities (featured packs) ────────────────────────────
-                <section aria-labelledby="sc-priorities" data-tour="packs" style=panel_style()>
+                <section
+                    aria-labelledby="sc-priorities"
+                    data-tour="packs"
+                    style=format!("{}box-sizing:border-box; padding:0.5rem;", panel_style())
+                >
                     <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
                     <div style=card_grid_style(170)>
                         {families().into_iter().filter(|f| f.priority)
