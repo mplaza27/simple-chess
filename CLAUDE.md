@@ -115,7 +115,7 @@ instead of the hidden `[data-loaded="true"]` marker; Start on a pack with no loa
 ### CSS classes (setup screen)
 Styling is inline except `SETUP_CSS` in `setup.rs` (one `<style>` block): `sc-card`, `sc-toggle`, `sc-row`, `sc-btn`, `sc-field`
 (3px focus ring; hover brightness only inside `@media (hover:hover)`), `sc-action` (sticky bottom bar on phones) and
-`sc-desc` (hidden on phones). Other screens still have no classes.
+`sc-desc` (hidden on phones). Other screens still have no classes (the tour uses `.sc-tour-*`, `.sc-howto`).
 
 ### Key constants (top of `setup.rs`):
 - `FORMSPREE_ENDPOINT`: read at compile time via `option_env!("FORMSPREE_ENDPOINT")`. Set as env var
@@ -167,7 +167,7 @@ for the pack random variation picker. Just hide the visible list from the Suspen
   (`EndStatePanel` prop `after: Option<&'static AfterBook>`). The panel is `role=group` "Training result"; only its heading + summary are in the
   inner `role=status` `aria-live=polite` region, the advice list and buttons are outside it. `board.rs` computes `after` once when the end state
   first appears (history read untracked). `ChessBoard` scrolls the window to the top on mount.
-- `board.rs` palette consts `BORDER/ACCENT/PANEL/TEXT` are `pub(crate)` so `theory_view.rs` shares the retro brown palette.
+- `board.rs` palette consts `BORDER/ACCENT/PANEL/TEXT` and `FONT` are `pub(crate)` so the other views share the retro brown palette and the one typeface.
 - E2E: `e2e/tests/theory.spec.ts`; book moves are read with `readBookMove` (hint button), never assumed.
 
 ---
@@ -220,11 +220,19 @@ Key constraints:
 
 ## Guided Tutorial (`tutorial_view.rs`)
 
+- A plain click-through: 6 steps (purpose, openings, request, Learn as White, progress and levels, ready), each at most two short sentences (unit-tested). The card has only Back / Next (Done on the last step) and a small "Skip tour" link. No step asks the user to click anything in the app.
 - Auto-starts on first visit (localStorage `simple-chess.tutorial.v1`, any non-empty value = seen). Skip/Escape/Done store it. "❓ How it works" (`data-tour="how-it-works"`) re-opens it.
-- `TutorialCtl` (Copy; signals `active`, `step`, `autoplay`, `sandbox_drill`) is provided as context by `App`. `STEPS` holds all texts (each block <= 2 short sentences, pinned by a unit test). Steps are advanced by `TourEvent`s (`PackTapped`, `DrillOpened`, `MovePlayed`, `WrongMove`, `HintUsed`) reported with `tour.notify`.
-- Targets are found by `data-tour` attributes (`title`, `packs`, `request`, `learn-white`, `white-drill`, `next-from`, `next-to`, `board`, `level-bar`, `hint-btn`, ...); do not rename them without updating `STEPS` and `e2e/tests/tutorial.spec.ts`. The overlay (`TutorialOverlay`) polls geometry every 60 ms: four click-blocking dim panels around a hole, `.sc-tour-ring`, `.sc-tour-pointer`, `.sc-tour-card`. `prefers-reduced-motion` swaps the glow for a static thick outline.
-- The drill steps use `TrainerDrillScreen sandbox=true`: seeded progress (`tutorial_seed_progress`), nothing saved, `.sc-sandbox-note`. While the tour is active `on_start`, `on_back` and `on_start_study` are ignored, and a request press sets `RequestStatus::TourPreview` (never sends).
-- E2E: the `seedTutorial` auto fixture (fixtures.ts) pre-sets the seen key so existing specs see no tour; `tutorial.spec.ts` opts out with `test.use({ tutorialSeen: false })`. The tour tests need a build with a dummy `FORMSPREE_ENDPOINT` (e.g. `http://127.0.0.1:9/f/tour-test trunk build --release`) so the request button exists.
+- `TutorialCtl` (Copy; signals `active`, `step`) is provided as context by `App`. `App` wraps the phase view in `<div inert=...>` while the tour is active, so the page behind the card cannot be clicked or focused. The overlay itself sits outside that wrapper.
+- Targets are found by `data-tour` attributes (`title`, `packs`, `request`, `learn-white`, `progress-white`, `how-it-works`); do not rename them without updating `STEPS` and `e2e/tests/tutorial.spec.ts`. `TutorialOverlay` polls the target's geometry every 60 ms and draws one thin soft outline (`.sc-tour-ring`, 2px, no animation, no dim backdrop) plus `.sc-tour-card`. `prefers-reduced-motion` turns the ring's position transition off. Escape closes, Tab cycles inside the card, focus returns to "How it works".
+- E2E: the `seedTutorial` auto fixture (fixtures.ts) pre-sets the seen key so existing specs see no tour; `tutorial.spec.ts` opts out with `test.use({ tutorialSeen: false })`. The suite needs a build with a dummy `FORMSPREE_ENDPOINT` (e.g. `http://127.0.0.1:9/f/tour-test trunk build --release`) so the request button exists.
+
+---
+
+## Look and feel (restyle)
+
+- ONE typeface: `board::FONT` (`'Courier New', monospace`). `App` injects `html,body{font-family:FONT} button,input,select,textarea{font-family:inherit}`, so no control falls back to the browser default (that was the "all the font changed" bug on the Learn cards and drill). Never hard-code another font-family; no new typefaces.
+- Few boxes: sections are separated by spacing and 1px `BORDER` dividers, not frames. Cards (pack cards, the two Learn cards, move list, header bar, status bar) keep one thin border; nothing sits in a bordered parent. Square corners everywhere (no `border-radius`, except round dots).
+- Trainer buttons use `trainer_view::btn_style(primary)` (same family as "Start Opening": uppercase, 0.85rem, 44px tall). "Why this move" and "Opening ideas" are plain divider-topped sections below the board controls, so the board stays near the top of the game screen.
 
 ---
 
