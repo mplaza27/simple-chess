@@ -661,7 +661,7 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                                 <button
                                     type="button"
                                     class="sc-tour-btn"
-                                    aria-label="Previous step"
+                                    aria-label="Back"
                                     disabled=back_target(idx).is_none()
                                     style=if back_target(idx).is_none() { "opacity:0.45;" } else { "" }
                                     on:click=move |_| ctl.back()
@@ -672,7 +672,7 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                                     type="button"
                                     node_ref=next_ref
                                     class="sc-tour-btn sc-tour-primary"
-                                    aria-label=if last { "Finish the tour" } else { "Next step" }
+                                    aria-label=if last { "Done" } else { "Next" }
                                     on:click=move |_| if last { ctl.finish() } else { ctl.next() }
                                 >
                                     {if last { DONE_LABEL } else { NEXT_LABEL }}
@@ -680,7 +680,7 @@ pub fn TutorialOverlay(ctl: TutorialCtl) -> impl IntoView {
                                 <button
                                     type="button"
                                     class="sc-tour-btn sc-tour-link"
-                                    aria-label="Skip the tour"
+                                    aria-label="Skip tour"
                                     on:click=move |_| ctl.finish()
                                 >
                                     {SKIP_LABEL}
