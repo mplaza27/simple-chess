@@ -27,6 +27,7 @@ use crate::families::GroupKey;
 use crate::pool_view::PoolScreen;
 use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
+use crate::trainer::DrillMode;
 use crate::trainer_view::{TrainerDrillScreen, TrainerStudyScreen};
 use crate::tutorial_view::{tutorial_seen, TutorialCtl, TutorialOverlay};
 
@@ -35,7 +36,7 @@ use crate::tutorial_view::{tutorial_seen, TutorialCtl, TutorialOverlay};
 enum AppPhase {
     Setup,
     Game,
-    TrainerDrill { color: Color, level_idx: usize },
+    TrainerDrill { color: Color, level_idx: usize, mode: DrillMode },
     TrainerStudy { color: Color, line_idx: usize },
     Pool,
 }
@@ -99,8 +100,8 @@ pub fn App() -> impl IntoView {
     };
 
     // Called when user clicks "Continue Drill" on a repertoire card.
-    let on_start_drill = move |color: Color, level_idx: usize| {
-        phase.set(AppPhase::TrainerDrill { color, level_idx });
+    let on_start_drill = move |color: Color, level_idx: usize, mode: DrillMode| {
+        phase.set(AppPhase::TrainerDrill { color, level_idx, mode });
     };
 
     // Called when user clicks "Study Lines" on a repertoire card.
@@ -168,11 +169,12 @@ pub fn App() -> impl IntoView {
                     }.into_any()
                 },
 
-                AppPhase::TrainerDrill { color, level_idx } => {
+                AppPhase::TrainerDrill { color, level_idx, mode } => {
                     view! {
                         <TrainerDrillScreen
                             color=color
                             level_idx=level_idx
+                            mode=mode
                             on_back=on_back
                         />
                     }.into_any()
@@ -186,7 +188,7 @@ pub fn App() -> impl IntoView {
                             color=color
                             line_idx=line_idx
                             on_back=on_back
-                            on_drill=move |lvl| on_start_drill(color, lvl)
+                            on_drill=move |lvl| on_start_drill(color, lvl, DrillMode::Continue)
                         />
                     }.into_any()
                 },

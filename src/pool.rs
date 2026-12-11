@@ -1,22 +1,26 @@
 //! # pool.rs — "Random pool" practice mode (pure logic, no UI)
 //!
-//! A free quiz over the player-move positions of the repertoires. A random sample of N positions
-//! forms the pool. Each turn one position from the pool is asked. A position leaves the pool once
-//! it was answered correctly `POOL_STREAK` times IN A ROW with no wrong answer or hint in between.
-//! A wrong answer or a hint resets that position's streak to 0 (it stays in the pool).
+//! A free quiz over whole opening LINES (the repertoire lines with their stable ids `W01..`/`B01..`
+//! and drill hashes). A random sample of N lines forms the pool. Each turn one line is played from
+//! the start position: the learner plays every one of their moves, the opponent's replies are the
+//! line's book moves. A run is CLEAN when every player move was the book move with no wrong move
+//! and no hint. A line leaves the pool after `POOL_STREAK` clean runs IN A ROW; a run that was not
+//! clean sets that line's streak back to 0 (it stays in the pool and is played to the end anyway).
 //!
 //! This mode never touches the Learn progress (`trainer::Progress`): the state lives in memory.
+//! Locked levels are included (a free quiz, not gated by levels).
 //!
 //! All randomness comes from an injected `rng(n) -> index in 0..n`, so tests are deterministic.
 
 use shakmaty::Color;
 
 use crate::repertoire::repertoire_for_color;
+use crate::trainer::{extract_lines, RepertoireLine};
 
-/// Correct answers in a row (no miss, no hint) that remove a position from the pool.
+/// Clean runs in a row that remove a line from the pool.
 pub const POOL_STREAK: u32 = 3;
 /// Size presets offered next to the number input (plus "All").
-pub const SIZE_PRESETS: [usize; 4] = [5, 10, 20, 50];
+pub const SIZE_PRESETS: [usize; 3] = [5, 10, 20];
 
 /// Which repertoire(s) the pool is drawn from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,23 +48,26 @@ impl Side {
     }
 }
 
-/// One position of the collection: the player-move node of a repertoire.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One line of the collection: the `line`-th line (`extract_lines` order) of a repertoire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PoolItem {
     pub color: Color,
-    pub node_id: String,
+    pub line: usize,
 }
 
-/// Every player-move position of the chosen side(s), locked levels included
-/// (this mode is a free quiz, not gated by levels).
+/// Every line of the chosen side(s), locked levels included.
 pub fn collection(side: Side) -> Vec<PoolItem> {
     let mut items = Vec::new();
     for &color in side.colors() {
-        for id in repertoire_for_color(color).player_node_ids() {
-            items.push(PoolItem { color, node_id: id });
-        }
+        let n = extract_lines(&repertoire_for_color(color)).len();
+        items.extend((0..n).map(|line| PoolItem { color, line }));
     }
     items
+}
+
+/// The line behind a pool item (`None` if the index is out of range).
+pub fn line_of(item: &PoolItem) -> Option<RepertoireLine> {
+    extract_lines(&repertoire_for_color(item.color)).into_iter().nth(item.line)
 }
 
 /// The pool size actually used: at least 1, at most `available` (0 when nothing is available).
@@ -84,45 +91,45 @@ pub fn sample(items: &[PoolItem], n: usize, rng: &mut dyn FnMut(usize) -> usize)
     pool
 }
 
-/// A pooled position and what happened to it.
+/// A pooled line and what happened to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub item: PoolItem,
-    /// Correct answers in a row (0..POOL_STREAK).
+    /// Clean runs in a row (0..POOL_STREAK).
     pub streak: u32,
-    /// Times this position was asked (counted when it is shown).
-    pub asked: u32,
-    /// Times a wrong move or a hint cost the streak.
-    pub misses: u32,
+    /// Runs of this line started so far.
+    pub runs: u32,
+    /// Runs that were not clean (a wrong move or a hint).
+    pub not_clean: u32,
     /// True once removed from the pool.
     pub done: bool,
 }
 
-/// What an answer did.
+/// How a finished run ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AnswerResult {
-    /// Correct, streak went up.
-    Credited,
-    /// Correct, and that was the last one needed: the position left the pool.
+pub enum RunResult {
+    /// Clean, streak went up (the new streak).
+    Clean(u32),
+    /// Clean, and that was the last one needed: the line left the pool.
     Removed,
-    /// Correct, but a wrong move or hint came first on this question: no credit.
-    Uncredited,
+    /// A wrong move or hint happened: streak back to 0, the line stays.
+    NotClean,
 }
 
-/// The running session: the pool, the question being asked and the counters.
+/// The running session: the pool, the line being played and the counters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pool {
     entries: Vec<Entry>,
-    /// Index into `entries` of the question being asked.
+    /// Index into `entries` of the line being played.
     current: Option<usize>,
-    /// The last question asked (never repeated immediately unless it is the only one left).
+    /// The last line played (never repeated immediately unless it is the only one left).
     last: Option<usize>,
-    /// A wrong move or hint already happened on the current question.
+    /// A wrong move or hint already happened in the current run.
     assisted: bool,
-    /// Questions answered right on the first try.
-    pub correct: u32,
-    /// Questions that had a wrong move or a hint.
-    pub wrong: u32,
+    /// Runs that were clean.
+    pub clean: u32,
+    /// Runs that were not clean.
+    pub not_clean: u32,
 }
 
 impl Pool {
@@ -131,13 +138,13 @@ impl Pool {
         Pool {
             entries: items
                 .into_iter()
-                .map(|item| Entry { item, streak: 0, asked: 0, misses: 0, done: false })
+                .map(|item| Entry { item, streak: 0, runs: 0, not_clean: 0, done: false })
                 .collect(),
             current: None,
             last: None,
             assisted: false,
-            correct: 0,
-            wrong: 0,
+            clean: 0,
+            not_clean: 0,
         }
     }
 
@@ -146,12 +153,12 @@ impl Pool {
         Pool::new(sample(items, n, rng))
     }
 
-    /// Positions the pool started with.
+    /// Lines the pool started with.
     pub fn size(&self) -> usize {
         self.entries.len()
     }
 
-    /// Positions still in the pool.
+    /// Lines still in the pool.
     pub fn left(&self) -> usize {
         self.entries.iter().filter(|e| !e.done).count()
     }
@@ -165,18 +172,23 @@ impl Pool {
         &self.entries
     }
 
-    /// The question being asked, if any.
+    /// The line being played, if any.
     pub fn current(&self) -> Option<&Entry> {
         self.current.map(|i| &self.entries[i])
     }
 
-    /// Streak (0..POOL_STREAK) of the question being asked.
+    /// Streak (0..POOL_STREAK) of the line being played.
     pub fn current_streak(&self) -> u32 {
         self.current().map_or(0, |e| e.streak)
     }
 
-    /// Picks the next question: random among the positions left, never the previous one unless
-    /// it is the only one left. `None` when the pool is empty.
+    /// True when the current run already had a wrong move or a hint.
+    pub fn run_is_assisted(&self) -> bool {
+        self.assisted
+    }
+
+    /// Starts the next run: a random line among those left, never the previous one unless it is
+    /// the only one left. `None` when the pool is empty.
     pub fn next(&mut self, rng: &mut dyn FnMut(usize) -> usize) -> Option<&Entry> {
         let left: Vec<usize> = (0..self.entries.len()).filter(|&i| !self.entries[i].done).collect();
         if left.is_empty() {
@@ -192,68 +204,69 @@ impl Pool {
         self.current = Some(pick);
         self.last = Some(pick);
         self.assisted = false;
-        self.entries[pick].asked += 1;
+        self.entries[pick].runs += 1;
         Some(&self.entries[pick])
     }
 
-    /// A wrong move on the current question: the streak goes back to 0 (the position stays in the
-    /// pool) and the correct move that follows earns nothing. Counts one miss per question.
-    pub fn answer_wrong(&mut self) {
-        self.lose_streak();
+    /// A wrong move in the current run: the run is no longer clean and the line's streak goes
+    /// back to 0 (the line stays in the pool and the run is played on to the end).
+    pub fn miss(&mut self) {
+        self.spoil_run();
     }
 
-    /// A hint on the current question: same effect as a wrong move.
+    /// A hint in the current run: same effect as a wrong move.
     pub fn use_hint(&mut self) {
-        self.lose_streak();
+        self.spoil_run();
     }
 
-    fn lose_streak(&mut self) {
+    fn spoil_run(&mut self) {
         let Some(i) = self.current else { return };
         self.entries[i].streak = 0;
-        if !self.assisted {
-            self.assisted = true;
-            self.entries[i].misses += 1;
-            self.wrong += 1;
-        }
+        self.assisted = true;
     }
 
-    /// The correct move was played on the current question.
-    pub fn answer_correct(&mut self) -> Option<AnswerResult> {
+    /// The current run reached the end of the line. Counts it clean or not clean and updates the
+    /// streak; `None` when no run is active.
+    pub fn finish_run(&mut self) -> Option<RunResult> {
         let i = self.current?;
         if self.assisted {
-            return Some(AnswerResult::Uncredited);
+            self.not_clean += 1;
+            let e = &mut self.entries[i];
+            e.streak = 0;
+            e.not_clean += 1;
+            return Some(RunResult::NotClean);
         }
-        self.correct += 1;
+        self.clean += 1;
         let e = &mut self.entries[i];
         e.streak += 1;
         if e.streak >= POOL_STREAK {
             e.done = true;
-            Some(AnswerResult::Removed)
+            Some(RunResult::Removed)
         } else {
-            Some(AnswerResult::Credited)
+            Some(RunResult::Clean(e.streak))
         }
     }
 
-    /// Total questions asked.
-    pub fn total_asked(&self) -> u32 {
-        self.entries.iter().map(|e| e.asked).sum()
+    /// Total runs started.
+    pub fn total_runs(&self) -> u32 {
+        self.entries.iter().map(|e| e.runs).sum()
     }
 
-    /// Share of questions answered right on the first try, in whole percent (0 when none).
+    /// Share of finished runs that were clean, in whole percent (0 when none).
     pub fn accuracy_percent(&self) -> u32 {
-        let total = self.correct + self.wrong;
+        let total = self.clean + self.not_clean;
         if total == 0 {
             0
         } else {
-            (self.correct * 100 + total / 2) / total
+            (self.clean * 100 + total / 2) / total
         }
     }
 
-    /// The positions that took most attempts (most questions asked, then most misses), at most `n`.
-    /// Positions asked only `POOL_STREAK` times (a perfect run) are not listed.
+    /// The lines that needed most runs (most runs, then most not-clean runs), at most `n`.
+    /// Lines cleared by a perfect run of `POOL_STREAK` runs are not listed.
     pub fn hardest(&self, n: usize) -> Vec<&Entry> {
-        let mut v: Vec<&Entry> = self.entries.iter().filter(|e| e.asked > POOL_STREAK).collect();
-        v.sort_by(|a, b| b.asked.cmp(&a.asked).then(b.misses.cmp(&a.misses)));
+        let mut v: Vec<&Entry> = self.entries.iter().filter(|e| e.runs > POOL_STREAK).collect();
+        v.sort_by(|a, b| b.runs.cmp(&a.runs).then(b.not_clean.cmp(&a.not_clean)));
         v.truncate(n);
         v
     }
@@ -264,9 +277,7 @@ mod tests {
     use super::*;
 
     fn items(n: usize) -> Vec<PoolItem> {
-        (0..n)
-            .map(|i| PoolItem { color: Color::White, node_id: format!("w:{i}") })
-            .collect()
+        (0..n).map(|line| PoolItem { color: Color::White, line }).collect()
     }
 
     /// A deterministic "RNG": a linear congruential generator.
@@ -276,6 +287,11 @@ mod tests {
             s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             ((s >> 33) as usize) % n
         }
+    }
+
+    fn clean_run(pool: &mut Pool, rng: &mut dyn FnMut(usize) -> usize) -> RunResult {
+        pool.next(rng).unwrap();
+        pool.finish_run().unwrap()
     }
 
     #[test]
@@ -292,10 +308,10 @@ mod tests {
         let mut rng = lcg(7);
         let s = sample(&all, 20, &mut rng);
         assert_eq!(s.len(), 20);
-        let mut ids: Vec<&str> = s.iter().map(|i| i.node_id.as_str()).collect();
+        let mut ids: Vec<usize> = s.iter().map(|i| i.line).collect();
         ids.sort();
         ids.dedup();
-        assert_eq!(ids.len(), 20, "no position drawn twice");
+        assert_eq!(ids.len(), 20, "no line drawn twice");
         // Oversized request: everything, once.
         assert_eq!(sample(&all, 500, &mut rng).len(), 30);
         assert!(sample(&[], 5, &mut rng).is_empty());
@@ -309,6 +325,18 @@ mod tests {
         assert_eq!(a, b);
         let c = sample(&all, 10, &mut lcg(43));
         assert_ne!(a, c);
+        // The whole pool (draw + the order lines are asked in) repeats for the same seed.
+        let order = |seed: u64| {
+            let mut rng = lcg(seed);
+            let mut pool = Pool::draw(&all, 6, &mut rng);
+            let mut seq = Vec::new();
+            while !pool.is_finished() {
+                seq.push(pool.next(&mut rng).unwrap().item.line);
+                pool.finish_run();
+            }
+            seq
+        };
+        assert_eq!(order(9), order(9));
     }
 
     #[test]
@@ -319,102 +347,104 @@ mod tests {
     }
 
     #[test]
-    fn three_in_a_row_removes_the_position() {
+    fn three_clean_runs_in_a_row_remove_the_line() {
         let mut pool = Pool::new(items(1));
         let mut rng = lcg(1);
         for k in 1..=POOL_STREAK {
-            pool.next(&mut rng).unwrap();
-            let r = pool.answer_correct().unwrap();
-            assert_eq!(r, if k == POOL_STREAK { AnswerResult::Removed } else { AnswerResult::Credited });
+            let r = clean_run(&mut pool, &mut rng);
+            assert_eq!(r, if k == POOL_STREAK { RunResult::Removed } else { RunResult::Clean(k) });
         }
         assert_eq!(pool.left(), 0);
         assert!(pool.is_finished());
         assert!(pool.next(&mut rng).is_none());
-        assert_eq!(pool.correct, 3);
-        assert_eq!(pool.wrong, 0);
+        assert_eq!(pool.clean, 3);
+        assert_eq!(pool.not_clean, 0);
+        assert_eq!(pool.accuracy_percent(), 100);
     }
 
     #[test]
-    fn wrong_answer_resets_the_streak_and_keeps_the_position() {
+    fn a_miss_makes_the_run_not_clean_resets_the_streak_and_keeps_the_line() {
         let mut pool = Pool::new(items(1));
         let mut rng = lcg(1);
+        clean_run(&mut pool, &mut rng);
+        clean_run(&mut pool, &mut rng);
         pool.next(&mut rng);
-        pool.answer_correct();
-        pool.next(&mut rng);
-        pool.answer_correct();
         assert_eq!(pool.current_streak(), 2);
-        pool.next(&mut rng);
-        pool.answer_wrong();
-        assert_eq!(pool.current_streak(), 0);
-        // The right move after the miss earns nothing.
-        assert_eq!(pool.answer_correct(), Some(AnswerResult::Uncredited));
+        pool.miss();
+        assert_eq!(pool.current_streak(), 0, "the streak drops at once");
+        assert!(pool.run_is_assisted());
+        // The run is played on to the end, but it earns nothing.
+        assert_eq!(pool.finish_run(), Some(RunResult::NotClean));
         assert_eq!(pool.current_streak(), 0);
         assert_eq!(pool.left(), 1);
-        assert_eq!(pool.wrong, 1);
-        // Needs three fresh ones now.
+        assert_eq!((pool.clean, pool.not_clean), (2, 1));
+        // Three fresh clean runs now.
         for _ in 0..3 {
-            pool.next(&mut rng);
-            pool.answer_correct();
+            clean_run(&mut pool, &mut rng);
         }
         assert!(pool.is_finished());
     }
 
     #[test]
-    fn hint_resets_the_streak_like_a_miss() {
+    fn a_hint_makes_the_run_not_clean_like_a_miss() {
         let mut pool = Pool::new(items(1));
         let mut rng = lcg(1);
-        pool.next(&mut rng);
-        pool.answer_correct();
+        clean_run(&mut pool, &mut rng);
         pool.next(&mut rng);
         pool.use_hint();
         assert_eq!(pool.current_streak(), 0);
-        assert_eq!(pool.answer_correct(), Some(AnswerResult::Uncredited));
+        assert_eq!(pool.finish_run(), Some(RunResult::NotClean));
         assert_eq!(pool.left(), 1);
-        assert_eq!(pool.wrong, 1);
+        assert_eq!(pool.not_clean, 1);
     }
 
     #[test]
-    fn a_miss_then_a_hint_counts_one_miss_per_question() {
+    fn several_misses_and_hints_in_one_run_count_one_not_clean_run() {
         let mut pool = Pool::new(items(1));
         let mut rng = lcg(1);
         pool.next(&mut rng);
-        pool.answer_wrong();
-        pool.answer_wrong();
+        pool.miss();
+        pool.miss();
         pool.use_hint();
-        assert_eq!(pool.wrong, 1);
-        assert_eq!(pool.entries()[0].misses, 1);
+        assert_eq!(pool.finish_run(), Some(RunResult::NotClean));
+        assert_eq!(pool.not_clean, 1);
+        assert_eq!(pool.entries()[0].not_clean, 1);
+        // The next run starts clean again.
+        pool.next(&mut rng);
+        assert!(!pool.run_is_assisted());
+        assert_eq!(pool.finish_run(), Some(RunResult::Clean(1)));
     }
 
     #[test]
-    fn never_the_same_question_twice_in_a_row_unless_last_one() {
+    fn never_the_same_line_twice_in_a_row_unless_last_one() {
         let mut pool = Pool::new(items(2));
         let mut rng = lcg(5);
-        let mut prev = pool.next(&mut rng).unwrap().item.node_id.clone();
+        let mut prev = pool.next(&mut rng).unwrap().item.line;
         for _ in 0..50 {
-            let cur = pool.next(&mut rng).unwrap().item.node_id.clone();
+            let cur = pool.next(&mut rng).unwrap().item.line;
             assert_ne!(prev, cur);
             prev = cur;
         }
-        // Only one left: it is asked again.
+        // Only one left: it is played again.
         let mut one = Pool::new(items(1));
-        let a = one.next(&mut rng).unwrap().item.node_id.clone();
-        let b = one.next(&mut rng).unwrap().item.node_id.clone();
+        let a = one.next(&mut rng).unwrap().item.line;
+        let b = one.next(&mut rng).unwrap().item.line;
         assert_eq!(a, b);
     }
 
     #[test]
-    fn removed_positions_are_not_asked_again() {
+    fn removed_lines_are_not_played_again() {
         let mut pool = Pool::new(items(3));
         let mut rng = lcg(11);
-        let mut removed: Vec<String> = Vec::new();
+        let mut removed: Vec<usize> = Vec::new();
         let mut guard = 0;
         while !pool.is_finished() {
             guard += 1;
             assert!(guard < 100);
-            let id = pool.next(&mut rng).unwrap().item.node_id.clone();
-            assert!(!removed.contains(&id), "removed position asked again");
-            if pool.answer_correct() == Some(AnswerResult::Removed) {
-                removed.push(id);
+            let line = pool.next(&mut rng).unwrap().item.line;
+            assert!(!removed.contains(&line), "removed line played again");
+            if pool.finish_run() == Some(RunResult::Removed) {
+                removed.push(line);
             }
         }
         assert_eq!(removed.len(), 3);
@@ -426,54 +456,74 @@ mod tests {
         let mut pool = Pool::new(Vec::new());
         assert!(pool.is_finished());
         assert!(pool.next(&mut lcg(1)).is_none());
-        assert_eq!(pool.answer_correct(), None);
+        assert_eq!(pool.finish_run(), None);
         assert_eq!(pool.accuracy_percent(), 0);
     }
 
     #[test]
-    fn statistics_and_hardest_positions() {
+    fn statistics_and_hardest_lines() {
         let mut pool = Pool::new(items(2));
         let mut rng = lcg(3);
         let mut guard = 0;
-        // Always miss "w:0" once; answer everything else right.
-        let mut missed_once = false;
+        // Spoil one run of line 0; every other run is clean.
+        let mut spoiled = false;
         while !pool.is_finished() {
             guard += 1;
             assert!(guard < 100);
-            let id = pool.next(&mut rng).unwrap().item.node_id.clone();
-            if id == "w:0" && !missed_once {
-                missed_once = true;
-                pool.answer_wrong();
+            let line = pool.next(&mut rng).unwrap().item.line;
+            if line == 0 && !spoiled {
+                spoiled = true;
+                pool.miss();
             }
-            pool.answer_correct();
+            pool.finish_run();
         }
-        assert_eq!(pool.wrong, 1);
-        assert_eq!(pool.correct + pool.wrong, pool.correct + 1);
+        assert_eq!(pool.not_clean, 1);
+        assert_eq!(pool.clean, 6);
+        assert_eq!(pool.total_runs(), 7);
         let hardest = pool.hardest(3);
-        assert_eq!(hardest.len(), 1, "only the position that took extra attempts is listed");
-        assert_eq!(hardest[0].item.node_id, "w:0");
-        assert!(pool.accuracy_percent() > 0 && pool.accuracy_percent() < 100);
-        assert_eq!(pool.total_asked(), pool.entries().iter().map(|e| e.asked).sum::<u32>());
+        assert_eq!(hardest.len(), 1, "only the line that needed extra runs is listed");
+        assert_eq!(hardest[0].item.line, 0);
+        assert_eq!(hardest[0].runs, 4);
+        assert_eq!(hardest[0].not_clean, 1);
+        assert_eq!(pool.accuracy_percent(), 86);
     }
 
     #[test]
-    fn collection_covers_both_repertoires() {
+    fn collection_is_every_line_of_the_chosen_side() {
+        use crate::trainer::extract_lines;
         let w = collection(Side::White);
         let b = collection(Side::Black);
         let both = collection(Side::Both);
-        assert!(w.len() >= 15 && b.len() >= 20);
+        assert_eq!(w.len(), extract_lines(&repertoire_for_color(Color::White)).len());
+        assert_eq!(b.len(), extract_lines(&repertoire_for_color(Color::Black)).len());
+        assert!(w.len() >= 10 && b.len() >= 10);
         assert_eq!(both.len(), w.len() + b.len());
         assert!(w.iter().all(|i| i.color == Color::White));
         assert!(b.iter().all(|i| i.color == Color::Black));
+        // Every item resolves to a line with an id.
+        for item in &both {
+            let line = line_of(item).expect("line exists");
+            assert_ne!(line.id(item.color), "?");
+        }
+        assert!(line_of(&PoolItem { color: Color::White, line: 100_000 }).is_none());
     }
 
     #[test]
-    fn collection_includes_locked_levels() {
+    fn collection_includes_lines_of_locked_levels() {
         use crate::trainer::levels_for_color;
-        let ids: Vec<String> = collection(Side::White).into_iter().map(|i| i.node_id).collect();
-        let levels = levels_for_color(Color::White);
-        let last = levels.last().unwrap();
-        assert!(!last.node_ids.is_empty());
-        assert!(last.node_ids.iter().all(|id| ids.contains(id)), "the last (locked) level is in the collection");
+        for color in [Color::White, Color::Black] {
+            let side = if color == Color::White { Side::White } else { Side::Black };
+            let in_pool: Vec<String> = collection(side)
+                .iter()
+                .flat_map(|i| line_of(i).unwrap().nodes.into_iter().map(|n| n.id))
+                .collect();
+            let levels = levels_for_color(color);
+            let last = levels.last().unwrap();
+            assert!(!last.node_ids.is_empty());
+            assert!(
+                last.node_ids.iter().all(|id| in_pool.contains(id)),
+                "{color:?}: every move of the last (locked) level is in some pooled line"
+            );
+        }
     }
 }

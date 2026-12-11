@@ -278,6 +278,66 @@ impl Level {
     pub fn is_complete(&self, progress: &Progress) -> bool {
         self.percentage(progress) >= LEVEL_UNLOCK_PERCENT
     }
+
+    /// Moves still missing to reach 100% (0 when every move is mastered).
+    pub fn left_to_full(&self, progress: &Progress) -> usize {
+        self.total_nodes() - self.mastered_count(progress)
+    }
+
+    /// True when every move of the level is mastered (a level with no moves counts as full).
+    pub fn is_full(&self, progress: &Progress) -> bool {
+        self.left_to_full(progress) == 0
+    }
+}
+
+/// How a drill was started from the Learn card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrillMode {
+    /// "Continue Drill" and the Study links: the drill follows the active level (today's behaviour).
+    Continue,
+    /// "Drill this level": the opponent-branch chooser prefers branches holding moves of THAT
+    /// level (also as review when the level is fully mastered).
+    Level,
+    /// "Finish this level": like `Level`, and a banner announces when the level reaches 100%.
+    Finish,
+}
+
+impl DrillMode {
+    /// True when the drill is restricted to one chosen level.
+    pub fn is_focused(self) -> bool {
+        self != DrillMode::Continue
+    }
+}
+
+/// "N of M moves mastered" for a level.
+pub fn level_counts_text(level: &Level, progress: &Progress) -> String {
+    format!("{} of {} moves mastered", level.mastered_count(progress), level.total_nodes())
+}
+
+/// "K left to 100%" for a level ("100% mastered" when nothing is left).
+pub fn level_left_text(level: &Level, progress: &Progress) -> String {
+    match level.left_to_full(progress) {
+        0 => "100% mastered".to_string(),
+        k => format!("{k} left to 100%"),
+    }
+}
+
+/// Tooltip of a locked level's buttons.
+pub const LOCKED_LEVEL_NOTE: &str =
+    "Locked until the earlier levels are 90% mastered. For a free quiz of every line, use Random pool.";
+
+/// True when the move `node_id` of level `level_idx` just took that level to 100%: the move
+/// belongs to the level, and the level was not full before it and is full after it.
+pub fn level_just_full(
+    levels: &[Level],
+    level_idx: usize,
+    node_id: &str,
+    before: &Progress,
+    after: &Progress,
+) -> bool {
+    level_of_node(levels, node_id) == Some(level_idx)
+        && levels[level_idx].is_full(after)
+        && !levels[level_idx].is_full(before)
 }
 
 /// Returns the levels defined for Queen's Gambit (White).
@@ -689,6 +749,49 @@ pub fn choose_opponent_branch(
         })
         .collect();
 
+    let total: u32 = weights.iter().sum();
+    let mut pick = roll % total.max(1);
+    for (i, w) in weights.iter().enumerate() {
+        if pick < *w {
+            return Some(i);
+        }
+        pick -= *w;
+    }
+    Some(0)
+}
+
+/// Opponent reply for a drill restricted to the level `level` ("Drill this level").
+///
+/// - A branch holding unmastered moves of `level` is chosen first, weighted by the repetitions it
+///   still needs. A branch that only holds moves of other levels is never chosen while such a
+///   branch exists, even if those other moves are weak.
+/// - When `level` is fully mastered here (review), one of the branches that holds moves of
+///   `level` is chosen uniformly.
+/// - A branch set with no move of `level` at all falls back to `choose_opponent_branch`.
+///
+/// Only moves of unlocked levels count, as in `choose_opponent_branch`.
+pub fn choose_focused_branch(
+    candidates: &[RepertoireNode],
+    color: Color,
+    levels: &[Level],
+    level: usize,
+    progress: &Progress,
+    roll: u32,
+) -> Option<usize> {
+    if candidates.is_empty() {
+        return None;
+    }
+    let stats: Vec<BranchStats> = candidates
+        .iter()
+        .map(|c| branch_stats(c, color, levels, level, progress))
+        .collect();
+    let weights: Vec<u32> = if stats.iter().any(|s| s.active_deficit > 0) {
+        stats.iter().map(|s| s.active_deficit).collect()
+    } else if stats.iter().any(|s| s.active_nodes > 0) {
+        stats.iter().map(|s| u32::from(s.active_nodes > 0)).collect()
+    } else {
+        return choose_opponent_branch(candidates, color, levels, level, progress, roll);
+    };
     let total: u32 = weights.iter().sum();
     let mut pick = roll % total.max(1);
     for (i, w) in weights.iter().enumerate() {
@@ -1935,6 +2038,126 @@ mod drill_tests {
         assert!(!is_node_offered(&levels, &albin_node, 3, &mastered_through(&levels, 5)), "later level");
         assert!(!is_node_offered(&levels, &albin_node, 4, &relocked), "re-locked level");
         assert!(is_node_offered(&levels, &albin_node, 4, &mastered_through(&levels, 4)));
+    }
+
+    /// "Drill this level": the level-restricted chooser never picks a branch that only holds
+    /// other levels' moves while the chosen level has unmastered moves, and as review of a fully
+    /// mastered level it still stays on branches that hold that level's moves.
+    #[test]
+    fn test_choose_focused_branch_stays_on_the_chosen_level() {
+        let color = Color::White;
+        let rep = repertoire_for_color(color);
+        let levels = levels_for_color(color);
+        let focus = 5; // level 6: the biggest White level
+        let holds = |c: &RepertoireNode, lvl: usize| {
+            let mut ids = Vec::new();
+            c.collect_player_node_ids(color, &mut ids);
+            ids.iter().any(|id| level_of_node(&levels, id) == Some(lvl))
+        };
+        // A set of opponent replies where at least two branches hold level-6 moves AND one holds
+        // the weak level-5 move below (searched in the tree, so the test does not hard-code it).
+        fn candidate_sets<'a>(nodes: &'a [RepertoireNode], out: &mut Vec<&'a [RepertoireNode]>) {
+            out.push(nodes);
+            for n in nodes {
+                candidate_sets(&n.children, out);
+            }
+        }
+        let weak = levels[4].node_ids[0].clone();
+        let has_weak = |c: &RepertoireNode| {
+            let mut ids = Vec::new();
+            c.collect_player_node_ids(color, &mut ids);
+            ids.contains(&weak)
+        };
+        let mut sets = Vec::new();
+        candidate_sets(&rep.roots, &mut sets);
+        let after_c4: &[RepertoireNode] = sets
+            .into_iter()
+            .find(|set| {
+                set.iter().filter(|c| holds(c, focus)).count() >= 2 && set.iter().any(|c| has_weak(c) && !holds(c, focus))
+            })
+            .expect("a branching position with level-6 moves in two branches and the weak move in a third");
+        let focus_branches = after_c4.iter().filter(|c| holds(c, focus)).count();
+
+        // Levels 1-5 mastered, then one level-5 move is missed (that level has 17 moves, so it
+        // stays complete and level 6 stays unlocked). That weak earlier branch is not level 6.
+        let mut p = mastered_through(&levels, 5);
+        p.record_failure(&weak);
+        assert!(is_level_unlocked_in(&levels, focus, &p));
+        let weak_branch = after_c4.iter().position(|c| has_weak(c)).unwrap();
+        let mut seen = HashSet::new();
+        for roll in 0..600u32 {
+            let i = choose_focused_branch(after_c4, color, &levels, focus, &p, roll).unwrap();
+            assert!(holds(&after_c4[i], focus), "chose ...{} without an open level-6 move", after_c4[i].san);
+            seen.insert(i);
+        }
+        assert_eq!(seen.len(), focus_branches, "every branch with open level-6 moves comes up");
+        assert!(!holds(&after_c4[weak_branch], focus));
+
+        // Review: level 6 fully mastered, the earlier move still weak. The focused chooser stays
+        // on branches holding level-6 moves; the plain one (active level done) chases the weak move.
+        let mut review = mastered_through(&levels, 6);
+        review.record_failure(&weak);
+        assert!(is_level_unlocked_in(&levels, focus, &review));
+        assert!(levels[focus].is_full(&review));
+        let mut seen = HashSet::new();
+        for roll in 0..600u32 {
+            let i = choose_focused_branch(after_c4, color, &levels, focus, &review, roll).unwrap();
+            assert!(holds(&after_c4[i], focus), "review chose ...{} without a level-6 move", after_c4[i].san);
+            seen.insert(i);
+            let j = choose_opponent_branch(after_c4, color, &levels, focus, &review, roll).unwrap();
+            assert_eq!(j, weak_branch, "the plain chooser goes back to the weak earlier move");
+        }
+        assert_eq!(seen.len(), focus_branches, "review rotates over the level's branches");
+
+        // No move of the chosen level in any branch: falls back to the plain chooser.
+        assert!(choose_focused_branch(after_c4, color, &levels, 0, &Progress::default(), 7).is_some());
+        assert_eq!(choose_focused_branch(&[], color, &levels, 0, &Progress::default(), 7), None);
+    }
+
+    #[test]
+    fn test_level_counts_and_full_detection() {
+        let color = Color::White;
+        let levels = levels_for_color(color);
+        let lvl = &levels[0];
+        let total = lvl.total_nodes();
+        assert!(total > 2);
+        let mut p = Progress::default();
+        assert_eq!(level_counts_text(lvl, &p), format!("0 of {total} moves mastered"));
+        assert_eq!(level_left_text(lvl, &p), format!("{total} left to 100%"));
+        assert!(!lvl.is_full(&p));
+
+        // Master all but the last move: complete (>= 90% when big enough) but not full.
+        let before = {
+            for id in &lvl.node_ids[..total - 1] {
+                for _ in 0..MASTERY_STREAK {
+                    p.record_success(id);
+                }
+            }
+            p.clone()
+        };
+        assert_eq!(lvl.mastered_count(&before), total - 1);
+        assert_eq!(lvl.left_to_full(&before), 1);
+        assert_eq!(level_counts_text(lvl, &before), format!("{} of {total} moves mastered", total - 1));
+        assert_eq!(level_left_text(lvl, &before), "1 left to 100%");
+
+        let last = lvl.node_ids[total - 1].clone();
+        let mut after = before.clone();
+        for _ in 0..MASTERY_STREAK {
+            after.record_success(&last);
+        }
+        assert!(lvl.is_full(&after));
+        assert_eq!(level_left_text(lvl, &after), "100% mastered");
+        assert!(level_just_full(&levels, 0, &last, &before, &after));
+        assert!(!level_just_full(&levels, 0, &last, &after, &after), "already full before the move");
+        assert!(!level_just_full(&levels, 1, &last, &before, &after), "a move of another level never fires it");
+
+        // Every level reports counts that add up, and DrillMode::Continue is not focused.
+        for l in &levels {
+            assert_eq!(l.mastered_count(&Progress::default()) + l.left_to_full(&Progress::default()), l.total_nodes());
+        }
+        assert!(!DrillMode::Continue.is_focused());
+        assert!(DrillMode::Level.is_focused() && DrillMode::Finish.is_focused());
+        assert!(LOCKED_LEVEL_NOTE.contains("Random pool"));
     }
 
     /// Round 6 blocker: a locked level neither credits nor penalises. A correct move on a

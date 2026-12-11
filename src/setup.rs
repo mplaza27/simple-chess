@@ -228,7 +228,7 @@ async fn submit_opening_request(_name: String) -> Result<(), String> {
 #[component]
 pub fn SetupScreen(
     on_start: impl Fn(Color, Opening, u16, Vec<OpeningEntry>, usize, GroupKey) + 'static,
-    on_start_drill: impl Fn(Color, usize) + 'static + Copy,
+    on_start_drill: impl Fn(Color, usize, crate::trainer::DrillMode) + 'static + Copy,
     on_start_study: impl Fn(Color, usize) + 'static + Copy,
     on_start_pool: impl Fn() + 'static + Copy,
 ) -> impl IntoView {
