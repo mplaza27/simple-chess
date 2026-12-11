@@ -30,6 +30,9 @@ pub mod app;
 /// Opening theory content and move annotations.
 pub mod theory;
 
+/// "General ideas" checklist (plan, king, bishops, knights, structure, watch-outs) for every free-play line.
+pub mod ideas;
+
 /// Opening theory in the game screen — Why card, Opening ideas, post-book advice.
 pub mod theory_view;
 
