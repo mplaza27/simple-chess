@@ -124,6 +124,9 @@ Styling is inline except `SETUP_CSS` in `setup.rs` (one `<style>` block): `sc-ca
 - `REQUESTS_OPEN: bool = true` — set `false` + rebuild to close the queue.
 - `MAX_REQUESTS_PER_WEEK: usize = 2` — per-user rolling 7-day limit.
 
+### Request flow checks (round 4)
+Verified e2e in `request-flow.spec.ts` (needs a build with `FORMSPREE_ENDPOINT=http://127.0.0.1:9/f/tour-test`; the POST is route-intercepted): body `{"opening": name}`, success state, 2/week limit (3rd blocked, no POST), entries older than 7 days do not count, HTTP 500 / network error show `role=alert` "Error: ..." and do NOT consume a slot (retry works), free-text request works for any name. The closed state (`queue_closed(REQUESTS_OPEN, FORMSPREE_ENDPOINT)`, unit-tested) shows "Requests are temporarily closed".
+
 ### localStorage rate limiting (WASM-only):
 ```rust
 // Key: "chess_opening_requests"  Value: Vec<f64> (JS Date.now() timestamps)
@@ -243,6 +246,7 @@ Key constraints:
   - One reply per position: the Learn home shows `ONE_REPLY_NOTE` ("One reply per position. If your opponent leaves the book (e.g. Grunfeld, Benko), the drill ends and shows what to do next in free practice.") and `FREE_PRACTICE_POINTER` ("Pick this opening in Free practice to play past the book."). The drill ends with `off_book_message` (names the opponent move that has no reply) or `off_book_after_player_move` (the book stops after the player's last move); both point to the Setup section "Free practice". The drill only plays book moves, so these show when the book itself ends, not when a real opponent deviates.
   - A hint (or a miss) on an already mastered move resets its streak to 0 (owner decision), so the percent and a level unlock can drop. `HINT_RESETS_NOTE` ("A hint resets that move: ...") is shown under the progress bars on the Learn cards and in the drill; `test_hint_or_miss_on_a_mastered_move_resets_it_and_can_relock` pins it.
   - Feedback hold: when a banner is showing, the opponent reply (which clears it) waits `opponent_delay_ms(true)` = 1050 ms (`FEEDBACK_HOLD_MS` 1000 + margin) instead of 450 ms; still one `await` and one guard point. A wrong move/hint banner is only replaced by newer feedback.
+  - Correct-move explanation hold (round 4): `GOOD_FEEDBACK_HOLD_MS = 7500` then a `FEEDBACK_FADE_MS = 600` opacity fade (`.sc-fade[data-fading]` in `TRAINER_CSS`, instant under `prefers-reduced-motion`), then the text is removed; `good_feedback_phase` is the pure timing helper, `show_good_feedback` (drill and pool) owns the timer task (its own two awaits, separate from the opponent task) and re-checks `alive`, a generation counter and that the text is still its own. The opponent reply is NOT delayed by it (`opponent_delay_ms(true)` stays 1050 ms) and no longer clears a correct explanation (it still clears a wrong/hint banner). The reserved banner slot never changes height. E2E: `feedback-fade.spec.ts` (page.clock).
   - Feedback banners: two persistent, separate live regions (`role="status"` for a correct move, `role="alert"` for a wrong move/hint) that only swap their text, never nested inside another live region; the feedback is cleared when the opponent's move is played. If an opponent book move cannot be applied, the drill stops with a message and a "Back to Learn" button.
   - Both colour cards come from one `rep_card` function. Level count is `levels.len()`, not a literal.
 - `examples/dump_repertoire.rs`: `cargo run --example dump_repertoire > .agents/repertoire-lines.md` prints every line, every `because`/`what_trying` text and the levels.
@@ -265,12 +269,16 @@ Key constraints:
 
 ## Level picker on the Learn cards
 
+- **Current level + dropdown (round 4)**: each card shows only the current level (`data-testid="current-level"`, the level "Continue Drill" uses) and a disclosure button `data-testid="all-levels-toggle"` ("All levels (N)", `aria-expanded`/`aria-controls`, collapsed by default; the signal lives outside the card's reactive closure so the choice survives progress updates). Expanded, the `<ul>` holds every `level-row` as before. E2E: `expandLevels(page)` in `helpers.ts` before reading `level-row`s.
+
 - Each card lists every level (`data-testid="level-row"`, `data-level`, `data-state` = `open|full|locked`) with `level-counts` "N of M moves mastered · K left to 100%" (`level_counts_text`, `level_left_text`). Unlocked rows have "Drill this level" (`DrillMode::Level`) and, below 100%, "Finish this level" (`DrillMode::Finish`: same drill plus a "Level N is at 100%" banner, `level_just_full`). A fully mastered level is offered as review. Locked rows: disabled button, `title` = `LOCKED_LEVEL_NOTE` (free quiz is in Random pool). The 90% unlock rule and "Continue Drill" (`DrillMode::Continue`) are unchanged.
 - `on_start_drill` is `(Color, level_idx, DrillMode)`; `AppPhase::TrainerDrill { color, level_idx, mode }`. In a focused mode the drill uses `choose_focused_branch` (branches with unmastered moves of THAT level first; review rotates over branches holding the level; other levels' weak moves are not chased), everything else (`is_node_offered`, gating, guards) is as in Continue.
 
 ---
 
 ## Guided Tutorial (`tutorial_view.rs`)
+
+- Phone rules: the card is `position:fixed` and pinned inside the viewport (width `100vw - 1.2rem - safe-area insets`, max 30rem; `max-height:48vh`, `100vh - 1.2rem` and tighter padding under 500px tall), text >= 0.9rem (count line 0.8rem), buttons >= 44px, safe-area bottom/top offsets. `card_at_top` puts the card at the bottom for a tall target that starts near the top (landscape), so the target's heading stays visible. The target is scrolled into view before the ring is drawn. E2E: "Tour on a phone" tests at 375x800, 390x844, 360x740, 844x390.
 
 - A plain click-through: 6 steps (purpose, openings, request, Learn as White, progress and levels, ready), each at most two short sentences (unit-tested). The card has only Back / Next (Done on the last step) and a small "Skip tour" link. No step asks the user to click anything in the app.
 - Auto-starts on first visit (localStorage `simple-chess.tutorial.v1`, any non-empty value = seen). Skip/Escape/Done store it. "❓ How it works" (`data-tour="how-it-works"`) re-opens it.

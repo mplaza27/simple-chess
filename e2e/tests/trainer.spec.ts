@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
-import { gotoSetup, boardCell } from './helpers';
+import { gotoSetup, boardCell, expandLevels, allLevelsToggle } from './helpers';
 
 /** The green "✓ Correct!" feedback banner (role=status; wrong moves and hints use role=alert). */
 function correctBanner(page: Page) {
@@ -644,8 +644,36 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
   const levelRow = (page: Page, card: 'white' | 'black', n: number) =>
     page.locator(`[data-tour="learn-${card}"] [data-testid="level-row"][data-level="${n}"]`);
 
+  test('Level dropdown: only the current level shows; "All levels (6)" reveals every row and keeps its state', async ({ page }) => {
+    await seed(page, allMastered(W_L1));
+    await gotoSetup(page);
+    for (const card of ['white', 'black'] as const) {
+      await expect(allLevelsToggle(page, card)).toHaveAttribute('aria-expanded', 'false');
+      await expect(allLevelsToggle(page, card)).toContainText('All levels (6)');
+      await expect(page.locator(`[data-tour="learn-${card}"] [data-testid="level-row"]:visible`)).toHaveCount(0);
+      await expect(page.locator(`[data-tour="learn-${card}"]`).getByTestId('current-level')).toHaveCount(1);
+    }
+    // White's current level is the first not-complete one (level 2); Black's is level 1.
+    await expect(page.locator('[data-tour="learn-white"]').getByTestId('current-level')).toHaveAttribute('data-level', '2');
+    await expect(page.locator('[data-tour="learn-black"]').getByTestId('current-level')).toHaveAttribute('data-level', '1');
+    const cur = page.locator('[data-tour="learn-white"]').getByTestId('current-level');
+    await expect(cur.getByRole('button', { name: /^Drill this level/ })).toBeEnabled();
+
+    const toggle = allLevelsToggle(page, 'white');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('[data-tour="learn-white"] [data-testid="level-row"]:visible')).toHaveCount(6);
+    // Black stays collapsed; the choice survives a progress change (a hint-free re-render).
+    await expect(allLevelsToggle(page, 'black')).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-tour="learn-white"] [data-testid="level-row"]:visible')).toHaveCount(0);
+  });
+
   test('Level picker: every level is listed with counts; the first is selectable, the rest are locked with a tooltip', async ({ page }) => {
     await gotoSetup(page);
+    await expandLevels(page);
     for (const card of ['white', 'black'] as const) {
       await expect(page.locator(`[data-tour="learn-${card}"] [data-testid="level-row"]`)).toHaveCount(6);
     }
@@ -670,6 +698,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
   test('Level picker: a fully mastered level is offered as review, the next level can be finished', async ({ page }) => {
     await seed(page, allMastered(W_L1));
     await gotoSetup(page);
+    await expandLevels(page);
 
     const done = levelRow(page, 'white', 1);
     await expect(done).toHaveAttribute('data-state', 'full');
@@ -689,11 +718,13 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
   test('"Drill this level" opens that level (also an earlier one); "Continue Drill" still follows the active level', async ({ page }) => {
     await seed(page, allMastered(W_L1));
     await gotoSetup(page);
+    await expandLevels(page);
 
     // Continue Drill: the active level (2).
     await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
     await expect(page.getByText('Level 2: QGD Main Line Depth').first()).toBeVisible();
     await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await expandLevels(page);
 
     // Review of the mastered level 1.
     await levelRow(page, 'white', 1).getByRole('button', { name: /^Drill this level/ }).click();
@@ -704,6 +735,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(correctBanner(page)).toContainText('Correct!');
     await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
     await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await expandLevels(page);
 
     // Level 2 through "Finish this level".
     await levelRow(page, 'white', 2).getByRole('button', { name: /^Finish this level/ }).click();
@@ -715,6 +747,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     nodes['w:d4_d5_c4_e6_Nc3_Nf6_cxd5_exd5_Bg5'] = { ...MASTERED, streak: 2 };
     await seed(page, nodes);
     await gotoSetup(page);
+    await expandLevels(page);
     const row = levelRow(page, 'white', 1);
     await expect(row.getByTestId('level-counts')).toHaveText('4 of 5 moves mastered · 1 left to 100%');
     await row.getByRole('button', { name: /^Finish this level/ }).click();
@@ -733,6 +766,7 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Level 1 is at 100%' })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute('aria-valuenow', '100');
     await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await expandLevels(page);
     await expect(levelRow(page, 'white', 1).getByTestId('level-counts')).toHaveText('5 of 5 moves mastered · 100% mastered');
     await expect(levelRow(page, 'white', 1).getByRole('button', { name: /^Finish this level/ })).toHaveCount(0);
   });

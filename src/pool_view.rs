@@ -30,7 +30,7 @@ use crate::setup::random_index;
 use crate::trainer::{click_matches_node, display_targets, display_to, normalize_castle_target};
 use crate::copy_view::CopyBoard;
 use crate::trainer_view::{
-    btn_style, coords_to_sq, display_order, is_light_square, opponent_delay_ms, piece_glyph, ACCENT,
+    btn_style, coords_to_sq, show_good_feedback, display_order, is_light_square, opponent_delay_ms, piece_glyph, ACCENT,
     BORDER, DARK_SQ, GRID_STYLE, HINT_FROM, HINT_TO, LAST_MOVE_FROM, LAST_MOVE_TO, LIGHT_SQ, MUTED,
     SELECTED, TEXT, TRAINER_CSS,
 };
@@ -93,6 +93,8 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
     let last_move = RwSignal::new(Option::<(Square, Square)>::None);
     let hint_active = RwSignal::new(false);
     let feedback = RwSignal::new(Option::<(bool, String)>::None); // (is_success, text)
+    let feedback_fading = RwSignal::new(false);
+    let feedback_gen = RwSignal::new(0u32);
     let opp_note = RwSignal::new(Option::<String>::None);
     let load_failed = RwSignal::new(false);
     let generation = RwSignal::new(0u32);
@@ -154,7 +156,10 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
             }
             if g.apply_move(node.from, node.to) {
                 last_move.set(Some((node.from, display_to(&node))));
-                feedback.set(None);
+                // A correct-move explanation fades by itself; only a wrong/hint banner is cleared.
+                if feedback.with_untracked(|f| f.as_ref().is_some_and(|(ok, _)| !*ok)) {
+                    feedback.set(None);
+                }
                 opp_note.set(Some(format!(
                     "{} plays {}: {}",
                     if node.color == Color::White { "White" } else { "Black" },
@@ -179,6 +184,8 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
         reachable.set(Vec::new());
         last_move.set(None);
         hint_active.set(false);
+        feedback_gen.update(|g| *g += 1);
+        feedback_fading.set(false);
         feedback.set(None);
         opp_note.set(None);
         run_result.set(None);
@@ -228,7 +235,13 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
         hint_active.set(false);
         last_move.set(Some((target.from, display_to(&target))));
         opp_note.set(None);
-        feedback.set(Some((true, format!("✓ Correct! {}", target.because))));
+        show_good_feedback(
+            feedback,
+            feedback_fading,
+            feedback_gen,
+            alive_sv.get_value(),
+            format!("✓ Correct! {}", target.because),
+        );
         game.set(g);
         let next = pos.get_untracked() + 1;
         pos.set(next);
@@ -552,7 +565,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
                         <div style=format!("background:#2a1f18;color:{MUTED};border-left:2px solid {ACCENT};padding:0.4rem 0.8rem;margin-bottom:8px;font-size:0.85rem;")>{msg}</div>
                     })}
                     {move || feedback.get().filter(|(ok, _)| *ok).map(|(_, msg)| view! {
-                        <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:12px 16px;margin-bottom:8px;font-size:0.9rem;line-height:1.4;">{msg}</div>
+                        <div class="sc-fade" data-testid="good-feedback" data-fading=move || if feedback_fading.get() { "true" } else { "false" } style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:12px 16px;margin-bottom:8px;font-size:0.9rem;line-height:1.4;">{msg}</div>
                     })}
                     {move || run_result.get().map(|msg| view! {
                         <div data-testid="pool-run-result" style=format!("color:{ACCENT};border:1px solid {BORDER};padding:12px 16px;font-size:0.9rem;font-weight:bold;")>{msg}</div>

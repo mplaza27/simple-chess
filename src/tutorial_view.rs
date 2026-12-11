@@ -170,7 +170,14 @@ pub fn ring_rect(spot: Rect, vw: f64, vh: f64) -> Rect {
 /// when both are equal, within thumb reach on a phone), so it rarely covers the target or its
 /// outline.
 pub fn card_at_top(spot: Option<Rect>, vh: f64) -> bool {
-    spot.map_or(false, |s| s.y.max(0.0) > (vh - (s.y + s.h)).max(0.0))
+    spot.map_or(false, |s| {
+        // A target taller than most of the screen that starts near the top keeps its top (the
+        // heading) visible: the card goes to the bottom, over its lower part.
+        if s.h > vh * 0.6 && s.y <= vh * 0.25 {
+            return false;
+        }
+        s.y.max(0.0) > (vh - (s.y + s.h)).max(0.0)
+    })
 }
 
 /// True when the target starts inside the viewport (a target taller than most of the screen
@@ -253,11 +260,14 @@ const TOUR_CSS: &str = "\
 border:2px solid rgba(201,169,110,0.7);\
 transition:left .2s,top .2s,width .2s,height .2s;}\
 .sc-tour-card{position:fixed;left:50%;transform:translateX(-50%);z-index:1003;\
-width:min(94vw,30rem);box-sizing:border-box;max-height:48vh;overflow-y:auto;background:#2a1a12;\
+width:min(calc(100vw - 1.2rem - env(safe-area-inset-left) - env(safe-area-inset-right)),30rem);\
+box-sizing:border-box;max-height:48vh;overflow-y:auto;background:#2a1a12;\
 color:#f0d9b5;border:1px solid #c9a96e;padding:0.8rem 1rem;}\
+@media (max-height:500px){.sc-tour-card{max-height:calc(100vh - 1.2rem);padding:0.5rem 1rem;}\
+.sc-tour-card h2{margin-bottom:0.2rem;}.sc-tour-card p.sc-tour-count{margin-bottom:0.35rem;}}\
 .sc-tour-card h2{margin:0 0 0.3rem 0;color:#c9a96e;font-size:1rem;}\
 .sc-tour-card p{margin:0 0 0.35rem 0;font-size:0.9rem;line-height:1.4;}\
-.sc-tour-card p.sc-tour-count{color:#b3a08a;font-size:0.75rem;margin:0 0 0.6rem 0;}\
+.sc-tour-card p.sc-tour-count{color:#b3a08a;font-size:0.8rem;margin:0 0 0.6rem 0;}\
 .sc-tour-btn{min-height:44px;min-width:44px;padding:0.4rem 1rem;font-size:0.85rem;\
 letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;border:1px solid #6b3a2a;\
 background:transparent;color:#c9a96e;}\
@@ -682,6 +692,9 @@ mod tests {
         assert!(card_at_top(Some(tall_low), 800.0));
         let tall_high = Rect { x: 0.0, y: 0.0, w: 100.0, h: 500.0 };
         assert!(!card_at_top(Some(tall_high), 800.0));
+        // A tall target that starts near the top (landscape phone): bottom, so its heading shows.
+        let tall_top = Rect { x: 0.0, y: 12.0, w: 100.0, h: 380.0 };
+        assert!(!card_at_top(Some(tall_top), 390.0));
         // Equal room: the bottom.
         assert!(!card_at_top(Some(Rect { x: 0.0, y: 300.0, w: 100.0, h: 200.0 }), 800.0));
     }
