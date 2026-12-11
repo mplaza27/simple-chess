@@ -486,6 +486,32 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(page.getByRole('button', { name: '▶ Next Drill Line' })).toBeVisible();
   });
 
+  test('Finished drill line: header and finish banner show the line ID and its fixed hash; Copy ID copies it', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await seed(page, allMastered(W_L1));
+    await gotoSetup(page);
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    // Several lines are still possible at the start: only candidate IDs, no hash yet.
+    await expect(page.getByTestId('line-id')).toContainText(/^Line W\d\d/);
+    await expect(page.getByTestId('line-id')).not.toContainText('#');
+    const steps: [string, string, string?][] = [
+      ['d2', 'd4', 'd5'], ['c2', 'c4', 'e6'], ['b1', 'c3', 'Nf6'], ['c4', 'd5', 'exd5'], ['c1', 'g5', 'Be7'],
+      ['e2', 'e3', 'c6'], ['f1', 'd3', 'O-O'], ['d1', 'c2', 'Nbd7'], ['g1', 'e2', 'Re8'], ['e1', 'g1'],
+    ];
+    for (const [from, to, reply] of steps) {
+      await move(page, from, to, 'white');
+      if (reply) await expect(page.getByText(new RegExp(`Black plays ${reply}`))).toBeVisible({ timeout: 5000 });
+    }
+    // W01 is the only line through this leaf. Its hash is pinned: the algorithm never changes.
+    const hash = '#P5KEC';
+    await expect(page.getByTestId('line-id')).toHaveText(`Line W01 \u00b7 ${hash}`);
+    await expect(page.getByTestId('line-done')).toHaveText(`Finished Line W01 \u00b7 ${hash}`);
+    const doneCopy = page.getByTestId('line-done').locator('xpath=following-sibling::button[@data-testid="copy-id"]');
+    await doneCopy.click();
+    await expect(doneCopy).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(hash);
+  });
+
   // ── Round 4 ────────────────────────────────────────────────────────────────
 
   test('The Learn home points to Free practice and says a hint resets a move', async ({ page }) => {

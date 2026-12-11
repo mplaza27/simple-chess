@@ -52,6 +52,52 @@ mod imp {
         v.as_string().ok_or(ImportError::NotJson)
     }
 
+
+    /// Copies `text` to the clipboard. Uses `navigator.clipboard.writeText`; when that is missing
+    /// or refuses (insecure origin, no permission) it falls back to a hidden textarea and
+    /// `document.execCommand("copy")`. Returns whether either worked.
+    pub async fn copy_text(text: &str) -> bool {
+        use js_sys::Reflect;
+        let Some(win) = web_sys::window() else { return false };
+        let win_v: JsValue = win.clone().into();
+        if let Ok(nav) = Reflect::get(&win_v, &JsValue::from_str("navigator")) {
+            if let Ok(cb) = Reflect::get(&nav, &JsValue::from_str("clipboard")) {
+                if !cb.is_undefined() && !cb.is_null() {
+                    if let Ok(f) = Reflect::get(&cb, &JsValue::from_str("writeText")) {
+                        if let Ok(f) = f.dyn_into::<js_sys::Function>() {
+                            if let Ok(p) = f.call1(&cb, &JsValue::from_str(text)) {
+                                if let Ok(p) = p.dyn_into::<js_sys::Promise>() {
+                                    if JsFuture::from(p).await.is_ok() {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let go = || -> Option<bool> {
+            let doc = win.document()?;
+            let body = doc.body()?;
+            let ta = doc.create_element("textarea").ok()?;
+            ta.set_attribute("style", "position:fixed;left:-9999px;top:0;opacity:0;").ok()?;
+            ta.set_attribute("readonly", "").ok()?;
+            ta.set_attribute("aria-hidden", "true").ok()?;
+            let tav: JsValue = ta.clone().into();
+            Reflect::set(&tav, &JsValue::from_str("value"), &JsValue::from_str(text)).ok()?;
+            body.append_child(&ta).ok()?;
+            let sel = Reflect::get(&tav, &JsValue::from_str("select")).ok()?.dyn_into::<js_sys::Function>().ok()?;
+            let _ = sel.call0(&tav);
+            let dv: JsValue = doc.into();
+            let exec = Reflect::get(&dv, &JsValue::from_str("execCommand")).ok()?.dyn_into::<js_sys::Function>().ok()?;
+            let ok = exec.call1(&dv, &JsValue::from_str("copy")).ok()?.as_bool().unwrap_or(false);
+            let _ = body.remove_child(&ta);
+            Some(ok)
+        };
+        go().unwrap_or(false)
+    }
+
     /// Local, human-readable date and time for a JS millisecond timestamp.
     pub fn format_time(ms: f64) -> String {
         let d = js_sys::Date::new(&JsValue::from_f64(ms));
@@ -73,6 +119,10 @@ mod imp {
 
     pub async fn read_text(_file: PickedFile) -> Result<String, ImportError> {
         Err(ImportError::NotJson)
+    }
+
+    pub async fn copy_text(_text: &str) -> bool {
+        false
     }
 
     pub fn format_time(ms: f64) -> String {

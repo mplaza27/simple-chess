@@ -19,13 +19,14 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use shakmaty::{Color, Square};
 
+use crate::layout::{PAGE_MAX_WIDTH, SCREEN_PAD};
 use crate::board::FONT;
 use crate::game::{GameState, Outcome};
 use crate::pool::{collection, clamp_size, AnswerResult, Pool, PoolItem, Side, POOL_STREAK, SIZE_PRESETS};
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
 use crate::setup::random_index;
 use crate::trainer::{
-    click_matches_node, display_targets, display_to, line_badge_text, line_ids_through,
+    click_matches_node, node_path_hash, display_targets, display_to, line_badge_text, line_ids_through,
     normalize_castle_target,
 };
 use crate::trainer_view::{
@@ -315,7 +316,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
 
     let heading = move || {
         view! {
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:1rem;">
                 <button class="sc-btn" style=btn_style(false) on:click=move |_| back_sv.with_value(|cb| cb())>
                     "← Back"
                 </button>
@@ -335,7 +336,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
                 <p style=format!("margin:0;color:{TEXT};font-size:0.85rem;")>
                     "Random positions from the repertoire. Play the book move three times in a row to remove a position from the pool. A wrong move or a hint puts its streak back to 0. This mode does not change your Learn progress."
                 </p>
-                <div role="group" aria-label="Side" style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+                <div role="group" aria-label="Side" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
                     <span style=format!("color:{MUTED};font-size:0.8rem;text-transform:uppercase;letter-spacing:0.08em;")>"Side"</span>
                     {[Side::White, Side::Black, Side::Both].into_iter().map(|s| {
                         view! {
@@ -350,7 +351,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
                         }
                     }).collect_view()}
                 </div>
-                <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
                     <label for="pool-size" style=format!("color:{MUTED};font-size:0.8rem;text-transform:uppercase;letter-spacing:0.08em;")>
                         "Pool size"
                     </label>
@@ -404,7 +405,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
         view! {
             // Status: fixed height, so the board never moves.
             <div style="min-height:6.2rem;margin-bottom:0.6rem;">
-                <div style="display:flex;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;font-size:0.9rem;margin-bottom:0.4rem;">
+                <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:0.9rem;margin-bottom:8px;">
                     <span data-testid="pool-left" style=format!("color:{TEXT};font-weight:bold;")>
                         {move || pool.with(|p| format!("{} left of {}", p.left(), p.size()))}
                     </span>
@@ -447,14 +448,15 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
                     <span data-testid="pool-streak" style=format!("color:{TEXT};font-size:0.8rem;")>
                         {move || format!("{} of {}", pool.with(|p| p.current_streak()), POOL_STREAK)}
                     </span>
-                    <span
-                        data-testid="pool-line-id"
-                        style=format!("border:1px solid {BORDER};color:{ACCENT};padding:0 0.4rem;font-size:0.8rem;font-weight:bold;")
-                    >
-                        {move || pool.with(|p| p.current().map(|e| line_badge_for(&e.item)).unwrap_or_default())}
-                    </span>
+                    <crate::trainer_view::LineTag
+                        testid="pool-line-id"
+                        label=Signal::derive(move || pool.with(|p| p.current().map(|e| line_badge_for(&e.item)).unwrap_or_default()))
+                        hash=Signal::derive(move || pool.with(|p| {
+                            p.current().and_then(|e| node_path_hash(e.item.color, &e.item.node_id)).unwrap_or_default()
+                        }))
+                    />
                 </div>
-                <p style=format!("margin:0.4rem 0 0 0;color:{TEXT};font-size:0.9rem;")>
+                <p style=format!("margin:8px 0 0 0;color:{TEXT};font-size:0.9rem;")>
                     {move || {
                         node.get().map_or(String::new(), |n| {
                             format!("{} to move: find the book move.", if n.color == Color::White { "White" } else { "Black" })
@@ -464,20 +466,20 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
             </div>
 
             // Reserved banner area (fixed height, scrolls inside).
-            <div class="sc-banner-slot" style="height:9rem;overflow-y:auto;margin-bottom:0.8rem;box-sizing:border-box;">
+            <div class="sc-banner-slot" style="height:9rem;overflow-y:auto;margin-bottom:12px;box-sizing:border-box;">
                 {move || load_failed.get().then(|| view! {
-                    <div role="alert" style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;font-size:0.9rem;">
+                    <div role="alert" style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:12px 16px;font-size:0.9rem;">
                         "⚠ Could not load this position. Go back and start a new pool."
                     </div>
                 })}
                 <div role="status">
                     {move || feedback.get().filter(|(ok, _)| *ok).map(|(_, msg)| view! {
-                        <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.7rem 1rem;font-size:0.9rem;line-height:1.4;">{msg}</div>
+                        <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:12px 16px;font-size:0.9rem;line-height:1.4;">{msg}</div>
                     })}
                 </div>
                 <div role="alert">
                     {move || feedback.get().filter(|(ok, _)| !*ok).map(|(_, msg)| view! {
-                        <div style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;font-size:0.9rem;line-height:1.4;">{msg}</div>
+                        <div style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:12px 16px;font-size:0.9rem;line-height:1.4;">{msg}</div>
                     })}
                 </div>
             </div>
@@ -495,7 +497,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
                 </div>
             </div>
 
-            <div style="display:flex;gap:0.8rem;justify-content:center;flex-wrap:wrap;align-items:center;">
+            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;align-items:center;">
                 <button
                     class="sc-btn"
                     style=btn_style(false)
@@ -525,10 +527,10 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
             (p.size(), p.correct, p.wrong, p.total_asked(), p.accuracy_percent(), hardest)
         });
         view! {
-            <section aria-label="Pool finished" style="display:flex;flex-direction:column;gap:0.8rem;">
+            <section aria-label="Pool finished" style="display:flex;flex-direction:column;gap:12px;">
                 <div role="status">
                     <h2 style=format!("margin:0;color:{ACCENT};font-size:1rem;font-family:{FONT};")>"Pool complete"</h2>
-                    <p data-testid="pool-summary" style=format!("margin:0.4rem 0 0 0;color:{TEXT};font-size:0.9rem;")>
+                    <p data-testid="pool-summary" style=format!("margin:8px 0 0 0;color:{TEXT};font-size:0.9rem;")>
                         {format!("{size} positions cleared in {asked} questions. Correct {correct} · Wrong {wrong} · Accuracy {acc}%.")}
                     </p>
                 </div>
@@ -544,7 +546,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
                         </ul>
                     </div>
                 })}
-                <div style="display:flex;gap:0.8rem;flex-wrap:wrap;">
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
                     <button class="sc-btn" style=btn_style(true) on:click=move |_| stage.set(Stage::Setup)>"New pool"</button>
                     <button class="sc-btn" style=btn_style(false) on:click=move |_| back_sv.with_value(|cb| cb())>"Back"</button>
                 </div>
@@ -554,7 +556,7 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
 
     view! {
         <style>{TRAINER_CSS}</style>
-        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;font-family:{FONT};")>
+        <div style=format!("max-width:{PAGE_MAX_WIDTH};margin:0 auto;padding:{SCREEN_PAD};box-sizing:border-box;font-family:{FONT};")>
             {heading()}
             {move || match stage.get() {
                 Stage::Setup => setup_view().into_any(),
