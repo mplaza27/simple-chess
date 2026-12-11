@@ -508,11 +508,10 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     // W01 is the only line through this leaf. Its hash is pinned: the algorithm never changes.
     const hash = '#P5KEC';
     await expect(page.getByTestId('line-id')).toHaveText(`Line W01 \u00b7 ${hash}`);
-    await expect(page.getByTestId('line-done')).toHaveText(`Finished Line W01 \u00b7 ${hash}`);
-    const doneCopy = page.getByTestId('line-done').locator('xpath=following-sibling::button[@data-testid="copy-id"]');
-    await doneCopy.click();
-    await expect(doneCopy).toHaveText('Copied');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(hash);
+    await expect(page.getByTestId('line-done')).toHaveText('Finished line');
+    // Only the top tag carries the ID, hash and Copy ID.
+    await expect(page.getByTestId('copy-id')).toHaveCount(1);
+    await expect(page.getByTestId('line-done').locator('xpath=following-sibling::button[@data-testid="copy-id"]')).toHaveCount(0);
   });
 
   // ── Round 4 ────────────────────────────────────────────────────────────────

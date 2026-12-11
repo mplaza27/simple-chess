@@ -1,7 +1,7 @@
 //! # tutorial_view.rs — Guided landing-page tour
 //!
-//! A short click-through that starts on the first visit (localStorage key
-//! `'simple-chess.tutorial.v1'`) and can be re-opened with the "How it works" button.
+//! A short click-through that never starts by itself: "How it works" (setup.rs) opens a small
+//! panel with a summary and a "Start the guided tour" button that launches it.
 //!
 //! ```text
 //! purpose → openings → request → Learn as White → progress and levels → ready
@@ -27,33 +27,6 @@ use gloo_timers::future::TimeoutFuture;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-
-// ── Storage ─────────────────────────────────────────────────────────────────
-
-/// localStorage key remembering that the tour was finished or skipped.
-pub const TUTORIAL_STORAGE_KEY: &str = "simple-chess.tutorial.v1";
-
-/// Value written under `TUTORIAL_STORAGE_KEY` once the tour was seen.
-pub const TUTORIAL_SEEN_VALUE: &str = "seen";
-
-/// Any non-empty stored value means "seen" (so a test or a later version may store `1`).
-pub fn is_seen_value(raw: Option<&str>) -> bool {
-    raw.map_or(false, |s| !s.trim().is_empty())
-}
-
-/// True when the tour was seen. When localStorage is unavailable this also returns true, so the
-/// tour never nags a user whose choice could not be remembered. The button still opens it.
-pub fn tutorial_seen() -> bool {
-    match dom::storage_get(TUTORIAL_STORAGE_KEY) {
-        Some(raw) => is_seen_value(raw.as_deref()),
-        None => true,
-    }
-}
-
-/// Remembers that the tour was seen (ignored when storage is unavailable).
-pub fn mark_tutorial_seen() {
-    dom::storage_set(TUTORIAL_STORAGE_KEY, TUTORIAL_SEEN_VALUE);
-}
 
 // ── Step table ──────────────────────────────────────────────────────────────
 
@@ -103,13 +76,20 @@ pub const STEPS: &[StepDef] = &[
     StepDef {
         id: "ready",
         title: "You are ready",
-        body: "Press Done and pick an opening to begin. Reopen this tour any time with How it works.",
+        body: "Press Done and pick an opening to begin. Start the tour again from How it works.",
         spot: "[data-tour=\"how-it-works\"]",
     },
 ];
 
 /// Text of the overlay buttons and the re-open button.
 pub const HOW_IT_WORKS_LABEL: &str = "❓ How it works";
+pub const START_TOUR_LABEL: &str = "Start the guided tour";
+/// The "How it works" summary lines (2-4 short lines).
+pub const HOW_IT_WORKS_LINES: &[&str] = &[
+    "Pick an opening and play it against the computer.",
+    "Learn trains your two repertoires, White and Black, move by move.",
+    "Your progress is saved in this browser.",
+];
 pub const NEXT_LABEL: &str = "Next ▶";
 pub const BACK_LABEL: &str = "◀ Back";
 pub const SKIP_LABEL: &str = "Skip tour";
@@ -217,9 +197,8 @@ impl TutorialCtl {
         self.active.set(true);
     }
 
-    /// Closes the tour (finished or skipped) and remembers it.
+    /// Closes the tour (finished or skipped).
     pub fn finish(&self) {
-        mark_tutorial_seen();
         self.active.set(false);
     }
 
@@ -573,18 +552,6 @@ mod dom {
             }
         }
     }
-
-    /// `None` when localStorage is unavailable; `Some(None)` when the key is not set.
-    pub fn storage_get(key: &str) -> Option<Option<String>> {
-        let storage = web_sys::window()?.local_storage().ok()??;
-        storage.get_item(key).ok()
-    }
-
-    pub fn storage_set(key: &str, value: &str) {
-        if let Some(Ok(Some(storage))) = web_sys::window().map(|w| w.local_storage()) {
-            let _ = storage.set_item(key, value);
-        }
-    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -602,10 +569,6 @@ mod dom {
     }
     pub fn scroll_into_view(_selector: &str, _tall: bool) {}
     pub fn focus(_selector: &str) {}
-    pub fn storage_get(_key: &str) -> Option<Option<String>> {
-        None
-    }
-    pub fn storage_set(_key: &str, _value: &str) {}
 }
 
 #[cfg(test)]
@@ -656,18 +619,6 @@ mod tests {
             .map(|id| STEPS.iter().position(|s| s.id == *id).unwrap_or_else(|| panic!("missing step {id}")))
             .collect();
         assert!(order.windows(2).all(|w| w[0] < w[1]));
-    }
-
-    #[test]
-    fn test_storage_key_and_seen_values() {
-        assert_eq!(TUTORIAL_STORAGE_KEY, "simple-chess.tutorial.v1");
-        assert!(!is_seen_value(None));
-        assert!(!is_seen_value(Some("")));
-        assert!(!is_seen_value(Some("  ")));
-        assert!(is_seen_value(Some("1")));
-        assert!(is_seen_value(Some(TUTORIAL_SEEN_VALUE)));
-        // Native builds have no localStorage: the tour must not nag then.
-        assert!(tutorial_seen());
     }
 
     #[test]

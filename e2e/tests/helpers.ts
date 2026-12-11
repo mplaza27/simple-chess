@@ -2,18 +2,6 @@ import { Page, Locator, expect } from '@playwright/test';
 
 export type Side = 'white' | 'black';
 
-/** localStorage key of the guided tutorial's "seen" flag (TUTORIAL_STORAGE_KEY in tutorial_view.rs). */
-export const TUTORIAL_KEY = 'simple-chess.tutorial.v1';
-
-/**
- * Marks the guided tutorial as seen before the app starts, so its overlay does not block
- * other specs. Runs on every navigation of the page (the fixture in fixtures.ts calls it).
- */
-export async function seedTutorialSeen(page: Page): Promise<void> {
-  await page.addInitScript((key) => {
-    try { window.localStorage.setItem(key, 'seen'); } catch { /* storage blocked */ }
-  }, TUTORIAL_KEY);
-}
 export type BookMove = { from: string; to: string };
 
 /** Square name ("d2") of a board cell, read from its aria-label ("d2: white pawn"). */
