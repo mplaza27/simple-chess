@@ -27,7 +27,8 @@ use crate::game::{GameState, Outcome};
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
 use crate::setup::random_index;
 use crate::trainer::{
-    choose_opponent_branch, click_matches_node, current_active_level, display_targets, display_to,
+    choose_focused_branch, choose_opponent_branch, click_matches_node, level_counts_text, level_just_full,
+    level_left_text, is_level_unlocked_in, DrillMode, LOCKED_LEVEL_NOTE, current_active_level, display_targets, display_to,
     drill_level_for_line, expected_player_node, extract_lines, first_line_for_level, line_badge_text, line_ids_through, settled_hash,
     is_level_unlocked, is_node_creditable_in, is_node_offered, level_just_completed,
     levels_for_color, load_progress, normalize_castle_target, off_book_after_player_move,
@@ -206,7 +207,7 @@ fn rep_card<D, S>(
     study_sv: StoredValue<S, LocalStorage>,
 ) -> impl IntoView
 where
-    D: Fn(Color, usize) + 'static,
+    D: Fn(Color, usize, DrillMode) + 'static,
     S: Fn(Color, usize) + 'static,
 {
     let (badge, heading, blurb, bar_label) = if color == Color::White {
@@ -316,6 +317,64 @@ where
                         }
                     }).collect_view()}
                 </div>
+
+                // Level picker: every unlocked level can be drilled on its own; "Finish this
+                // level" aims at 100% of the level's moves. Locked levels stay locked.
+                <ul
+                    aria-label=format!("{heading} levels")
+                    style=format!("list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:{SP2};")
+                >
+                    {levels.iter().enumerate().map(|(idx, lvl)| {
+                        let unlocked = is_level_unlocked_in(&levels, idx, &p);
+                        let full = lvl.is_full(&p);
+                        let title = lvl.title;
+                        let counts = level_counts_text(lvl, &p);
+                        let left = level_left_text(lvl, &p);
+                        let state = if !unlocked { "locked" } else if full { "full" } else { "open" };
+                        let note = (!unlocked).then_some(LOCKED_LEVEL_NOTE);
+                        view! {
+                            <li
+                                data-testid="level-row"
+                                data-level=(idx + 1).to_string()
+                                data-state=state
+                                style=format!("border-top:1px solid {BORDER};padding-top:{SP2};display:flex;flex-direction:column;gap:{SP2};")
+                            >
+                                <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:0.8rem;">
+                                    <span style=format!("color:{};", if unlocked { TEXT } else { MUTED })>
+                                        {if unlocked { title.to_string() } else { format!("🔒 {title}") }}
+                                    </span>
+                                    <span data-testid="level-counts" style=format!("color:{MUTED};")>
+                                        {format!("{counts} · {left}")}
+                                    </span>
+                                </div>
+                                <div style=format!("display:flex;gap:{SP2};flex-wrap:wrap;")>
+                                    <span title=note>
+                                        <button
+                                            class="sc-btn"
+                                            style=btn_style(false)
+                                            disabled=!unlocked
+                                            title=note
+                                            aria-label=format!("Drill this level: Level {}", idx + 1)
+                                            on:click=move |_| drill_sv.with_value(|cb| cb(color, idx, DrillMode::Level))
+                                        >
+                                            "Drill this level"
+                                        </button>
+                                    </span>
+                                    {(unlocked && !full).then(|| view! {
+                                        <button
+                                            class="sc-btn"
+                                            style=btn_style(false)
+                                            aria-label=format!("Finish this level: Level {}", idx + 1)
+                                            on:click=move |_| drill_sv.with_value(|cb| cb(color, idx, DrillMode::Finish))
+                                        >
+                                            "Finish this level"
+                                        </button>
+                                    })}
+                                </div>
+                            </li>
+                        }
+                    }).collect_view()}
+                </ul>
                 </div>
 
                 // Buttons
@@ -323,7 +382,7 @@ where
                     <button
                         class="sc-btn"
                         style=format!("{}flex:1;", btn_style(true))
-                        on:click=move |_| drill_sv.with_value(|cb| cb(color, active_idx))
+                        on:click=move |_| drill_sv.with_value(|cb| cb(color, active_idx, DrillMode::Continue))
                     >
                         "▶ Continue Drill"
                     </button>
@@ -344,7 +403,7 @@ where
 #[component]
 pub fn LearnHomeCards(
     progress: RwSignal<Progress>,
-    on_start_drill: impl Fn(Color, usize) + 'static + Copy,
+    on_start_drill: impl Fn(Color, usize, DrillMode) + 'static + Copy,
     on_start_study: impl Fn(Color, usize) + 'static + Copy,
     on_start_pool: impl Fn() + 'static + Copy,
 ) -> impl IntoView {
@@ -430,7 +489,7 @@ pub fn LearnHomeCards(
                 {rep_card(Color::Black, progress, drill_sv, study_sv)}
             </div>
 
-            // Random pool: a free quiz over random repertoire positions (no Learn progress).
+            // Random pool: a free quiz over random repertoire lines (no Learn progress).
             <div style=format!("display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:0.75rem;border-top:1px solid {BORDER};padding-top:0.75rem;")>
                 <button
                     class="sc-btn"
@@ -440,7 +499,7 @@ pub fn LearnHomeCards(
                     "🎲 Random pool"
                 </button>
                 <span style=format!("color:{MUTED};font-size:0.8rem;")>
-                    "A random sample of positions. Three right in a row removes one. Does not change your progress."
+                    "A random sample of whole opening lines. Three clean runs in a row remove one. Does not change your progress."
                 </span>
             </div>
 
@@ -611,6 +670,7 @@ fn ProgressRow(progress: RwSignal<Progress>) -> impl IntoView {
 pub fn TrainerDrillScreen(
     color: Color,
     level_idx: usize,
+    mode: DrillMode,
     on_back: impl Fn() + 'static + Copy,
 ) -> impl IntoView {
     let rep = StoredValue::new(repertoire_for_color(color));
@@ -729,8 +789,15 @@ pub fn TrainerDrillScreen(
         let chosen = {
             let p = progress.get_untracked();
             let roll = random_index(1_000_000) as u32;
+            // "Drill this level" / "Finish this level" stay on branches holding that level's moves.
             let idx = levels
-                .with_value(|all| choose_opponent_branch(&candidates, color, all, lvl_i, &p, roll))
+                .with_value(|all| {
+                    if mode.is_focused() {
+                        choose_focused_branch(&candidates, color, all, lvl_i, &p, roll)
+                    } else {
+                        choose_opponent_branch(&candidates, color, all, lvl_i, &p, roll)
+                    }
+                })
                 .unwrap_or(0);
             candidates[idx].clone()
         };
@@ -809,6 +876,9 @@ pub fn TrainerDrillScreen(
         attempt.set(att);
         let completed = levels
             .with_value(|l| level_just_completed(l, cur_lvl, &target.id, &before, &p));
+        // "Finish this level": announce the moment the level reaches 100%.
+        let reached_full = mode == DrillMode::Finish
+            && levels.with_value(|l| level_just_full(l, cur_lvl, &target.id, &before, &p));
         save_failed.set(!save_progress(&p));
         progress.set(p);
 
@@ -836,7 +906,19 @@ pub fn TrainerDrillScreen(
         game.set(g);
 
         // The banner is for the level being drilled, and only for the move that completed it.
-        if completed {
+        if reached_full {
+            level_celebration.set(Some(if cur_lvl + 1 < level_count {
+                (
+                    format!("★ Level {} is at 100%. Every move of it is mastered.", cur_lvl + 1),
+                    true,
+                )
+            } else {
+                (
+                    format!("🏆 Level {} is at 100%. Every move of it is mastered.", cur_lvl + 1),
+                    false,
+                )
+            }));
+        } else if completed {
             level_celebration.set(Some(if cur_lvl + 1 < level_count {
                 (
                     format!(

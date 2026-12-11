@@ -639,4 +639,102 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     await expect(page.locator('[aria-live] [role="status"], [aria-live] [role="alert"], [role="status"] [role="status"], [role="alert"] [role="alert"], [role="status"] [role="alert"], [role="alert"] [role="status"]')).toHaveCount(0);
   });
 
+  // ── Level picker on the Learn cards ────────────────────────────────────────
+
+  const levelRow = (page: Page, card: 'white' | 'black', n: number) =>
+    page.locator(`[data-tour="learn-${card}"] [data-testid="level-row"][data-level="${n}"]`);
+
+  test('Level picker: every level is listed with counts; the first is selectable, the rest are locked with a tooltip', async ({ page }) => {
+    await gotoSetup(page);
+    for (const card of ['white', 'black'] as const) {
+      await expect(page.locator(`[data-tour="learn-${card}"] [data-testid="level-row"]`)).toHaveCount(6);
+    }
+    const first = levelRow(page, 'white', 1);
+    await expect(first).toHaveAttribute('data-state', 'open');
+    await expect(first.getByTestId('level-counts')).toHaveText('0 of 5 moves mastered · 5 left to 100%');
+    await expect(first.getByRole('button', { name: /^Drill this level/ })).toBeEnabled();
+    await expect(first.getByRole('button', { name: /^Finish this level/ })).toBeVisible();
+
+    const locked = levelRow(page, 'white', 2);
+    await expect(locked).toHaveAttribute('data-state', 'locked');
+    await expect(locked.getByTestId('level-counts')).toHaveText('0 of 5 moves mastered · 5 left to 100%');
+    const lockedDrill = locked.getByRole('button', { name: /^Drill this level/ });
+    await expect(lockedDrill).toBeDisabled();
+    await expect(lockedDrill).toHaveAttribute('title', /Random pool/);
+    await expect(locked.getByRole('button', { name: /^Finish this level/ })).toHaveCount(0);
+    // Black has the same picker.
+    await expect(levelRow(page, 'black', 2).getByRole('button', { name: /^Drill this level/ })).toBeDisabled();
+    await expect(levelRow(page, 'black', 1).getByRole('button', { name: /^Drill this level/ })).toBeEnabled();
+  });
+
+  test('Level picker: a fully mastered level is offered as review, the next level can be finished', async ({ page }) => {
+    await seed(page, allMastered(W_L1));
+    await gotoSetup(page);
+
+    const done = levelRow(page, 'white', 1);
+    await expect(done).toHaveAttribute('data-state', 'full');
+    await expect(done.getByTestId('level-counts')).toHaveText('5 of 5 moves mastered · 100% mastered');
+    await expect(done.getByRole('button', { name: /^Drill this level/ })).toBeEnabled();
+    await expect(done.getByRole('button', { name: /^Finish this level/ })).toHaveCount(0);
+
+    const next = levelRow(page, 'white', 2);
+    await expect(next).toHaveAttribute('data-state', 'open');
+    await expect(next.getByTestId('level-counts')).toHaveText('0 of 5 moves mastered · 5 left to 100%');
+    await expect(next.getByRole('button', { name: /^Finish this level/ })).toBeVisible();
+    // Level 3 is still locked.
+    await expect(levelRow(page, 'white', 3)).toHaveAttribute('data-state', 'locked');
+    await expect(levelRow(page, 'white', 3).getByRole('button', { name: /^Drill this level/ })).toBeDisabled();
+  });
+
+  test('"Drill this level" opens that level (also an earlier one); "Continue Drill" still follows the active level', async ({ page }) => {
+    await seed(page, allMastered(W_L1));
+    await gotoSetup(page);
+
+    // Continue Drill: the active level (2).
+    await trainer(page).getByRole('button', { name: '▶ Continue Drill' }).first().click();
+    await expect(page.getByText('Level 2: QGD Main Line Depth').first()).toBeVisible();
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+
+    // Review of the mastered level 1.
+    await levelRow(page, 'white', 1).getByRole('button', { name: /^Drill this level/ }).click();
+    await expect(page.getByText('Level 1: QGD Core Fundamentals').first()).toBeVisible();
+    await expect(page.getByText(/5\/5 moves mastered/)).toBeVisible();
+    // The drill plays: 1.d4 is the book move and the opponent answers.
+    await move(page, 'd2', 'd4', 'white');
+    await expect(correctBanner(page)).toContainText('Correct!');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+
+    // Level 2 through "Finish this level".
+    await levelRow(page, 'white', 2).getByRole('button', { name: /^Finish this level/ }).click();
+    await expect(page.getByText('Level 2: QGD Main Line Depth').first()).toBeVisible();
+  });
+
+  test('"Finish this level" announces 100% when the last move of the level is mastered', async ({ page }) => {
+    const nodes = allMastered(W_L1);
+    nodes['w:d4_d5_c4_e6_Nc3_Nf6_cxd5_exd5_Bg5'] = { ...MASTERED, streak: 2 };
+    await seed(page, nodes);
+    await gotoSetup(page);
+    const row = levelRow(page, 'white', 1);
+    await expect(row.getByTestId('level-counts')).toHaveText('4 of 5 moves mastered · 1 left to 100%');
+    await row.getByRole('button', { name: /^Finish this level/ }).click();
+    await expect(page.getByText('Level 1: QGD Core Fundamentals').first()).toBeVisible();
+
+    await move(page, 'd2', 'd4', 'white');
+    await expect(page.getByText(/Black plays d5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c2', 'c4', 'white');
+    await expect(page.getByText(/Black plays e6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'b1', 'c3', 'white');
+    await expect(page.getByText(/Black plays Nf6/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c4', 'd5', 'white');
+    await expect(page.getByText(/Black plays exd5/)).toBeVisible({ timeout: 5000 });
+    await move(page, 'c1', 'g5', 'white');
+
+    await expect(page.getByRole('status').filter({ hasText: 'Level 1 is at 100%' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute('aria-valuenow', '100');
+    await page.getByRole('button', { name: '← Back to Setup' }).click();
+    await expect(levelRow(page, 'white', 1).getByTestId('level-counts')).toHaveText('5 of 5 moves mastered · 100% mastered');
+    await expect(levelRow(page, 'white', 1).getByRole('button', { name: /^Finish this level/ })).toHaveCount(0);
+  });
+
 });
