@@ -769,6 +769,11 @@ impl RepertoireLine {
         crate::repertoire::line_id_for(color, &self.title()).unwrap_or("?")
     }
 
+    /// Stable drill hash of this line (see `drill_hash`).
+    pub fn hash(&self, color: Color) -> String {
+        nodes_hash(color, &self.nodes)
+    }
+
     /// Friendly display title for this line (e.g. "Main QGD: 1.d4 d5 2.c4 e6 3.Nc3...").
     pub fn title(&self) -> String {
         if self.nodes.is_empty() {
@@ -787,6 +792,79 @@ impl RepertoireLine {
         }
         parts.join(" ")
     }
+}
+
+// ── Drill hash ──────────────────────────────────────────────────────────────
+
+/// Crockford base32 (no I, L, O, U): speakable and hard to misread.
+const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/// Characters in a drill hash. NEVER change: every published `#XXXXX` would change.
+pub const DRILL_HASH_LEN: usize = 5;
+
+/// UCI text of the move a node plays (castling as king -> g/c file, e.g. `e1g1`).
+pub fn node_uci(node: &RepertoireNode) -> String {
+    format!("{}{}", node.from, display_to(node))
+}
+
+/// Stable, speakable hash of a drill: FNV-1a 64 over `"W:"`/`"B:"` plus the UCI moves joined by
+/// spaces, rendered as the top 25 bits in 5 Crockford base32 characters (`K7Q2M`, shown `#K7Q2M`).
+/// Deterministic, no randomness. NEVER change the algorithm, the alphabet or the length: the
+/// hashes already shared with the owner would change (`test_drill_hash_pinned` guards this).
+pub fn drill_hash(color: Color, ucis: &[String]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut feed = |b: u8| {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    };
+    feed(if color == Color::White { b'W' } else { b'B' });
+    feed(b':');
+    for (i, m) in ucis.iter().enumerate() {
+        if i > 0 {
+            feed(b' ');
+        }
+        m.bytes().for_each(&mut feed);
+    }
+    let bits = h >> (64 - 5 * DRILL_HASH_LEN as u32);
+    (0..DRILL_HASH_LEN)
+        .map(|i| CROCKFORD[((bits >> (5 * (DRILL_HASH_LEN - 1 - i))) & 31) as usize] as char)
+        .collect()
+}
+
+/// Hash of the moves from the start up to and including `nodes`' last node. For a whole line this
+/// is the line's drill hash; for a prefix it names that position's drill path (Random pool).
+pub fn nodes_hash(color: Color, nodes: &[RepertoireNode]) -> String {
+    drill_hash(color, &nodes.iter().map(node_uci).collect::<Vec<_>>())
+}
+
+/// Drill hash of the path that ends at `node_id` (`None` if the node is unknown).
+pub fn node_path_hash(color: Color, node_id: &str) -> Option<String> {
+    let mut path = Vec::new();
+    for root in &repertoire_for_color(color).roots {
+        if find_path(root, node_id, &mut path) {
+            return Some(nodes_hash(color, &path));
+        }
+    }
+    None
+}
+
+fn find_path(node: &RepertoireNode, id: &str, path: &mut Vec<RepertoireNode>) -> bool {
+    path.push(node.clone());
+    if node.id == id || node.children.iter().any(|c| find_path(c, id, path)) {
+        return true;
+    }
+    path.pop();
+    false
+}
+
+/// The hash shown next to the line ID once the drill has settled on exactly one line
+/// (`None` while several lines are still possible).
+pub fn settled_hash(color: Color, node_id: Option<&str>) -> Option<String> {
+    let lines = extract_lines(&repertoire_for_color(color));
+    let mut hits = lines
+        .iter()
+        .filter(|l| node_id.map_or(true, |id| l.nodes.iter().any(|n| n.id == id)));
+    let first = hits.next()?;
+    hits.next().is_none().then(|| first.hash(color))
 }
 
 /// IDs of every line that passes through the node `node_id` (`None` = the start position, so
@@ -1249,6 +1327,41 @@ mod tests {
         // Spot-pin: the first lines never get renumbered.
         let w = extract_lines(&repertoire_for_color(Color::White));
         assert_eq!(w[0].id(Color::White), "W01");
+    }
+
+    #[test]
+    fn test_drill_hash_unique_stable_and_pinned() {
+        use std::collections::HashMap;
+        // Pinned: changing the algorithm changes every hash already shared.
+        assert_eq!(drill_hash(Color::White, &[]), drill_hash(Color::White, &[]));
+        assert_ne!(drill_hash(Color::White, &["d2d4".into()]), drill_hash(Color::Black, &["d2d4".into()]));
+        let w = extract_lines(&repertoire_for_color(Color::White));
+        assert_eq!(w[0].hash(Color::White), "P5KEC");
+        // No collisions over every line AND every move path (the Random pool names positions).
+        for color in [Color::White, Color::Black] {
+            let mut by_hash: HashMap<String, Vec<String>> = HashMap::new();
+            let mut paths = std::collections::HashSet::new();
+            for line in extract_lines(&repertoire_for_color(color)) {
+                for end in 1..=line.nodes.len() {
+                    let key: Vec<String> = line.nodes[..end].iter().map(node_uci).collect();
+                    if paths.insert(key.clone()) {
+                        by_hash.entry(drill_hash(color, &key)).or_default().push(key.join(" "));
+                    }
+                }
+            }
+            for (h, v) in &by_hash {
+                assert_eq!(v.len(), 1, "hash {h} collides: {v:?}");
+                assert_eq!(h.len(), DRILL_HASH_LEN);
+                assert!(h.bytes().all(|b| CROCKFORD.contains(&b)));
+            }
+            // A line's hash equals the path hash of its leaf, and its settled hash.
+            for line in extract_lines(&repertoire_for_color(color)) {
+                let leaf = line.nodes.last().unwrap();
+                assert_eq!(node_path_hash(color, &leaf.id), Some(line.hash(color)));
+                assert_eq!(settled_hash(color, Some(&leaf.id)), Some(line.hash(color)));
+            }
+        }
+        assert_eq!(settled_hash(Color::White, None), None);
     }
 
     #[test]

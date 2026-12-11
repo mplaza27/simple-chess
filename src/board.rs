@@ -941,7 +941,7 @@ pub fn ChessBoard(
                 role="region"
                 aria-label="Move list"
                 style=format!(
-                    "background:{PANEL}; border:1px solid {BORDER}; padding:0.4rem 0.8rem; \
+                    "background:{PANEL}; border:1px solid {BORDER}; padding:8px 12px; \
                      width:100%; max-width:min(90vw, 540px); height:4.6rem; \
                      overflow-y:auto; box-sizing:border-box;"
                 )
@@ -950,7 +950,7 @@ pub fn ChessBoard(
             </div>
 
             // Control buttons row
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center; max-width:min(90vw, 540px);">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; max-width:min(90vw, 540px);">
                 {mode_btn}
                 {hint_btn}
 
@@ -1065,8 +1065,8 @@ fn EndStatePanel(
             role="group"
             aria-label="Training result"
             style=format!(
-                "display:flex; flex-direction:column; align-items:center; gap:0.5rem; \
-                 padding:0.6rem 0.9rem; border:1px solid {BORDER}; background:{PANEL}; \
+                "display:flex; flex-direction:column; align-items:center; gap:8px; \
+                 padding:12px 16px; border:1px solid {BORDER}; background:{PANEL}; \
                  width:100%; max-width:min(90vw, 540px); text-align:center; box-sizing:border-box;"
             )
         >

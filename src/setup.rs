@@ -305,13 +305,13 @@ pub fn SetupScreen(
             "--sc-gutter:clamp(0.75rem, 3vw, 2rem); \
              display:flex; flex-direction:column; align-items:center; \
              font-family:{FONT}; background:{BG}; \
-             min-height:100vh; padding:var(--sc-gutter); gap:1.25rem; color:{TEXT};"
+             min-height:100vh; padding:var(--sc-gutter) var(--sc-gutter) 32px; gap:24px; color:{TEXT};"
         )>
 
             // ── Title + "How it works" (the tour's first spotlight) ────────
             <div
                 data-tour="title"
-                style="display:flex; flex-direction:column; align-items:center; gap:1.25rem;"
+                style="display:flex; flex-direction:column; align-items:center; gap:12px;"
             >
                 <h1 style=format!("color:{ACCENT}; letter-spacing:0.15em; font-size:1.6rem; \
                                    text-transform:uppercase; margin:0; text-align:center;")>
@@ -370,13 +370,13 @@ pub fn SetupScreen(
             <section
                 aria-labelledby="sc-free-practice"
                 style="display:flex; flex-direction:column; align-items:center; \
-                       gap:1.25rem; width:100%;"
+                       gap:24px; width:100%;"
             >
                 <div style=format!(
                     "width:100%; max-width:{PAGE_MAX_WIDTH}; border-top:1px solid {BORDER}; \
-                     padding-top:1.25rem;"
+                     padding-top:24px;"
                 )>
-                    <h2 id="sc-free-practice" style=format!("{} margin-bottom:0.3rem;", heading_style())>
+                    <h2 id="sc-free-practice" style=format!("{} margin-bottom:8px;", heading_style())>
                         "Free practice"
                     </h2>
                     <p style=format!("color:{MUTED}; font-size:0.8rem; margin:0;")>
@@ -387,10 +387,15 @@ pub fn SetupScreen(
 
                 // ── Rating slider ───────────────────────────────────────────────
                 <div style=panel_style()>
-                    <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
-                                                          letter-spacing:0.1em; text-transform:uppercase;")>
-                        "Opponent Rating"
-                    </label>
+                    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px;">
+                        <label for="sc-rating" style=format!("color:{ACCENT}; font-size:0.8rem; \
+                                                              letter-spacing:0.1em; text-transform:uppercase;")>
+                            "Opponent Rating"
+                        </label>
+                        <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
+                            {move || format!("{}", rating.get())}
+                        </span>
+                    </div>
                     <div style="display:flex; align-items:center; gap:1rem; width:100%;">
                         <span style=format!("color:{MUTED}; font-size:0.75rem;")>"800"</span>
                         <input
@@ -410,16 +415,13 @@ pub fn SetupScreen(
                         />
                         <span style=format!("color:{MUTED}; font-size:0.75rem;")>"2500"</span>
                     </div>
-                    <span style=format!("color:{TEXT}; font-size:0.9rem; font-weight:bold;")>
-                        {move || format!("{}", rating.get())}
-                    </span>
                 </div>
 
                 // ── Your priorities (featured packs) ────────────────────────────
                 <section
                     aria-labelledby="sc-priorities"
                     data-tour="packs"
-                    style=format!("{}box-sizing:border-box; padding:0.5rem;", panel_style())
+                    style=format!("{}box-sizing:border-box;", panel_style())
                 >
                     <h3 id="sc-priorities" style=heading_style()>"Your priorities"</h3>
                     <div style=card_grid_style(170)>
@@ -497,7 +499,7 @@ pub fn SetupScreen(
             // ── Request an Opening section ──────────────────────────────────
             <div data-tour="request" style=format!("display:flex; flex-direction:column; gap:0.5rem; \
                                 width:100%; max-width:{PAGE_MAX_WIDTH}; border-top:1px solid {BORDER}; \
-                                padding-top:1.25rem;")>
+                                padding-top:24px;")>
                 <h2 style=heading_style()>"Request an Opening"</h2>
 
                 // Search input
@@ -761,7 +763,7 @@ fn category_section(category: Category, state: SetupState) -> impl IntoView {
     let body_id = format!("sc-body-{category:?}");
 
     view! {
-        <section aria-labelledby=label_id.clone() style="margin-top:0.5rem;">
+        <section aria-labelledby=label_id.clone() style="margin-top:8px;">
             <h4 style="margin:0;">
                 <button
                     type="button"
@@ -787,7 +789,7 @@ fn category_section(category: Category, state: SetupState) -> impl IntoView {
             <div
                 id=body_id.clone()
                 style=move || if expanded.get() {
-                    format!("margin-top:0.5rem; {}", card_grid_style(220))
+                    format!("margin-top:12px; {}", card_grid_style(220))
                 } else {
                     "display:none;".to_string()
                 }
@@ -899,11 +901,11 @@ fn request_panel_view(
 // ── Style helpers ──────────────────────────────────────────────────────────
 
 /// Content width shared by every panel; cards reflow to one column below it.
-const PAGE_MAX_WIDTH: &str = "800px";
+const PAGE_MAX_WIDTH: &str = crate::layout::PAGE_MAX_WIDTH;
 
 fn panel_style() -> String {
     format!(
-        "display:flex; flex-direction:column; align-items:stretch; gap:0.6rem; \
+        "display:flex; flex-direction:column; align-items:stretch; gap:12px; \
          width:100%; max-width:{PAGE_MAX_WIDTH};"
     )
 }
@@ -919,7 +921,7 @@ fn heading_style() -> String {
 fn card_grid_style(min_card_px: u16) -> String {
     format!(
         "display:grid; grid-template-columns:repeat(auto-fill, minmax(min({min_card_px}px, 100%), 1fr)); \
-         gap:0.75rem; align-items:stretch;"
+         gap:12px; align-items:stretch;"
     )
 }
 

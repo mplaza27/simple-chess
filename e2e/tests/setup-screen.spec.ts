@@ -280,7 +280,7 @@ async function expectGameFor(page: Page, pack: PackInfo): Promise<void> {
 test.describe('Rating slider', () => {
   test('default rating displays as 1600', async ({ page }) => {
     await gotoSetup(page);
-    // The rating value is shown as a bold span below the slider
+    // The rating value is shown as a bold span beside the label
     await expect(page.getByText('1600')).toBeVisible();
   });
 

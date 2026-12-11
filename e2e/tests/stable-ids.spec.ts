@@ -132,7 +132,7 @@ test.describe('Line and pack IDs', () => {
     await gotoSetup(page);
     const region = page.getByRole('region', { name: 'Repertoire Trainer' });
     await region.getByRole('button', { name: '📖 Study Lines' }).first().click();
-    await expect(page.locator('[data-testid="line-id"]')).toHaveText(/^Line W\d\d$/);
+    await expect(page.locator('[data-testid="line-id"]')).toHaveText(/^Line W\d\d \u00b7 #[0-9A-Z]{5}$/);
     await expect(page.locator('#study-line option').first()).toHaveText(/^W01 · /);
     await page.getByRole('button', { name: '▶ Start Drill' }).click();
     await expect(page.getByText("White: Queen's Gambit")).toBeVisible();
@@ -143,7 +143,7 @@ test.describe('Line and pack IDs', () => {
     await gotoSetup(page);
     const region = page.getByRole('region', { name: 'Repertoire Trainer' });
     await region.getByRole('button', { name: '📖 Study Lines' }).nth(1).click();
-    await expect(page.locator('[data-testid="line-id"]')).toHaveText(/^Line B\d\d$/);
+    await expect(page.locator('[data-testid="line-id"]')).toHaveText(/^Line B\d\d \u00b7 #[0-9A-Z]{5}$/);
   });
 });
 

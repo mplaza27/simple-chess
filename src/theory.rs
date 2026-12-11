@@ -3,6 +3,17 @@
 //! Provides curated explanations and strategic principles for club-level learners
 //! across major opening families: Queen's Gambit, King's Indian Defense, Modern Defense,
 //! Pirc Defense, Italian Game, and Caro-Kann Defense.
+//!
+//! For the two Learn repertoires (Queen's Gambit as White, Modern Defense as Black) the
+//! per-move explanations come from `repertoire.rs` (see `annotate`); this file does not keep a
+//! second wording for those positions.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use shakmaty::Color;
+
+use crate::repertoire::{repertoire_for_color, RepertoireNode};
 
 /// Categorization of strategic advice given after the book line concludes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,12 +92,12 @@ static QUEENS_GAMBIT_THEORY: FamilyTheory = FamilyTheory {
     id: "queens-gambit",
     title: "Queen's Gambit",
     big_idea: "White offers a side pawn (c4) to challenge Black's central d5-pawn and seize control of the center with d4 and e4. Unlike a true gambit where a pawn is lost, White can almost always regain the c4-pawn with active piece play. White aims for long-term space, queenside pressure, and central dominance.",
-    pawn_structure: "Typical Carlsbad structure with White's c-pawn exchanged for Black's e-pawn, leaving a half-open c-file for White and Black's c6-pawn as a backward target for a queenside minority attack (a3-b4-b5).",
+    pawn_structure: "Typical Carlsbad structure with White's c-pawn exchanged for Black's e-pawn, leaving a half-open c-file for White and Black's c6-pawn as a backward target for a queenside minority attack (b4-b5).",
     plans_for_player: &[
         "Undermine Black's d5-pawn using the c4 lever and establish a strong pawn center.",
-        "Launch the minority attack (a3-b4-b5) in the Exchange Variation to create a backward pawn on c6.",
+        "Launch the minority attack (b4-b5) in the Exchange Variation to create a backward pawn on c6.",
         "Occupy the open or semi-open c-file with rooks to pressure the queenside.",
-        "Control e4 and prepare an eventual central breakthrough with e3-e4 when appropriate.",
+        "Prepare the central break with e3, Nge2, f3 and e4 when the position calls for it (the other Exchange plan besides the minority attack).",
     ],
     plans_for_opponent: &[
         "Hold the central d5 stronghold using pawns on e6 or c6.",
@@ -202,7 +213,7 @@ static MODERN_THEORY: FamilyTheory = FamilyTheory {
         "Trade off Black's key g7 bishop with Be3 and Qd2 followed by Bh6.",
         "Restrict Black's pawn breaks (...c5/...e5) to keep Black cramped.",
     ],
-    typical_piece_placement: "The bishop sits on g7. Pawns go to g6, d6, and often a6/b5. Knights develop to d7, c6, or e7. Black delays ...Nf6 to keep the f-pawn flexible for ...f5 or to prevent White from easily pushing e5.",
+    typical_piece_placement: "The bishop sits on g7. Pawns go to g6, d6, and often a6/b5. Knights develop to f6 (the Learn repertoire plays ...Nf6 early and castles), and to d7, c6 or a6 when a setup calls for it. Black keeps ...c5 and ...e5 in reserve and delays them until the pieces are developed.",
     common_mistakes: &[
         "Playing passively without ever executing a central pawn break, letting White slowly suffocate Black.",
         "Allowing White to trade dark-squared bishops with Bh6 and smash open the h-file with h4-h5.",
@@ -211,7 +222,6 @@ static MODERN_THEORY: FamilyTheory = FamilyTheory {
     ],
     key_traps_or_tactics: &[
         "Long diagonal pressure: once the d4 pawn is exchanged after ...c5, the g7-bishop looks along the long diagonal toward White's queenside (b2 pawn and a1 rook).",
-        "Tactical shots with ...Qa5 pinning White's c3-knight against an uncastled king on e1.",
         "Queenside expansion with ...a6, ...b5 and ...b4 harassing White's c3-knight to undermine White's defense of the e4-pawn.",
     ],
     when_to_choose_it: "Choose the Modern Defense if you prefer deep strategic maneuvering, asymmetric positions, psychological flexibility, and counter-punching rather than memorizing rigid move orders.",
@@ -1815,7 +1825,7 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
         moves: &["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3", "dxc4", "a4", "Bf5", "e3"],
         after_book: AfterBook {
             position_character: "Open/semi-open center where White has space and pawn structure control, while Black's bishop is active outside the pawn chain.",
-            plan_summary: "Recapture Bxc4 and prepare e3-e4 to claim the center.",
+            plan_summary: "Recapture Bxc4, castle, and prepare e4 to claim the center.",
             advice: &[
                 AdviceItem {
                     kind: AdviceKind::Break,
@@ -1971,9 +1981,69 @@ pub fn family_theory(id: &str) -> Option<&'static FamilyTheory> {
     }
 }
 
+/// Repertoire (Learn mode) that owns the explanations for a theory family, if any.
+/// `repertoire.rs` is the single source of truth for the positions it covers: free play's
+/// "Why this move" shows the repertoire `because` (the learner's moves) and `what_trying`
+/// (the opponent's moves) text, not a second wording.
+fn repertoire_color_for(family_id: &str) -> Option<Color> {
+    match family_id {
+        "queens-gambit" => Some(Color::White),
+        "modern" => Some(Color::Black),
+        _ => None,
+    }
+}
+
+fn collect_repertoire_texts(
+    node: &RepertoireNode,
+    learner: Color,
+    path: &mut Vec<&'static str>,
+    out: &mut HashMap<Vec<&'static str>, &'static str>,
+) {
+    path.push(node.san);
+    out.insert(path.clone(), if node.color == learner { node.because } else { node.what_trying });
+    for child in &node.children {
+        collect_repertoire_texts(child, learner, path, out);
+    }
+    path.pop();
+}
+
+/// `ANNOTATIONS` with the explanation of every position the repertoire also covers replaced by
+/// the repertoire's text. Alternatives stay with theory.
+fn merged_annotations() -> &'static [LineAnnotation] {
+    static MERGED: OnceLock<Vec<LineAnnotation>> = OnceLock::new();
+    MERGED.get_or_init(|| {
+        let mut texts: HashMap<&'static str, HashMap<Vec<&'static str>, &'static str>> = HashMap::new();
+        for id in ["queens-gambit", "modern"] {
+            let color = repertoire_color_for(id).expect("mapped family");
+            let mut map = HashMap::new();
+            for root in &repertoire_for_color(color).roots {
+                collect_repertoire_texts(root, color, &mut Vec::new(), &mut map);
+            }
+            texts.insert(id, map);
+        }
+        ANNOTATIONS
+            .iter()
+            .map(|item| {
+                let explanation = texts
+                    .get(item.family_id)
+                    .and_then(|m| m.get(item.moves))
+                    .copied()
+                    .unwrap_or(item.annotation.explanation);
+                LineAnnotation {
+                    family_id: item.family_id,
+                    moves: item.moves,
+                    annotation: Annotation { explanation, alternative: item.annotation.alternative },
+                }
+            })
+            .collect()
+    })
+}
+
 /// Returns move-by-move annotation for the exact sequence of SAN moves within the given family.
+/// For positions the Learn repertoire also covers (Queen's Gambit, Modern Defense) the
+/// explanation is the repertoire's own text.
 pub fn annotate(id: &str, san_line: &[&str]) -> Option<&'static Annotation> {
-    ANNOTATIONS
+    merged_annotations()
         .iter()
         .find(|item| item.family_id == id && item.moves == san_line)
         .map(|item| &item.annotation)
@@ -2054,6 +2124,30 @@ mod tests {
         "italian",
         "caro-kann",
     ];
+
+    #[test]
+    fn test_repertoire_is_the_single_source_for_annotated_positions() {
+        use crate::repertoire::repertoire_for_color;
+        fn walk(node: &RepertoireNode, learner: Color, id: &str, path: &mut Vec<&'static str>, hits: &mut usize) {
+            path.push(node.san);
+            if let Some(a) = annotate(id, path) {
+                let want = if node.color == learner { node.because } else { node.what_trying };
+                assert_eq!(a.explanation, want, "{id} {}: theory and repertoire text differ", path.join(" "));
+                *hits += 1;
+            }
+            for c in &node.children {
+                walk(c, learner, id, path, hits);
+            }
+            path.pop();
+        }
+        for (color, id) in [(Color::White, "queens-gambit"), (Color::Black, "modern")] {
+            let mut hits = 0;
+            for root in &repertoire_for_color(color).roots {
+                walk(root, color, id, &mut Vec::new(), &mut hits);
+            }
+            assert!(hits >= 15, "{id}: only {hits} shared positions, the overlap check lost its teeth");
+        }
+    }
 
     #[test]
     fn test_all_families_have_theory_and_after_book_fallback() {

@@ -22,12 +22,13 @@ use leptos::task::spawn_local;
 use shakmaty::{Color, Role, Square};
 
 use crate::board::FONT;
+use crate::layout::{PAGE_MAX_WIDTH, SCREEN_PAD, SP2, SP3};
 use crate::game::{GameState, Outcome};
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
 use crate::setup::random_index;
 use crate::trainer::{
     choose_opponent_branch, click_matches_node, current_active_level, display_targets, display_to,
-    drill_level_for_line, expected_player_node, extract_lines, first_line_for_level, line_badge_text, line_ids_through,
+    drill_level_for_line, expected_player_node, extract_lines, first_line_for_level, line_badge_text, line_ids_through, settled_hash,
     is_level_unlocked, is_node_creditable_in, is_node_offered, level_just_completed,
     levels_for_color, load_progress, normalize_castle_target, off_book_after_player_move,
     off_book_message, overall_percentage, reset_progress, save_progress, storage_writable, unwrap_progress,
@@ -55,7 +56,11 @@ pub(crate) const TRAINER_CSS: &str = "\
 .sc-filebtn:focus-within{outline:3px solid #f6f669;outline-offset:2px;}\
 .sc-btn:focus-visible,.sc-select:focus-visible{outline:3px solid #f6f669;outline-offset:2px;}\
 .sc-sq:focus-visible{outline:3px solid #f6f669;outline-offset:-3px;}\
-.sc-btn:disabled{opacity:0.45;cursor:not-allowed;}";
+.sc-btn:disabled{opacity:0.45;cursor:not-allowed;}\
+.sc-copy{box-sizing:border-box;min-height:32px;min-width:7.5rem;padding:0 12px;background:transparent;border:1px solid #6b3a2a;font-size:0.75rem;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;}\
+.sc-line-id{box-sizing:border-box;display:inline-flex;align-items:center;min-height:32px;padding:0 12px;}\
+@media (pointer:coarse){.sc-copy,.sc-line-id{min-height:44px;}}\
+.sc-idrow{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;}";
 
 /// The one button look of every trainer screen (same family as "Start Opening" on the setup
 /// screen): primary = filled brown with a gold edge, otherwise a quiet outline.
@@ -71,6 +76,65 @@ pub(crate) fn opponent_delay_ms(feedback_visible: bool) -> u32 {
         FEEDBACK_HOLD_MS + 50
     } else {
         OPPONENT_DELAY_MS
+    }
+}
+
+/// "Line W07 · #K7Q2M" badge plus a "Copy ID" button. `label` is the line badge text, `hash` the
+/// drill hash (empty while the line is not yet settled: then only the label shows, no button).
+/// The button copies `#HASH` and says "Copied" for 1.5 s (or "Copy failed"); it never changes size.
+#[component]
+pub(crate) fn LineTag(
+    label: Signal<String>,
+    hash: Signal<String>,
+    #[prop(optional)] testid: Option<&'static str>,
+) -> impl IntoView {
+    let state = RwSignal::new(0u8); // 0 idle, 1 copied, 2 failed
+    let alive = Arc::new(AtomicBool::new(true));
+    {
+        let alive = Arc::clone(&alive);
+        on_cleanup(move || alive.store(false, Ordering::SeqCst));
+    }
+    let copy = move |_| {
+        let text = format!("#{}", hash.get_untracked());
+        let alive = Arc::clone(&alive);
+        leptos::task::spawn_local(async move {
+            let ok = crate::progress_io::copy_text(&text).await;
+            if !alive.load(Ordering::SeqCst) {
+                return;
+            }
+            let _ = state.try_set(if ok { 1 } else { 2 });
+            TimeoutFuture::new(1500).await;
+            if alive.load(Ordering::SeqCst) {
+                let _ = state.try_set(0);
+            }
+        });
+    };
+    let tid = testid.unwrap_or("line-id");
+    view! {
+        <span class="sc-idrow">
+            <span
+                class="sc-line-id"
+                data-testid=tid
+                style=format!("border:1px solid {BORDER};color:{ACCENT};font-size:0.8rem;font-weight:bold;")
+            >
+                {move || {
+                    let h = hash.get();
+                    if h.is_empty() { label.get() } else { format!("{} \u{b7} #{h}", label.get()) }
+                }}
+            </span>
+            {move || (!hash.get().is_empty()).then(|| view! {
+                <button
+                    type="button"
+                    class="sc-btn sc-copy"
+                    data-testid="copy-id"
+                    aria-label="Copy ID"
+                    style=format!("color:{ACCENT};")
+                    on:click=copy.clone()
+                >
+                    {move || match state.get() { 1 => "Copied", 2 => "Copy failed", _ => "Copy ID" }}
+                </button>
+            })}
+        </span>
     }
 }
 
@@ -177,7 +241,7 @@ where
         view! {
             <div
                 data-tour=if color == Color::White { "learn-white" } else { "learn-black" }
-                style=format!("background:{PANEL};border:1px solid {BORDER};padding:0.8rem 1rem;display:flex;flex-direction:column;gap:0.6rem;")
+                style=format!("background:{PANEL};border:1px solid {BORDER};padding:0.8rem 1rem;display:flex;flex-direction:column;gap:12px;")
             >
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;">
                     <div>
@@ -197,11 +261,11 @@ where
 
                 <div
                     data-tour=if color == Color::White { "progress-white" } else { "progress-black" }
-                    style="display:flex;flex-direction:column;gap:0.6rem;"
+                    style="display:flex;flex-direction:column;gap:12px;"
                 >
                 // Progress Bar
                 <div>
-                    <div style="display:flex;justify-content:space-between;gap:0.6rem;font-size:0.8rem;margin-bottom:0.3rem;">
+                    <div style="display:flex;justify-content:space-between;gap:12px;font-size:0.8rem;margin-bottom:0.3rem;">
                         <span style=format!("color:{TEXT};")>
                             {format!("Level {} of {}: {}", active_idx + 1, total_levels, short_title)}
                         </span>
@@ -255,7 +319,7 @@ where
                 </div>
 
                 // Buttons
-                <div style="display:flex;gap:0.6rem;margin-top:auto;flex-wrap:wrap;">
+                <div style="display:flex;gap:12px;margin-top:auto;flex-wrap:wrap;">
                     <button
                         class="sc-btn"
                         style=format!("{}flex:1;", btn_style(true))
@@ -367,7 +431,7 @@ pub fn LearnHomeCards(
             </div>
 
             // Random pool: a free quiz over random repertoire positions (no Learn progress).
-            <div style=format!("display:flex;align-items:center;gap:0.8rem;flex-wrap:wrap;margin-top:0.75rem;border-top:1px solid {BORDER};padding-top:0.75rem;")>
+            <div style=format!("display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:0.75rem;border-top:1px solid {BORDER};padding-top:0.75rem;")>
                 <button
                     class="sc-btn"
                     style=btn_style(false)
@@ -483,7 +547,7 @@ fn ProgressRow(progress: RwSignal<Progress>) -> impl IntoView {
                      Use Download progress to keep a copy."
                 </p>
             })}
-            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
                 <button
                     class="sc-btn"
                     style=link_btn.clone()
@@ -984,9 +1048,9 @@ pub fn TrainerDrillScreen(
 
     view! {
         <style>{TRAINER_CSS}</style>
-        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;font-family:{FONT};")>
+        <div style=format!("max-width:{PAGE_MAX_WIDTH};margin:0 auto;padding:{SCREEN_PAD};box-sizing:border-box;font-family:{FONT};")>
             // Header bar
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
                 <button
                     class="sc-btn"
                     style=btn_style(false)
@@ -998,22 +1062,24 @@ pub fn TrainerDrillScreen(
                     <h1 style=format!("margin:0;color:{ACCENT};font-size:1.1rem;letter-spacing:0.1em;text-transform:uppercase;font-family:{FONT};")>
                         {if color == Color::White { "White: Queen's Gambit" } else { "Black: Modern Defense" }}
                     </h1>
-                    <span style=format!("color:{MUTED};font-size:0.85rem;")>
-                        {move || {
-                            let idx = active_lvl_idx.get();
-                            levels.with_value(|lvls| lvls[idx].title)
-                        }}
-                    </span>
-                    <span
-                        class="sc-line-id"
-                        data-testid="line-id"
-                        style=format!("display:inline-block;margin-left:0.6rem;border:1px solid {BORDER};color:{ACCENT};padding:0 0.4rem;font-size:0.8rem;font-weight:bold;")
-                    >
-                        {move || {
+                    <div style=format!("display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:{SP2} {SP3};margin-top:{SP2};")>
+                        <span style=format!("color:{MUTED};font-size:0.85rem;")>
+                            {move || {
+                                let idx = active_lvl_idx.get();
+                                levels.with_value(|lvls| lvls[idx].title)
+                            }}
+                        </span>
+                        <LineTag
+                        label=Signal::derive(move || {
                             let node = current_node.get();
                             line_badge_text(&line_ids_through(color, node.as_ref().map(|n| n.id.as_str())))
-                        }}
-                    </span>
+                        })
+                        hash=Signal::derive(move || {
+                            let node = current_node.get();
+                            settled_hash(color, node.as_ref().map(|n| n.id.as_str())).unwrap_or_default()
+                        })
+                    />
+                    </div>
                 </div>
             </div>
 
@@ -1028,8 +1094,8 @@ pub fn TrainerDrillScreen(
                     let total = lvl.total_nodes();
 
                     view! {
-                        <div style="margin-bottom:0.8rem;min-height:5.6rem;">
-                            <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:0.4rem;">
+                        <div style="margin-bottom:12px;min-height:5.6rem;">
+                            <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:8px;">
                                 <span style=format!("color:{TEXT};font-weight:bold;")>
                                     {format!("{}: {}/{} moves mastered", lvl.title, mastered, total)}
                                 </span>
@@ -1060,17 +1126,17 @@ pub fn TrainerDrillScreen(
 
             // Reserved banner area: celebration, opponent note, errors, feedback and the save note
             // all appear here, so showing or hiding one never moves the board below.
-            <div class="sc-banner-slot" style="height:12rem;overflow-y:auto;margin-bottom:0.8rem;box-sizing:border-box;">
+            <div class="sc-banner-slot" style="height:12rem;overflow-y:auto;margin-bottom:12px;box-sizing:border-box;">
             // Celebration Banner
             {move || {
                 level_celebration.get().map(|(msg, has_next)| {
                     view! {
                         <div
                             role="status"
-                            style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.8rem 1rem;margin-bottom:0.8rem;text-align:center;font-weight:bold;font-size:0.95rem;"
+                            style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.8rem 1rem;margin-bottom:12px;text-align:center;font-weight:bold;font-size:0.95rem;"
                         >
                             <div>{msg}</div>
-                            <div style="display:flex;gap:0.6rem;justify-content:center;flex-wrap:wrap;margin-top:0.6rem;">
+                            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:0.6rem;">
                                 {has_next.then(|| view! {
                                     <button
                                         class="sc-btn"
@@ -1100,7 +1166,7 @@ pub fn TrainerDrillScreen(
             {move || {
                 opponent_msg.get().map(|msg| {
                     view! {
-                        <div style=format!("background:#2a1f18;color:{MUTED};border-left:2px solid {ACCENT};padding:0.4rem 0.8rem;margin-bottom:0.8rem;font-size:0.85rem;")>
+                        <div style=format!("background:#2a1f18;color:{MUTED};border-left:2px solid {ACCENT};padding:0.4rem 0.8rem;margin-bottom:12px;font-size:0.85rem;")>
                             {msg}
                         </div>
                     }
@@ -1112,7 +1178,7 @@ pub fn TrainerDrillScreen(
                 apply_failed.get().then(|| view! {
                     <div
                         role="alert"
-                        style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;margin-bottom:0.8rem;font-size:0.9rem;display:flex;gap:0.8rem;align-items:center;flex-wrap:wrap;"
+                        style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:12px 16px;margin-bottom:12px;font-size:0.9rem;display:flex;gap:12px;align-items:center;flex-wrap:wrap;"
                     >
                         <span>"⚠ The drill could not continue."</span>
                         <button
@@ -1133,7 +1199,7 @@ pub fn TrainerDrillScreen(
                 {move || {
                     feedback_msg.get().filter(|(is_ok, _)| *is_ok).map(|(_, msg)| {
                         view! {
-                            <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:0.7rem 1rem;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
+                            <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:12px 16px;margin-bottom:12px;font-size:0.9rem;line-height:1.4;">
                                 {msg}
                             </div>
                         }
@@ -1144,7 +1210,7 @@ pub fn TrainerDrillScreen(
                 {move || {
                     feedback_msg.get().filter(|(is_ok, _)| !*is_ok).map(|(_, msg)| {
                         view! {
-                            <div style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:0.7rem 1rem;margin-bottom:0.8rem;font-size:0.9rem;line-height:1.4;">
+                            <div style="background:#491111;color:#ffccd5;border:1px solid #e63946;padding:12px 16px;margin-bottom:12px;font-size:0.9rem;line-height:1.4;">
                                 {msg}
                             </div>
                         }
@@ -1167,7 +1233,7 @@ pub fn TrainerDrillScreen(
             </div>
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
-            <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
+            <div style="max-width:100%;overflow-x:auto;margin-bottom:16px;">
                 <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
                     <div style=GRID_STYLE>
                         {squares}
@@ -1176,7 +1242,7 @@ pub fn TrainerDrillScreen(
             </div>
 
             // Action controls
-            <div style="display:flex;gap:0.8rem;justify-content:center;flex-wrap:wrap;align-items:center;">
+            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;align-items:center;">
                 <button
                     class="sc-btn"
                     style=btn_style(false)
@@ -1199,6 +1265,17 @@ pub fn TrainerDrillScreen(
                 {move || {
                     if line_complete.get() {
                         view! {
+                            <LineTag
+                                testid="line-done"
+                                label=Signal::derive(move || {
+                                    let node = current_node.get();
+                                    format!("Finished {}", line_badge_text(&line_ids_through(color, node.as_ref().map(|n| n.id.as_str()))))
+                                })
+                                hash=Signal::derive(move || {
+                                    let node = current_node.get();
+                                    settled_hash(color, node.as_ref().map(|n| n.id.as_str())).unwrap_or_default()
+                                })
+                            />
                             <button
                                 class="sc-btn"
                                 style=btn_style(true)
@@ -1286,9 +1363,9 @@ pub fn TrainerStudyScreen(
 
     view! {
         <style>{TRAINER_CSS}</style>
-        <div style=format!("max-width:800px;margin:0 auto;padding:1rem 0.5rem;font-family:{FONT};")>
+        <div style=format!("max-width:{PAGE_MAX_WIDTH};margin:0 auto;padding:{SCREEN_PAD};box-sizing:border-box;font-family:{FONT};")>
             // Header bar
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;margin-bottom:1rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
                 <button
                     class="sc-btn"
                     style=btn_style(false)
@@ -1300,21 +1377,18 @@ pub fn TrainerStudyScreen(
                     <h1 style=format!("margin:0;color:{ACCENT};font-size:1.1rem;letter-spacing:0.1em;text-transform:uppercase;font-family:{FONT};")>
                         {format!("Study: {}", rep.with_value(|r| r.name))}
                     </h1>
-                    <span
-                        class="sc-line-id"
-                        data-testid="line-id"
-                        style=format!("display:inline-block;border:1px solid {BORDER};color:{ACCENT};padding:0 0.4rem;font-size:0.8rem;font-weight:bold;")
-                    >
-                        {move || all_lines.with_value(|lines| format!("Line {}", lines[active_line_idx.get()].id(color)))}
-                    </span>
+                    <LineTag
+                        label=Signal::derive(move || all_lines.with_value(|lines| format!("Line {}", lines[active_line_idx.get()].id(color))))
+                        hash=Signal::derive(move || all_lines.with_value(|lines| lines[active_line_idx.get()].hash(color)))
+                    />
                 </div>
             </div>
 
             // Line Selector
-            <div style="margin-bottom:0.8rem;">
+            <div style="margin-bottom:12px;">
                 <label
                     for="study-line"
-                    style=format!("display:block;color:{TEXT};font-size:0.85rem;margin-bottom:0.4rem;font-weight:bold;")
+                    style=format!("display:block;color:{TEXT};font-size:0.85rem;margin-bottom:8px;font-weight:bold;")
                 >
                     "Choose Repertoire Line / Variation:"
                 </label>
@@ -1333,7 +1407,7 @@ pub fn TrainerStudyScreen(
                             let selected = idx == active_line_idx.get_untracked();
                             view! {
                                 <option value=idx selected=selected>
-                                    {format!("{} \u{b7} {}", l.id(color), l.title())}
+                                    {format!("{} \u{b7} #{} \u{b7} {}", l.id(color), l.hash(color), l.title())}
                                 </option>
                             }
                         }).collect_view()
@@ -1342,7 +1416,7 @@ pub fn TrainerStudyScreen(
             </div>
 
             // Step Explanation Card (fixed height: stepping through a line never moves the board)
-            <div class="sc-step-slot" style="height:10rem;overflow-y:auto;margin-bottom:0.8rem;box-sizing:border-box;">
+            <div class="sc-step-slot" style="height:10rem;overflow-y:auto;margin-bottom:12px;box-sizing:border-box;">
             {move || {
                 let l_idx = active_line_idx.get();
                 let cur_step = step.get();
@@ -1352,7 +1426,7 @@ pub fn TrainerStudyScreen(
 
                     if cur_step == 0 {
                         view! {
-                            <div style=format!("border-top:1px solid {BORDER};padding:0.6rem 0 0 0;margin-bottom:0.8rem;")>
+                            <div style=format!("border-top:1px solid {BORDER};padding:0.6rem 0 0 0;margin-bottom:12px;")>
                                 <h2 style=format!("margin:0 0 0.3rem 0;color:{ACCENT};font-size:1.05rem;")>
                                     "Starting Position"
                                 </h2>
@@ -1369,8 +1443,8 @@ pub fn TrainerStudyScreen(
                         let ply_label = if ply % 2 == 1 { format!("{move_num}. {}", node.san) } else { format!("{move_num}... {}", node.san) };
 
                         view! {
-                            <div style=format!("border-top:1px solid {BORDER};padding:0.6rem 0 0 0;margin-bottom:0.8rem;")>
-                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+                            <div style=format!("border-top:1px solid {BORDER};padding:0.6rem 0 0 0;margin-bottom:12px;")>
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                                     <h2 style=format!("margin:0;color:{ACCENT};font-weight:bold;font-size:1.1rem;font-family:{FONT};")>
                                         {ply_label}
                                     </h2>
@@ -1396,7 +1470,7 @@ pub fn TrainerStudyScreen(
             </div>
 
             // 8x8 Board Grid (scrolls sideways on very narrow screens instead of shrinking squares)
-            <div style="max-width:100%;overflow-x:auto;margin-bottom:1rem;">
+            <div style="max-width:100%;overflow-x:auto;margin-bottom:16px;">
                 <div style=format!("width:fit-content;margin:0 auto;border:3px solid {BORDER};border-radius:4px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.5);")>
                     <div style=GRID_STYLE>
                         {study_squares_view}
@@ -1405,7 +1479,7 @@ pub fn TrainerStudyScreen(
             </div>
 
             // Navigation Controls
-            <div style="display:flex;gap:0.8rem;justify-content:center;flex-wrap:wrap;align-items:center;">
+            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;align-items:center;">
                 <button
                     class="sc-btn"
                     style=btn_style(false)

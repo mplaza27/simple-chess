@@ -33,6 +33,9 @@ pub mod theory;
 /// Opening theory in the game screen — Why card, Opening ideas, post-book advice.
 pub mod theory_view;
 
+/// The one spacing scale (4/8/12/16/24/32 px) and content widths shared by every screen.
+pub mod layout;
+
 /// Repertoire trainer data and opening trees.
 pub mod repertoire;
 

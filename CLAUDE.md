@@ -154,6 +154,7 @@ for the pack random variation picker. Just hide the visible list from the Suspen
 ## Opening theory in the game screen (`theory.rs` + `theory_view.rs`)
 
 `theory.rs` is pure content (`family_theory`, `annotate`, `annotate_nearest`, `after_book`, `generic_tip`).
+**One source of truth for the two Learn repertoires**: for Queen's Gambit (`queens-gambit` = White repertoire) and Modern Defense (`modern` = Black repertoire), `annotate` returns the repertoire's own text (`because` for the learner's move, `what_trying` for the opponent's) for every position both cover (`merged_annotations`); theory keeps only the `alternative`. Edit the wording in `repertoire.rs`, never in `ANNOTATIONS`, for those positions (`test_repertoire_is_the_single_source_for_annotated_positions`). Keep `FamilyTheory` claims consistent with the repertoire (e.g. the Modern repertoire plays ...Nf6 early; the QG Exchange plans are the b4-b5 minority attack and the e3/Nge2/f3/e4 break). `cargo run --example audit_theory` lists every shared position.
 `theory_view.rs` is the glue to the board:
 - Setup passes the chosen `GroupKey` explicitly: `SetupScreen`'s `on_start(color, opening, rating, entries, idx, group)`
   → `app.rs` keeps it in `game_group` → `ChessBoard` prop `group: Option<GroupKey>`. Never guess the pack from entry names.
@@ -178,6 +179,12 @@ for the pack random variation picker. Just hide the visible list from the Suspen
 - **Free-play lines**: `D35 #0412` = ECO + 1-based data row in its TSV (`OpeningEntry::row`, `opening_id`). The TSVs are append-only: never reorder or delete rows. Shown in the game header (`Line D35 #0412`, the drawn variation).
 - **Packs**: `GroupKey::id()` (`P1..P6`, `families.rs`), on the pack cards (`data-testid="pack-id"`) and at the end of "Selected: ...".
 - Unit tests pin uniqueness and format for all three.
+- **Drill hash** `#K7Q2M` (`trainer.rs`: `drill_hash`, `nodes_hash`, `node_path_hash`, `settled_hash`, `RepertoireLine::hash`): FNV-1a 64 (offset `0xcbf29ce484222325`, prime `0x100000001b3`) over the bytes of `"W:"` / `"B:"` (the learner's side) followed by the line's UCI moves joined by single spaces (castling as king to g/c file, `node_uci`); the TOP 25 bits (`h >> 39`) are written as 5 Crockford base32 characters (`0-9A-Z` without I L O U). Deterministic, no randomness. **NEVER change the algorithm, the alphabet, the length or the UCI form**: every hash already shared would change (`test_drill_hash_unique_stable_and_pinned` pins `W01 = #P5KEC` and asserts no collisions over every line and every move path; if one ever appears, lengthen to 6 globally, which is itself a breaking change). A leaf's path hash equals its line's hash; the Random pool shows the path hash of the question's node. The drill header shows it only once one line is left (`settled_hash`), otherwise just the candidate IDs; Study (header + option text), the drill finish banner (`line-done`) and the pool card (`pool-line-id`) show it. `LineTag` (`trainer_view.rs`) renders "Line W07 · #K7Q2M" plus a "Copy ID" button (`data-testid="copy-id"`, `progress_io::copy_text`: `navigator.clipboard` first, then a hidden textarea + `execCommand("copy")`; says "Copied" / "Copy failed" for 1.5 s, fixed width). E2E: `drill-hash.spec.ts`.
+
+## Spacing scale (`layout.rs`)
+
+- ONE scale: `SP1..SP8` = 4/8/12/16/24/32 px. Gaps inside a card or row: 8/12; blocks inside a section: 12/16; sections: 24 (+ 1px `BORDER` divider); screen padding `SCREEN_PAD` (24 16 32). Cards pad 12x16. Content column `PAGE_MAX_WIDTH` (800px, centred); the free-play column is `GAME_MAX_WIDTH`. New inline styles use these numbers, not ad-hoc rem values.
+- ID badges and "Copy ID" share one height (`.sc-line-id`, `.sc-copy` in `TRAINER_CSS`: 32px, 44px on coarse pointers). `e2e/shots/` + `playwright.shots.config.ts` take the before/after screenshots (`OUT=../.agents/shots/after BASE_URL=... npx playwright test -c playwright.shots.config.ts`); they are not part of the regression suite.
 
 ## Flat screen (no vertical jumping)
 

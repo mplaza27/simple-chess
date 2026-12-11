@@ -228,7 +228,7 @@ fn raw_queens_gambit() -> RawNode {
     pl("d4", "I stake an immediate claim on the centre, controlling e5 and c5 while freeing my queen's bishop.", vec![
         // 1...d5 (Main branch)
         op("d5", "Black claims an equal share of the centre and prevents White from playing e4 immediately.", vec![
-            pl("c4", "I offer a wing pawn to undermine Black's d5 stronghold and seize the full centre with d4 and e4.", vec![
+            pl("c4", "The Queen's Gambit: I offer a wing pawn to undermine Black's d5 stronghold and seize the full centre with d4 and e4.", vec![
                 // 2...e6 (Queen's Gambit Declined)
                 op("e6", "Black reinforces d5 with a solid pawn anchor, opening a diagonal for the dark-squared bishop.", vec![
                     pl("Nc3", "I develop my knight to pressure d5 and prepare central e4 expansion.", vec![
