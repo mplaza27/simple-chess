@@ -56,3 +56,9 @@ pub mod pool;
 
 /// "Random pool" practice mode: setup, quiz board and finish screen.
 pub mod pool_view;
+
+/// "Copy board": the plain-text + JSON export of a position (pure, native-tested).
+pub mod export;
+
+/// "Copy board" button shared by the game, drill, study and pool screens.
+pub mod copy_view;
