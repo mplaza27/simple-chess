@@ -55,6 +55,28 @@ pub struct WhyContent {
     pub explanation: &'static str,
     /// What else to consider / what happens otherwise, when the theory has it.
     pub alternative: Option<&'static str>,
+    /// "Learn plays Nc3 here; Nf3 is an alternative." when the move just played is the learner's
+    /// own and the Learn repertoire plays another move at that position (Learn wins).
+    pub learn_note: Option<String>,
+}
+
+/// The Learn note for the latest move of `sans` in family `id` (see [`WhyContent::learn_note`]).
+pub fn learn_note(id: Option<&str>, sans: &[String]) -> Option<String> {
+    let id = id?;
+    let (last, before) = sans.split_last()?;
+    // White moves on odd plies. The Learn repertoires are White (queens-gambit) and Black (modern).
+    let white_moved = sans.len() % 2 == 1;
+    let learner_white = match id {
+        "queens-gambit" => true,
+        "modern" => false,
+        _ => return None,
+    };
+    if white_moved != learner_white {
+        return None;
+    }
+    let refs: Vec<&str> = before.iter().map(String::as_str).collect();
+    let learn = crate::theory::learn_move_at(id, &refs)?;
+    (learn != last).then(|| format!("Learn plays {learn} here; {last} is an alternative."))
 }
 
 /// Content of the Why card for the SAN moves played so far in family `id`.
@@ -72,6 +94,7 @@ pub fn why_content(id: Option<&str>, sans: &[String]) -> WhyContent {
             nearest_note,
             explanation: ann.explanation,
             alternative: ann.alternative,
+            learn_note: learn_note(Some(id.unwrap_or_default()), sans),
         };
     }
     WhyContent {
@@ -79,6 +102,7 @@ pub fn why_content(id: Option<&str>, sans: &[String]) -> WhyContent {
         nearest_note: None,
         explanation: generic_tip("opening"),
         alternative: None,
+        learn_note: learn_note(id, sans),
     }
 }
 
@@ -162,6 +186,9 @@ pub fn WhyCard(content: impl Fn() -> WhyContent + 'static) -> impl IntoView {
                         <strong>"Alternative: "</strong>{a}
                     </p>
                 });
+                let learn = c.learn_note.map(|n| view! {
+                    <p style="font-size:0.85rem; line-height:1.5; margin:0.4rem 0 0 0;">{n}</p>
+                });
                 let note = c.nearest_note.map(|n| view! {
                     <p style=format!("font-size:0.75rem; font-style:italic; margin:0.4rem 0 0 0; {MUTED}")>{n}</p>
                 });
@@ -169,6 +196,7 @@ pub fn WhyCard(content: impl Fn() -> WhyContent + 'static) -> impl IntoView {
                     <p style=format!("font-size:0.75rem; margin:0 0 0.3rem 0; {MUTED}")>{c.after}</p>
                     <p style="font-size:0.85rem; line-height:1.5; margin:0;">{c.explanation}</p>
                     {alt}
+                    {learn}
                     {note}
                 }
             }}
@@ -435,6 +463,30 @@ mod tests {
             for b in &badges[i + 1..] {
                 assert_ne!(a.label, b.label);
                 assert_ne!(a.bg, b.bg);
+            }
+        }
+    }
+
+    #[test]
+    fn learn_note_names_the_learn_move_only_for_the_learners_alternatives() {
+        // White's learner move after 1.d4 d5 2.c4 e6 is 3.Nc3 in Learn.
+        let c = why_content(Some("queens-gambit"), &sans("d4 d5 c4 e6 Nf3"));
+        assert_eq!(c.learn_note.as_deref(), Some("Learn plays Nc3 here; Nf3 is an alternative."));
+        // The Learn move itself, the opponent's moves and other families give no note.
+        assert_eq!(why_content(Some("queens-gambit"), &sans("d4 d5 c4 e6 Nc3")).learn_note, None);
+        assert_eq!(why_content(Some("queens-gambit"), &sans("d4 d5 c4 e6")).learn_note, None);
+        assert_eq!(why_content(Some("pirc"), &sans("e4 d6 d4 Nf6 Nf3")).learn_note, None);
+        // Modern (Black learner): after 1.e4 g6 2.d4 Bg7 3.Nc3, Learn plays ...d6.
+        let m = why_content(Some("modern"), &sans("e4 g6 d4 Bg7 Nc3 c6"));
+        assert_eq!(m.learn_note.as_deref(), Some("Learn plays d6 here; c6 is an alternative."));
+        // Along every Learn line no move of the learner gets a note.
+        for color in [shakmaty::Color::White, shakmaty::Color::Black] {
+            let id = if color == shakmaty::Color::White { "queens-gambit" } else { "modern" };
+            for line in crate::trainer::extract_lines(&crate::repertoire::repertoire_for_color(color)) {
+                let moves: Vec<String> = line.nodes.iter().map(|n| n.san.to_string()).collect();
+                for end in 1..=moves.len() {
+                    assert_eq!(learn_note(Some(id), &moves[..end]), None, "{}", moves[..end].join(" "));
+                }
             }
         }
     }

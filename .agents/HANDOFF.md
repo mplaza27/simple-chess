@@ -1,21 +1,35 @@
-# HANDOFF (Claude escalation, branch agent/chess-ux4-c)
+# HANDOFF: chess-rep2 (expanded Learn set + line-by-line check)
 
-The ticket was an implementation task (no review findings existed), so I implemented all four parts.
+Branch `agent/chess-rep2-c` (escalation tier; the first mate said no worker had started, so this is a full implementation, not a review fix). The input list is `temp_expanded_v2.csv` (105 practice lines).
 
-## Changes
-- **Part 1** `trainer_view.rs`: `level_row` helper; each Learn card shows the current level (`current-level`) plus an "All levels (N)" disclosure (`all-levels-toggle`, aria-expanded/controls, collapsed by default, state kept across progress re-renders). `helpers.ts` gets `expandLevels` / `allLevelsToggle`; `trainer.spec.ts` updated plus a new dropdown test.
-- **Part 2** `tutorial_view.rs`: screenshots at 375x800, 390x844, 360x740, 844x390 (kept in `.agents/shots/tour/`, not committed). Found: on a landscape phone the card covered the heading of a tall target and could scroll inside itself. Fixed: tall-target-near-top puts the card at the bottom, compact card padding / max-height under 500px tall, safe-area-aware width, count line 0.8rem. Desktop unchanged. New "Tour on a phone" tests at the four viewports (card inside viewport, buttons >= 44px, no inner scroll, no horizontal scroll, target top not hidden).
-- **Part 3** Request flow works. `request-flow.spec.ts` covers: POST body, success, 2/week limit blocks the 3rd, old entries expire, 500 and network error show an alert, keep the button and do NOT consume a slot, free-text request. Closed paths (`REQUESTS_OPEN=false`, unset endpoint) share `queue_closed()`, unit-tested natively (cannot be built into the same e2e bundle). No bug found.
-- **Part 4** `GOOD_FEEDBACK_HOLD_MS=7500`, `FEEDBACK_FADE_MS=600`, `good_feedback_phase` (unit-tested), `show_good_feedback` (drill + pool), `.sc-fade` opacity fade, reduced-motion instant. Opponent timing unchanged (1050 ms with a banner, 450 otherwise, one await, guards kept); the opponent move no longer clears a correct explanation (still clears wrong/hint). `feedback-fade.spec.ts` uses page.clock: visible at 7 s, fading at 7.7 s, gone at 8.2 s, replaced instantly by the next move (stale timer does not clear it), board top and scrollY within 1px.
-- `CLAUDE.md` updated (levels dropdown, tutorial phone rules, feedback constants, request checks).
+## What changed
+
+**Part 1: 62 new Learn lines (W18..W42, B27..B63)**
+- `src/repertoire_extra.rs` (+ `repertoire_extra_data.rs`, `repertoire_extra_data_black.rs`): the new lines are flat data `x("1.d4 ...", &[texts])` merged into the trees by `merge_all`. Texts are written only for moves that are not yet in the tree (~400 moves, one `because` or `what_trying` each). A new move whose position + move already exists elsewhere (a transposition) takes that node's text, so one position never has two explanations. `cargo run --example plan_extra` lists moves that still lack a text.
+- `repertoire.rs`: the two accessors build the merged tree once (`OnceLock`) and clone it; `WHITE_LINE_IDS` / `BLACK_LINE_IDS` got the 62 new rows. Black now has 7 roots (adds 1.b3, 1.f4, 1.g3).
+- `trainer.rs`: `extract_lines` also emits a line that ends on an inner node when its title has an ID (W12, W15, B15, B20 are prefixes of W40/W41, W36, B61..B63, B44/B45; the owner's list keeps them). Levels stay 6 and are prefix rules: White L1/L2 still 5 moves each, L3 QGA, L4 Slav, L5 countergambits + `2...Nf6` + QGD side lines (3...c5/c6/Be7), L6 all other first replies. Black L3 takes every `3.Nc3 d6` setup (Samisch, Bg5, Bf4, h4, e5), L4 all other 1.e4 lines, L5 1.d4, L6 flank openings. Titles/descriptions updated for L5/L6 (White) and L3/L4/L6 (Black). Level sizes now: White 5/5/12/10/32/88 moves, Black 5/10/18/69/64/39.
+- Existing tests updated for facts that changed on purpose (MD roots 7, level 5 now also drills `...e6`, settled hash is `None` on an inner-node line).
+
+**Part 2: line-by-line comparison** (`.agents/line-compare.md`, `cargo run --example compare_lines -- --write`, exit 1 on a real contradiction)
+- a. Learn vs Learn: found 13 existing same-position/different-text pairs (pure wording, e.g. transposed Pirc/Modern routes and `1.d4 e6 2.c4 d5 3.Nc3`); unified to one text each in `repertoire.rs`. Now 0, pinned by `repertoire_extra::tests::test_same_position_same_text`. No castling contradictions (the learner always castles short).
+- b. Learn vs free play: `theory::merged_annotations` is now position-keyed, so Learn's text also wins when free play reaches the position by another move order (this exposed 1 real clash: `...Bg5 c6 e3 Be7 Bd3`). 50 annotations overlap Learn, 0 differ (`test_annotations_agree_with_learn_across_move_orders`). 976 dataset lines follow a Learn line for 3+ plies: 96 agree to the end, 253 leave on the opponent's move, 627 name another learner move (plain alternatives, listed in the report). The Why card now adds "Learn plays X here; Y is an alternative." when the learner's own move differs (`theory::learn_move_at`, `theory_view::learn_note`, unit tested; never fires along a Learn line). `FamilyTheory` Modern text no longer says Learn plays ...Nf6 always. `audit_theory` prints "N differing (must be 0)".
+- c. 13 groups of lines reach the same final position by different move orders (W03/W28/W31, B07/B11/B15/B18/B23, B08/B12/B16/B19/B24, ...). Kept: they are separate lines of the owner's list with their own IDs. No duplicate lines, all lines legal.
+
+**Part 3: UI/e2e/docs**: Learn cards, Study, Drill and Random pool read the trees, so counts follow (pool: White 42, Both 105; asserted in `pool.spec.ts` and `drill-hash.spec.ts`). One spec hard-coded a 0% -> next percent step with ~17 moves (`trainer.spec.ts` "Right move raises the percent"): it now seeds one extra mastered later-level move. CLAUDE.md updated (counts, IDs, hashes note, levels, extra data, comparison).
+
+## DECISION notes (for the owner)
+
+1. **Hashes in the CSV for the 62 new lines do not match the pinned algorithm** (all 43 old ones match). I could not reproduce them (tried W:/uci/SAN variants). Per the ticket ("follow the pinned algorithm, do not change") the app uses the algorithm's hash; `.agents/new-line-hashes.csv` lists app vs file hash; `repertoire_extra::tests::LINES` pins all 105. If the owner wants the file's hashes, they were generated by something else and the file should be regenerated from the app.
+2. Old IDs/hashes: identical to the shipped table (checked: no conflict). New lines took the file's IDs in file order (W18.., B27..), which are also the next free numbers.
+3. Lines that are prefixes of longer lines (W12, W15, B15, B20) stay lines (see above). Drill still walks the tree to leaves, so reaching their last move does not end a drill; Study and Random pool play them as short lines.
+4. Level sizes are lopsided (White L6 88 moves, Black L4 69) because the ticket kept 6 levels. Splitting L6/L4 into two levels each would be a small follow-up (prefix rules only) but changes `Level N of 6` text in e2e.
+5. Some owner lines are sidelines I only describe conservatively (Englund 6.Nc3, Benko accepted, Four Pawns); texts avoid claiming evaluations.
 
 ## Verify
-- `cargo test`: 176 passed.
-- `FORMSPREE_ENDPOINT=http://127.0.0.1:9/f/tour-test trunk build --release`: ok.
-- `PORT=8321 python3 serve.py`; `BASE_URL=http://127.0.0.1:8321 npx playwright test --retries=0`: 283 passed, twice.
 
-## Notes
-- Not tested: the fade's real-time CSS opacity animation (the fake clock does not drive CSS transitions); only the `data-fading` state and DOM removal are asserted.
-- `e2e/node_modules` was installed in this worktree (gitignored).
+- `cargo test`: 181 passed (was 176).
+- `cargo run --example compare_lines`: 0 real contradictions; `audit_theory`: 0 differing.
+- `FORMSPREE_ENDPOINT=http://127.0.0.1:9/f/tour-test trunk build --release`: ok.
+- `PORT=18473 python3 serve.py`; from `e2e/`: `BASE_URL=http://127.0.0.1:18473 npx playwright test --retries=0`: two consecutive full runs after the fixes: **284 passed, 0 failed, 0 retries** (2.5 min and 2.7 min).
 
 STATUS: fixed

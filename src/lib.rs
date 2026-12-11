@@ -65,3 +65,10 @@ pub mod export;
 
 /// "Copy board" button shared by the game, drill, study and pool screens.
 pub mod copy_view;
+
+/// The expanded Learn lines merged into the repertoire trees.
+pub mod repertoire_extra;
+/// Texts for the expanded White lines.
+pub mod repertoire_extra_data;
+/// Texts for the expanded Black lines.
+pub mod repertoire_extra_data_black;

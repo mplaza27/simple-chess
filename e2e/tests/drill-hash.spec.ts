@@ -34,10 +34,18 @@ test.describe('Drill hash', () => {
   test('Study: every line option carries its ID and a different hash', async ({ page }) => {
     await openStudy(page, 0);
     const texts = await page.locator('#study-line option').allInnerTexts();
-    expect(texts.length).toBeGreaterThan(10);
+    expect(texts.length).toBe(42); // W01..W42 (W12, W15 end on an inner node and are still listed)
     const hashes = texts.map(t => t.match(/^W\d\d · (#[0-9A-Z]{5}) · /)?.[1]);
     expect(hashes.every(Boolean), `every option has "ID · #HASH · moves": ${texts[0]}`).toBe(true);
     expect(new Set(hashes).size).toBe(hashes.length);
+  });
+
+  test('Study: Black lists all 63 lines, B63 is the last and keeps its pinned hash', async ({ page }) => {
+    await openStudy(page, 1);
+    const texts = await page.locator('#study-line option').allInnerTexts();
+    expect(texts.length).toBe(63);
+    expect(texts.map(t => t.split(' · ')[0]).sort()).toEqual(Array.from({ length: 63 }, (_, i) => `B${String(i + 1).padStart(2, '0')}`));
+    expect(texts.find(t => t.startsWith('B01 · '))).toContain('#ST061'); // an owner hash that never changes
   });
 
   test('Study: choosing another line changes the hash, choosing the first again restores it', async ({ page }) => {
