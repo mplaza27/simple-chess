@@ -537,7 +537,7 @@ fn raw_modern_defense() -> Vec<RawNode> {
                                 // 4.f4 (Austrian Attack)
                                 op("f4", "White threatens e5 to gain space.", vec![
                                     pl("Nf6", "I develop my knight toward the centre and prepare kingside castling.", vec![
-                                        op("Nf3", "White bolsters e5 and d4.", vec![
+                                        op("Nf3", "White develops the knight to cover d4 and support the e5 push.", vec![
                                             pl("O-O", "I put my king in safety before striking at White's overextended pawn centre.", vec![
                                                 op("Bd3", "White develops the bishop and protects e4.", vec![
                                                     pl("Na6", "...Na6 supports ...c5 and can go to c7 or b4; the ...c5 break is the main plan.", vec![]),
@@ -703,9 +703,9 @@ fn raw_modern_defense() -> Vec<RawNode> {
         // 1.d4
         op("d4", "White claims central space with d4.", vec![
             pl("g6", "I play the Modern Defense against 1.d4, aiming for a King's Indian / Modern setup with ...Bg7, ...d6 and ...e5.", vec![
-                op("c4", "White claims queenside space.", vec![
+                op("c4", "White grabs extra space on the queenside and takes more control of d5.", vec![
                     pl("Bg7", "I put my bishop on the long diagonal.", vec![
-                        op("Nc3", "White prepares e4.", vec![
+                        op("Nc3", "White develops and prepares to build the big centre with e4.", vec![
                             pl("d6", "I control e5 and prepare ...Nf6 and ...O-O before striking with ...e5.", vec![
                                 op("e4", "White establishes the full pawn centre.", vec![
                                     pl("Nf6", "I attack e4 and develop toward castling.", vec![

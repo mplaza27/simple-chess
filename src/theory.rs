@@ -2150,6 +2150,17 @@ mod tests {
     }
 
     #[test]
+    fn test_every_why_explanation_is_a_real_explanation() {
+        // The e2e "Why this move" check requires more than 20 characters of text.
+        let short: Vec<String> = merged_annotations()
+            .iter()
+            .filter(|item| item.annotation.explanation.trim().chars().count() <= 30)
+            .map(|item| format!("{} {}: {:?}", item.family_id, item.moves.join(" "), item.annotation.explanation))
+            .collect();
+        assert!(short.is_empty(), "explanations too short:\n{}", short.join("\n"));
+    }
+
+    #[test]
     fn test_all_families_have_theory_and_after_book_fallback() {
         for &id in ALL_FAMILIES {
             let theory = family_theory(id).expect("family_theory must return Some for known family");
