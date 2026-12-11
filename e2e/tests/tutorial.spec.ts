@@ -386,3 +386,63 @@ test.describe('Reduced motion', () => {
     expect(t).toBe('none');
   });
 });
+
+// ── Phone layouts: the card is a viewport-pinned sheet, text >= body size, 44px buttons ──
+const PHONES = [
+  { name: '375x800', width: 375, height: 800 },
+  { name: '390x844', width: 390, height: 844 },
+  { name: '360x740', width: 360, height: 740 },
+  { name: 'landscape 844x390', width: 844, height: 390 },
+];
+
+for (const vp of PHONES) {
+  test.describe(`Tour on a phone (${vp.name})`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height }, hasTouch: true, isMobile: true });
+
+    test('every step: card inside the viewport, buttons >= 44px, no sideways scroll, target top visible', async ({ page }) => {
+      await page.goto('/');
+      await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
+      await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
+      for (let i = 0; i < STEP_IDS.length; i++) {
+        await expectStep(page, STEP_IDS[i]);
+        // Let the measure loop scroll the target into view and the ring settle.
+        await page.waitForTimeout(400);
+        const m = await page.evaluate(() => {
+          const r = (e: Element | null) => {
+            if (!e) return null;
+            const b = e.getBoundingClientRect();
+            return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, height: b.height };
+          };
+          const card = document.querySelector('.sc-tour-card')!;
+          return {
+            vw: window.innerWidth,
+            vh: window.innerHeight,
+            card: r(card),
+            ring: r(document.querySelector('.sc-tour-ring')),
+            buttons: Array.from(card.querySelectorAll('button')).map(b => r(b)!.height),
+            bodyFont: parseFloat(getComputedStyle(card.querySelector('p')!).fontSize),
+            cardScrolls: card.scrollHeight > card.clientHeight + 1,
+            sw: document.documentElement.scrollWidth,
+          };
+        });
+        const c = m.card!;
+        expect(c.left, `step ${i} card left`).toBeGreaterThanOrEqual(0);
+        expect(c.right, `step ${i} card right`).toBeLessThanOrEqual(m.vw);
+        expect(c.top, `step ${i} card top`).toBeGreaterThanOrEqual(0);
+        expect(c.bottom, `step ${i} card bottom`).toBeLessThanOrEqual(m.vh);
+        expect(m.cardScrolls, `step ${i} card needs no inner scroll`).toBe(false);
+        for (const h of m.buttons) expect(h).toBeGreaterThanOrEqual(44);
+        expect(m.bodyFont).toBeGreaterThanOrEqual(14);
+        expect(m.sw, 'no horizontal scroll').toBeLessThanOrEqual(m.vw);
+        // The highlighted target is on screen and the card does not hide its top edge.
+        const ringBox = m.ring!;
+        expect(ringBox.bottom).toBeGreaterThan(0);
+        expect(ringBox.top).toBeLessThan(m.vh);
+        expect(ringBox.top < c.top || ringBox.top >= c.bottom, `step ${i} card hides the target's top`).toBe(true);
+        if (i < STEP_IDS.length - 1) await nextBtn(page).click();
+      }
+      await doneBtn(page).click();
+      await expect(card(page)).toHaveCount(0);
+    });
+  });
+}

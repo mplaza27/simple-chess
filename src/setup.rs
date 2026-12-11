@@ -169,6 +169,11 @@ pub(crate) fn random_index(n: usize) -> usize {
     { 0 }
 }
 
+/// The request queue is closed when the switch is off or no endpoint was compiled in.
+fn queue_closed(open: bool, endpoint: Option<&str>) -> bool {
+    !open || endpoint.is_none()
+}
+
 // ── Rate-limit helpers (cfg-gated) ──────────────────────────────────────────
 
 #[cfg(target_arch = "wasm32")]
@@ -276,7 +281,7 @@ pub fn SetupScreen(
 
     // ── Request submission handler ──────────────────────────────────────────
     let do_submit_request = move |name: String| {
-        if !REQUESTS_OPEN || FORMSPREE_ENDPOINT.is_none() {
+        if queue_closed(REQUESTS_OPEN, FORMSPREE_ENDPOINT) {
             state.request_status.set(RequestStatus::QueueClosed);
             return;
         }
@@ -872,7 +877,7 @@ fn request_panel_view(
             }.into_any()
         }
         RequestStatus::Idle => {
-            if !REQUESTS_OPEN || FORMSPREE_ENDPOINT.is_none() {
+            if queue_closed(REQUESTS_OPEN, FORMSPREE_ENDPOINT) {
                 view! {
                     <p style=format!("color:{MUTED}; margin:0;")>
                         "Requests are temporarily closed — check back later."
@@ -945,4 +950,17 @@ fn action_btn_style(enabled: bool) -> String {
          font-size:0.9rem; letter-spacing:0.1em; cursor:pointer; \
          text-transform:uppercase; opacity:{opacity};"
     )
+}
+
+#[cfg(test)]
+mod request_gate_tests {
+    use super::*;
+
+    #[test]
+    fn queue_is_closed_when_switched_off_or_without_an_endpoint() {
+        assert!(!queue_closed(true, Some("https://formspree.io/f/x")));
+        assert!(queue_closed(false, Some("https://formspree.io/f/x")));
+        assert!(queue_closed(true, None));
+        assert!(queue_closed(false, None));
+    }
 }

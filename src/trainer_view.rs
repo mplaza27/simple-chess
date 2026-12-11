@@ -27,7 +27,7 @@ use crate::layout::{PAGE_MAX_WIDTH, SCREEN_PAD, SP2, SP3};
 use crate::game::{GameState, Outcome};
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
 use crate::setup::random_index;
-use crate::trainer::{
+use crate::trainer::{Level,
     choose_focused_branch, choose_opponent_branch, click_matches_node, level_counts_text, level_just_full,
     level_left_text, is_level_unlocked_in, DrillMode, LOCKED_LEVEL_NOTE, current_active_level, display_targets, display_to,
     drill_level_for_line, expected_player_node, extract_lines, first_line_for_level, line_badge_text, line_ids_through, settled_hash,
@@ -62,12 +62,74 @@ pub(crate) const TRAINER_CSS: &str = "\
 .sc-copy{box-sizing:border-box;min-height:32px;min-width:7.5rem;padding:0 12px;background:transparent;border:1px solid #6b3a2a;font-size:0.75rem;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;}\
 .sc-line-id{box-sizing:border-box;display:inline-flex;align-items:center;min-height:32px;padding:0 12px;}\
 @media (pointer:coarse){.sc-copy,.sc-line-id{min-height:44px;}}\
-.sc-idrow{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;}";
+.sc-idrow{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;}\
+.sc-fade{opacity:1;transition:opacity 600ms ease;}\
+.sc-fade[data-fading=\"true\"]{opacity:0;}\
+@media (prefers-reduced-motion:reduce){.sc-fade{transition:none;}}";
 
 /// The one button look of every trainer screen (same family as "Start Opening" on the setup
 /// screen): primary = filled brown with a gold edge, otherwise a quiet outline.
 /// The correct/wrong banner must stay readable for at least this long.
 const FEEDBACK_HOLD_MS: u32 = 1000;
+/// A correct-move explanation stays fully visible this long ...
+pub(crate) const GOOD_FEEDBACK_HOLD_MS: u32 = 7500;
+/// ... then fades out (opacity only) over this long and is removed from the DOM.
+pub(crate) const FEEDBACK_FADE_MS: u32 = 600;
+
+/// Where a correct-move explanation is, `elapsed_ms` after it was shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GoodPhase {
+    Visible,
+    Fading,
+    Gone,
+}
+
+pub(crate) fn good_feedback_phase(elapsed_ms: u32) -> GoodPhase {
+    if elapsed_ms < GOOD_FEEDBACK_HOLD_MS {
+        GoodPhase::Visible
+    } else if elapsed_ms < GOOD_FEEDBACK_HOLD_MS + FEEDBACK_FADE_MS {
+        GoodPhase::Fading
+    } else {
+        GoodPhase::Gone
+    }
+}
+
+/// Shows a correct-move explanation, then fades and clears it after the hold. A newer message
+/// (any kind) or a restart wins: the timer re-checks a generation counter and that the text is
+/// still the one it scheduled, so a stale timer never clears newer text. This task has its own
+/// two awaits; it is separate from (and never delays) the opponent-move task.
+pub(crate) fn show_good_feedback(
+    feedback: RwSignal<Option<(bool, String)>>,
+    fading: RwSignal<bool>,
+    fb_gen: RwSignal<u32>,
+    alive: Arc<AtomicBool>,
+    text: String,
+) {
+    fb_gen.update(|g| *g += 1);
+    let snap = fb_gen.get_untracked();
+    fading.set(false);
+    feedback.set(Some((true, text.clone())));
+    spawn_local(async move {
+        TimeoutFuture::new(GOOD_FEEDBACK_HOLD_MS).await;
+        let still = |a: &Arc<AtomicBool>| {
+            a.load(Ordering::SeqCst)
+                && fb_gen.try_get_untracked() == Some(snap)
+                && feedback.try_with_untracked(|f| f.as_ref().is_some_and(|(ok, t)| *ok && *t == text))
+                    == Some(true)
+        };
+        if !still(&alive) {
+            return;
+        }
+        fading.set(true);
+        TimeoutFuture::new(FEEDBACK_FADE_MS).await;
+        if !still(&alive) {
+            return;
+        }
+        feedback.set(None);
+        fading.set(false);
+    });
+}
+
 /// Opponent reply delay with no banner to protect (the opening move, or after a restart).
 const OPPONENT_DELAY_MS: u32 = 450;
 
@@ -200,6 +262,70 @@ pub(crate) fn is_light_square(file: u8, rank: u8) -> bool {
 
 // ── 1. Learn Home Cards Component ──────────────────────────────────────────
 
+/// One level row (title, counts, Drill / Finish buttons). `testid` is `level-row` inside the
+/// "All levels" list and `current-level` for the always-visible current level.
+fn level_row<D>(
+    color: Color,
+    idx: usize,
+    levels: &[Level],
+    p: &Progress,
+    drill_sv: StoredValue<D, LocalStorage>,
+    testid: &'static str,
+) -> AnyView
+where
+    D: Fn(Color, usize, DrillMode) + 'static,
+{
+    let lvl = &levels[idx];
+    let unlocked = is_level_unlocked_in(levels, idx, p);
+    let full = lvl.is_full(p);
+    let title = lvl.title;
+    let counts = level_counts_text(lvl, p);
+    let left = level_left_text(lvl, p);
+    let state = if !unlocked { "locked" } else if full { "full" } else { "open" };
+    let note = (!unlocked).then_some(LOCKED_LEVEL_NOTE);
+    let inner = view! {
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:0.8rem;">
+            <span style=format!("color:{};", if unlocked { TEXT } else { MUTED })>
+                {if unlocked { title.to_string() } else { format!("🔒 {title}") }}
+            </span>
+            <span data-testid="level-counts" style=format!("color:{MUTED};")>
+                {format!("{counts} · {left}")}
+            </span>
+        </div>
+        <div style=format!("display:flex;gap:{SP2};flex-wrap:wrap;")>
+            <span title=note>
+                <button
+                    class="sc-btn"
+                    style=btn_style(false)
+                    disabled=!unlocked
+                    title=note
+                    aria-label=format!("Drill this level: Level {}", idx + 1)
+                    on:click=move |_| drill_sv.with_value(|cb| cb(color, idx, DrillMode::Level))
+                >
+                    "Drill this level"
+                </button>
+            </span>
+            {(unlocked && !full).then(|| view! {
+                <button
+                    class="sc-btn"
+                    style=btn_style(false)
+                    aria-label=format!("Finish this level: Level {}", idx + 1)
+                    on:click=move |_| drill_sv.with_value(|cb| cb(color, idx, DrillMode::Finish))
+                >
+                    "Finish this level"
+                </button>
+            })}
+        </div>
+    };
+    let style = format!("border-top:1px solid {BORDER};padding-top:{SP2};display:flex;flex-direction:column;gap:{SP2};");
+    let level_attr = (idx + 1).to_string();
+    if testid == "current-level" {
+        view! { <div data-testid=testid data-level=level_attr data-state=state style=style>{inner}</div> }.into_any()
+    } else {
+        view! { <li data-testid=testid data-level=level_attr data-state=state style=style>{inner}</li> }.into_any()
+    }
+}
+
 /// One repertoire card (shared by White and Black).
 fn rep_card<D, S>(
     color: Color,
@@ -227,12 +353,17 @@ where
         )
     };
 
+    // Kept outside the reactive closure so the choice survives progress updates.
+    let all_open = RwSignal::new(false);
+    let list_id = if color == Color::White { "sc-levels-white" } else { "sc-levels-black" };
+
     move || {
         let p = progress.get();
         let pct = overall_percentage(color, &p);
         let levels = levels_for_color(color);
         let total_levels = levels.len();
         let active_idx = current_active_level(color, &p);
+        let current_idx = active_idx;
         let active_lvl = &levels[active_idx];
         let lvl_pct = active_lvl.percentage(&p);
         let short_title = active_lvl
@@ -319,63 +450,28 @@ where
                     }).collect_view()}
                 </div>
 
-                // Level picker: every unlocked level can be drilled on its own; "Finish this
-                // level" aims at 100% of the level's moves. Locked levels stay locked.
-                <ul
-                    aria-label=format!("{heading} levels")
-                    style=format!("list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:{SP2};")
-                >
-                    {levels.iter().enumerate().map(|(idx, lvl)| {
-                        let unlocked = is_level_unlocked_in(&levels, idx, &p);
-                        let full = lvl.is_full(&p);
-                        let title = lvl.title;
-                        let counts = level_counts_text(lvl, &p);
-                        let left = level_left_text(lvl, &p);
-                        let state = if !unlocked { "locked" } else if full { "full" } else { "open" };
-                        let note = (!unlocked).then_some(LOCKED_LEVEL_NOTE);
-                        view! {
-                            <li
-                                data-testid="level-row"
-                                data-level=(idx + 1).to_string()
-                                data-state=state
-                                style=format!("border-top:1px solid {BORDER};padding-top:{SP2};display:flex;flex-direction:column;gap:{SP2};")
-                            >
-                                <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:0.8rem;">
-                                    <span style=format!("color:{};", if unlocked { TEXT } else { MUTED })>
-                                        {if unlocked { title.to_string() } else { format!("🔒 {title}") }}
-                                    </span>
-                                    <span data-testid="level-counts" style=format!("color:{MUTED};")>
-                                        {format!("{counts} · {left}")}
-                                    </span>
-                                </div>
-                                <div style=format!("display:flex;gap:{SP2};flex-wrap:wrap;")>
-                                    <span title=note>
-                                        <button
-                                            class="sc-btn"
-                                            style=btn_style(false)
-                                            disabled=!unlocked
-                                            title=note
-                                            aria-label=format!("Drill this level: Level {}", idx + 1)
-                                            on:click=move |_| drill_sv.with_value(|cb| cb(color, idx, DrillMode::Level))
-                                        >
-                                            "Drill this level"
-                                        </button>
-                                    </span>
-                                    {(unlocked && !full).then(|| view! {
-                                        <button
-                                            class="sc-btn"
-                                            style=btn_style(false)
-                                            aria-label=format!("Finish this level: Level {}", idx + 1)
-                                            on:click=move |_| drill_sv.with_value(|cb| cb(color, idx, DrillMode::Finish))
-                                        >
-                                            "Finish this level"
-                                        </button>
-                                    })}
-                                </div>
-                            </li>
-                        }
-                    }).collect_view()}
-                </ul>
+                // Current level (always visible) plus a disclosure with every level.
+                <div data-testid="current-level-wrap" style="display:flex;flex-direction:column;gap:12px;">
+                    {level_row(color, current_idx, &levels, &p, drill_sv, "current-level")}
+                    <button
+                        class="sc-btn"
+                        style=btn_style(false)
+                        aria-expanded=move || if all_open.get() { "true" } else { "false" }
+                        aria-controls=list_id
+                        data-testid="all-levels-toggle"
+                        on:click=move |_| all_open.update(|o| *o = !*o)
+                    >
+                        {move || format!("{} All levels ({})", if all_open.get() { "▾" } else { "▸" }, total_levels)}
+                    </button>
+                    <ul
+                        id=list_id
+                        aria-label=format!("{heading} levels")
+                        style=format!("list-style:none;margin:0;padding:0;flex-direction:column;gap:{SP2};")
+                        style:display=move || if all_open.get() { "flex" } else { "none" }
+                    >
+                        {(0..total_levels).map(|idx| level_row(color, idx, &levels, &p, drill_sv, "level-row")).collect_view()}
+                    </ul>
+                </div>
                 </div>
 
                 // Buttons
@@ -687,6 +783,8 @@ pub fn TrainerDrillScreen(
     let last_move = RwSignal::new(Option::<(Square, Square)>::None);
     let hint_active = RwSignal::new(false);
     let feedback_msg = RwSignal::new(Option::<(bool, String)>::None); // (is_success, text)
+    let feedback_fading = RwSignal::new(false);
+    let feedback_gen = RwSignal::new(0u32);
     let opponent_msg = RwSignal::new(Option::<String>::None);
     let line_complete = RwSignal::new(false);
     // Set when a book move for the opponent cannot be applied (should not happen).
@@ -703,6 +801,7 @@ pub fn TrainerDrillScreen(
         let alive = Arc::clone(&alive);
         on_cleanup(move || alive.store(false, Ordering::SeqCst));
     }
+    let alive_sv = StoredValue::new(Arc::clone(&alive));
     // Whether a hint or a miss already happened on the move being played (no credit then).
     let attempt = RwSignal::new(Attempt::default());
 
@@ -731,6 +830,8 @@ pub fn TrainerDrillScreen(
         reachable.set(Vec::new());
         last_move.set(None);
         hint_active.set(false);
+        feedback_gen.update(|g| *g += 1);
+        feedback_fading.set(false);
         feedback_msg.set(None);
         opponent_msg.set(None);
         line_complete.set(false);
@@ -843,8 +944,11 @@ pub fn TrainerDrillScreen(
                     line_complete.set(true);
                 }
                 last_move.set(Some((chosen.from, display_to(&chosen))));
-                // The old "Correct!" text belongs to the previous move: clear it.
-                feedback_msg.set(None);
+                // A correct-move explanation stays up for its own hold (it fades by itself);
+                // an old wrong/hint banner belongs to the previous move: clear it.
+                if feedback_msg.with_untracked(|f| f.as_ref().is_some_and(|(ok, _)| !*ok)) {
+                    feedback_msg.set(None);
+                }
                 opponent_msg.set(Some(note));
                 game.set(g);
             } else {
@@ -887,9 +991,7 @@ pub fn TrainerDrillScreen(
         reachable.set(Vec::new());
         hint_active.set(false);
         last_move.set(Some((target.from, display_to(&target))));
-        feedback_msg.set(Some((
-            true,
-            if assisted {
+        let good_text = if assisted {
                 format!(
                     "✓ Correct! (No streak credit: you used a hint or missed this move.) {}",
                     target.because
@@ -901,8 +1003,8 @@ pub fn TrainerDrillScreen(
                 )
             } else {
                 format!("✓ Correct! {}", target.because)
-            },
-        )));
+            };
+        show_good_feedback(feedback_msg, feedback_fading, feedback_gen, alive_sv.get_value(), good_text);
         current_node.set(Some(target.clone()));
         game.set(g);
 
@@ -1282,7 +1384,12 @@ pub fn TrainerDrillScreen(
                 {move || {
                     feedback_msg.get().filter(|(is_ok, _)| *is_ok).map(|(_, msg)| {
                         view! {
-                            <div style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:12px 16px;margin-bottom:12px;font-size:0.9rem;line-height:1.4;">
+                            <div
+                                class="sc-fade"
+                                data-testid="good-feedback"
+                                data-fading=move || if feedback_fading.get() { "true" } else { "false" }
+                                style="background:#1b4332;color:#d8f3dc;border:1px solid #52b788;padding:12px 16px;margin-bottom:12px;font-size:0.9rem;line-height:1.4;"
+                            >
                                 {msg}
                             </div>
                         }
@@ -1632,5 +1739,22 @@ mod feedback_hold_tests {
     fn opponent_reply_waits_for_the_feedback_banner() {
         assert!(opponent_delay_ms(true) >= FEEDBACK_HOLD_MS);
         assert_eq!(opponent_delay_ms(false), OPPONENT_DELAY_MS);
+    }
+
+    #[test]
+    fn opponent_never_waits_for_the_long_good_feedback_hold() {
+        assert!(opponent_delay_ms(true) < 2000);
+        assert!(opponent_delay_ms(true) < GOOD_FEEDBACK_HOLD_MS);
+    }
+
+    #[test]
+    fn good_feedback_timing() {
+        assert_eq!(GOOD_FEEDBACK_HOLD_MS, 7500);
+        assert_eq!(FEEDBACK_FADE_MS, 600);
+        assert_eq!(good_feedback_phase(0), GoodPhase::Visible);
+        assert_eq!(good_feedback_phase(7499), GoodPhase::Visible);
+        assert_eq!(good_feedback_phase(7500), GoodPhase::Fading);
+        assert_eq!(good_feedback_phase(8099), GoodPhase::Fading);
+        assert_eq!(good_feedback_phase(8100), GoodPhase::Gone);
     }
 }

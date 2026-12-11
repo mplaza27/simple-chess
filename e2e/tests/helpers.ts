@@ -212,3 +212,17 @@ export async function findHintedSquares(page: Page): Promise<{
   }
   return { from, to };
 }
+
+/** The "All levels (N)" disclosure of a Learn card (collapsed by default). */
+export function allLevelsToggle(page: Page, card: 'white' | 'black'): Locator {
+  return page.locator(`[data-tour="learn-${card}"]`).getByTestId('all-levels-toggle');
+}
+
+/** Opens the "All levels" list on both Learn cards (idempotent) so `level-row` rows are visible. */
+export async function expandLevels(page: Page, cards: Array<'white' | 'black'> = ['white', 'black']): Promise<void> {
+  for (const card of cards) {
+    const t = allLevelsToggle(page, card);
+    if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click();
+    await expect(t).toHaveAttribute('aria-expanded', 'true');
+  }
+}
