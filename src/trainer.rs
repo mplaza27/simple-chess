@@ -970,6 +970,78 @@ pub fn settled_hash(color: Color, node_id: Option<&str>) -> Option<String> {
     hits.next().is_none().then(|| first.hash(color))
 }
 
+// ── "Copy board" export contexts ────────────────────────────────────────────
+
+fn export_ctx_for(
+    color: Color,
+    name: String,
+    line_id: Option<String>,
+    drill_hash: Option<String>,
+    nodes: &[RepertoireNode],
+    book_moves: Option<Vec<String>>,
+) -> crate::export::ExportCtx {
+    crate::export::ExportCtx {
+        opening: name,
+        line_id,
+        drill_hash,
+        player: color,
+        opponent: crate::export::Opponent::Book,
+        moves: nodes.iter().map(node_uci).collect(),
+        book_moves,
+    }
+}
+
+/// Export for the drill after `node_id` was played (`None` = start position). It NEVER carries
+/// the book answer: no `bookMoves`, no `because` text. The line ID lists the candidates until
+/// the walk has settled on one line; the hash appears only then.
+pub fn drill_export_ctx(color: Color, node_id: Option<&str>) -> crate::export::ExportCtx {
+    let rep = repertoire_for_color(color);
+    let mut path = Vec::new();
+    if let Some(id) = node_id {
+        for root in &rep.roots {
+            if find_path(root, id, &mut path) {
+                break;
+            }
+            path.clear();
+        }
+    }
+    let ids = line_ids_through(color, node_id);
+    let badge = line_badge_text(&ids);
+    let line_id = badge.strip_prefix("Line ").map(str::to_string);
+    export_ctx_for(color, rep.name.to_string(), line_id, settled_hash(color, node_id).map(|h| format!("#{h}")), &path, None)
+}
+
+/// Export for Study at `step` moves into `line`. Study may show the book move(s) of the
+/// current position: the next move of the line.
+pub fn study_export_ctx(color: Color, line: &RepertoireLine, step: usize) -> crate::export::ExportCtx {
+    let rep = repertoire_for_color(color);
+    let step = step.min(line.nodes.len());
+    let book = line.nodes.get(step).map(|n| vec![node_uci(n)]).unwrap_or_default();
+    export_ctx_for(
+        color,
+        format!("{}: {}", rep.name, line.title()),
+        Some(line.id(color).to_string()),
+        Some(format!("#{}", line.hash(color))),
+        &line.nodes[..step],
+        Some(book),
+    )
+}
+
+/// Export for a Random-pool run `pos` moves into `line`. The run is a quiz, so no book move.
+pub fn pool_export_ctx(color: Color, nodes: &[RepertoireNode], pos: usize) -> crate::export::ExportCtx {
+    let rep = repertoire_for_color(color);
+    let line = RepertoireLine { nodes: nodes.to_vec() };
+    let pos = pos.min(line.nodes.len());
+    export_ctx_for(
+        color,
+        format!("{}: {}", rep.name, line.title()),
+        Some(line.id(color).to_string()),
+        Some(format!("#{}", line.hash(color))),
+        &line.nodes[..pos],
+        None,
+    )
+}
+
 /// IDs of every line that passes through the node `node_id` (`None` = the start position, so
 /// every line). The drill walks a tree, so the line is only unique once it reaches a leaf.
 pub fn line_ids_through(color: Color, node_id: Option<&str>) -> Vec<&'static str> {
@@ -2536,4 +2608,44 @@ mod drill_tests {
         }
     }
 
+
+    #[test]
+    fn export_contexts_never_spoil_the_drill_and_study_shows_the_book_move() {
+        use crate::export::{export_text, json_block};
+        for color in [Color::White, Color::Black] {
+            let rep = repertoire_for_color(color);
+            let lines = extract_lines(&rep);
+            let line = &lines[0];
+            // Drill at every point of the first line: no bookMoves, no explanation text.
+            for k in 0..=line.nodes.len() {
+                let id = (k > 0).then(|| line.nodes[k - 1].id.as_str());
+                let t = export_text(&drill_export_ctx(color, id));
+                let j: serde_json::Value = serde_json::from_str(json_block(&t).unwrap()).unwrap();
+                assert!(j.get("bookMoves").is_none(), "drill leaked bookMoves");
+                for n in &line.nodes {
+                    assert!(!t.contains(n.because) || n.because.is_empty());
+                    assert!(!t.contains(n.what_trying) || n.what_trying.is_empty());
+                }
+                assert_eq!(j["moves"].as_array().unwrap().len(), k);
+            }
+            // A finished line settles on its own ID and hash.
+            let last = line.nodes.last().unwrap().id.as_str();
+            let t = export_text(&drill_export_ctx(color, Some(last)));
+            assert!(t.contains(&format!("({}, #{})", line.id(color), line.hash(color))), "{t}");
+            // Study: the next book move is included; at the end there is none.
+            let t = export_text(&study_export_ctx(color, line, 0));
+            let j: serde_json::Value = serde_json::from_str(json_block(&t).unwrap()).unwrap();
+            assert_eq!(j["bookMoves"][0], node_uci(&line.nodes[0]));
+            let t = export_text(&study_export_ctx(color, line, line.nodes.len()));
+            let j: serde_json::Value = serde_json::from_str(json_block(&t).unwrap()).unwrap();
+            assert_eq!(j["bookMoves"].as_array().unwrap().len(), 0);
+            // Pool: no book move, line id and hash present.
+            let t = export_text(&pool_export_ctx(color, &line.nodes, 2));
+            let j: serde_json::Value = serde_json::from_str(json_block(&t).unwrap()).unwrap();
+            assert!(j.get("bookMoves").is_none());
+            assert_eq!(j["lineId"], line.id(color));
+            assert_eq!(j["moves"].as_array().unwrap().len(), 2);
+            assert_eq!(j["playerColor"], if color == Color::White { "white" } else { "black" });
+        }
+    }
 }

@@ -22,6 +22,7 @@ use leptos::task::spawn_local;
 use shakmaty::{Color, Role, Square};
 
 use crate::board::FONT;
+use crate::copy_view::CopyBoard;
 use crate::layout::{PAGE_MAX_WIDTH, SCREEN_PAD, SP2, SP3};
 use crate::game::{GameState, Outcome};
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
@@ -1371,6 +1372,10 @@ pub fn TrainerDrillScreen(
                     }
                 }}
             </div>
+            <CopyBoard ctx=move || {
+                let node = current_node.get_untracked();
+                crate::trainer::drill_export_ctx(color, node.as_ref().map(|n| n.id.as_str()))
+            } />
         </div>
     }
 }
@@ -1610,6 +1615,11 @@ pub fn TrainerStudyScreen(
                     "▶ Start Drill"
                 </button>
             </div>
+            <CopyBoard ctx=move || {
+                all_lines.with_value(|lines| {
+                    crate::trainer::study_export_ctx(color, &lines[active_line_idx.get_untracked()], step.get_untracked())
+                })
+            } />
         </div>
     }
 }

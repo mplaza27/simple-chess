@@ -111,8 +111,7 @@ pub fn ChessBoard(
     player_color: Color,
     /// The selected opening line, or `None` for free play.
     opening: Option<Opening>,
-    /// Opponent rating level (reserved for Explorer API use).
-    #[allow(unused)]
+    /// Opponent rating level (shown in the Copy board export).
     rating: u16,
     /// The opening pack being played, if known.
     group: Option<GroupKey>,
@@ -999,6 +998,22 @@ pub fn ChessBoard(
                 >
                     "← Setup"
                 </button>
+            </div>
+
+            // Copy board: bottom right of the buttons.
+            <div style="width:100%; max-width:min(90vw, 540px);">
+                <crate::copy_view::CopyBoard ctx=move || crate::export::ExportCtx {
+                    opening: opening_sv.with_value(|o| match o {
+                        Some(o) => o.name.clone(),
+                        None => "Free play".to_string(),
+                    }),
+                    line_id: opening_sv.with_value(|o| o.as_ref().map(|o| o.id())),
+                    drill_hash: None,
+                    player: player_color,
+                    opponent: crate::export::Opponent::Engine(rating),
+                    moves: move_history.get_untracked().iter().map(|m| format!("{}{}", m.from, m.to)).collect(),
+                    book_moves: None,
+                } />
             </div>
 
             // Why this move, then the collapsible family theory (opening mode only). Both sit

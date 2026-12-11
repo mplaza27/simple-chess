@@ -28,6 +28,7 @@ use crate::pool::{collection, clamp_size, line_of, Pool, PoolItem, RunResult, Si
 use crate::repertoire::RepertoireNode;
 use crate::setup::random_index;
 use crate::trainer::{click_matches_node, display_targets, display_to, normalize_castle_target};
+use crate::copy_view::CopyBoard;
 use crate::trainer_view::{
     btn_style, coords_to_sq, display_order, is_light_square, opponent_delay_ms, piece_glyph, ACCENT,
     BORDER, DARK_SQ, GRID_STYLE, HINT_FROM, HINT_TO, LAST_MOVE_FROM, LAST_MOVE_TO, LIGHT_SQ, MUTED,
@@ -598,6 +599,15 @@ pub fn PoolScreen(on_back: impl Fn() + 'static + Copy) -> impl IntoView {
                     {move || if pool.with(|p| p.is_finished()) { "See results ▶" } else { "Next line ▶" }}
                 </button>
             </div>
+            <CopyBoard ctx=move || {
+                let mut c = crate::trainer::pool_export_ctx(
+                    player.get_untracked(),
+                    &run_nodes.get_untracked(),
+                    pos.get_untracked(),
+                );
+                c.opening = format!("Random pool: {}", c.opening);
+                c
+            } />
         }
     };
 
