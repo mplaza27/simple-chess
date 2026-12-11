@@ -33,7 +33,7 @@ use crate::families::{
 use crate::openings::{fetch_playable_entries, Opening, OpeningEntry, parse_opening};
 use crate::trainer::load_progress;
 use crate::trainer_view::LearnHomeCards;
-use crate::tutorial_view::{TutorialCtl, HOW_IT_WORKS_LABEL};
+use crate::tutorial_view::{TutorialCtl, HOW_IT_WORKS_LABEL, HOW_IT_WORKS_LINES, START_TOUR_LABEL};
 
 #[cfg(target_arch = "wasm32")]
 use js_sys;
@@ -259,6 +259,8 @@ pub fn SetupScreen(
     };
     let rating      = RwSignal::new(1600u16);
     let custom_text = RwSignal::new(String::new());
+    let howto_open  = RwSignal::new(false);
+    let howto_ref   = NodeRef::<leptos::html::Button>::new();
     let progress    = RwSignal::new(load_progress());
 
     // ── Action handlers ─────────────────────────────────────────────────────
@@ -320,7 +322,14 @@ pub fn SetupScreen(
             // ── Title + "How it works" (the tour's first spotlight) ────────
             <div
                 data-tour="title"
-                style="display:flex; flex-direction:column; align-items:center; gap:12px;"
+                style="display:flex; flex-direction:column; align-items:center; gap:12px; width:100%;"
+                on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                    // Escape closes the panel and returns focus to the button.
+                    if ev.key() == "Escape" && howto_open.get_untracked() {
+                        howto_open.set(false);
+                        if let Some(b) = howto_ref.get_untracked() { let _ = b.focus(); }
+                    }
+                }
             >
                 <h1 style=format!("color:{ACCENT}; letter-spacing:0.15em; font-size:1.6rem; \
                                    text-transform:uppercase; margin:0; text-align:center;")>
@@ -333,10 +342,42 @@ pub fn SetupScreen(
                     type="button"
                     class="sc-howto"
                     data-tour="how-it-works"
-                    on:click=move |_| state.tour.start()
+                    node_ref=howto_ref
+                    aria-expanded=move || if howto_open.get() { "true" } else { "false" }
+                    aria-controls="sc-howto-panel"
+                    on:click=move |_| howto_open.update(|o| *o = !*o)
                 >
                     {HOW_IT_WORKS_LABEL}
                 </button>
+                // The tutorial is an option here: a summary plus a button that starts the tour.
+                <div
+                    id="sc-howto-panel"
+                    role="region"
+                    aria-label="How it works"
+                    data-testid="howto-panel"
+                    hidden=move || !howto_open.get()
+                    style=move || format!(
+                        "display:{}; flex-direction:column; gap:12px; box-sizing:border-box; \
+                         width:100%; max-width:30rem; padding:12px 16px; \
+                         border:1px solid {BORDER}; font-size:0.9rem; line-height:1.4;",
+                        if howto_open.get() { "flex" } else { "none" }
+                    )
+                >
+                    <ul style="margin:0; padding-left:1.2rem;">
+                        {HOW_IT_WORKS_LINES.iter().map(|l| view! { <li>{*l}</li> }).collect_view()}
+                    </ul>
+                    <button
+                        type="button"
+                        class="sc-howto"
+                        data-testid="start-tour"
+                        on:click=move |_| {
+                            howto_open.set(false);
+                            state.tour.start();
+                        }
+                    >
+                        {START_TOUR_LABEL}
+                    </button>
+                </div>
             </div>
 
             // ── Opening data status (loading / failed) ──────────────────────

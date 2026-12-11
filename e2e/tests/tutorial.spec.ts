@@ -1,18 +1,24 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { TUTORIAL_KEY } from './helpers';
 
-// The guided tour (src/tutorial_view.rs): a plain Back / Next click-through. Every other spec
-// seeds the "seen" flag in the fixture; these tests need the first-visit behaviour, so they opt out.
-test.use({ tutorialSeen: false });
+// The guided tour (src/tutorial_view.rs): a plain Back / Next click-through. It never starts by
+// itself: it is opened with "How it works" -> "Start the guided tour".
 
 /** Step ids in order (STEPS in tutorial_view.rs). */
 const STEP_IDS = ['purpose', 'openings', 'request', 'learn', 'progress', 'ready'];
 
-/** Opens the app without waiting for the opening data (the tour does not need it). */
-async function open(page: Page): Promise<void> {
+/** Loads the app without waiting for the opening data and without starting the tour. */
+async function load(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
+}
+
+/** Loads the app and starts the tour through How it works -> Start the guided tour. */
+async function open(page: Page): Promise<void> {
+  await load(page);
+  await page.getByRole('button', { name: /How it works/ }).click();
+  await page.getByRole('button', { name: 'Start the guided tour' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 }
 
 const card = (page: Page) => page.getByRole('dialog');
@@ -33,10 +39,6 @@ async function goToStep(page: Page, id: string): Promise<void> {
     if (stepId === id) return;
     await nextBtn(page).click();
   }
-}
-
-async function seenValue(page: Page): Promise<string | null> {
-  return page.evaluate((k) => localStorage.getItem(k), TUTORIAL_KEY);
 }
 
 /** The outline must surround the target: its centre lies inside the ring box. */
@@ -85,33 +87,57 @@ function sentenceCount(text: string): number {
 // ── First visit and re-opening ───────────────────────────────────────────────
 
 test.describe('Start and close', () => {
-  test('starts by itself on the first visit, at step 1, with a plain card', async ({ page }) => {
-    await open(page);
-    await expect(card(page)).toBeVisible();
+  test('a fresh visit shows no overlay and the page is interactive', async ({ page }) => {
+    await load(page);
+    await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
+    await expect(card(page)).toHaveCount(0);
+    await expect(ring(page)).toHaveCount(0);
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    // Interactive: a pack can be selected.
+    await page.getByRole('button', { name: /Queen's Gambit/ }).first().click();
+    await expect(page.getByRole('button', { name: /Queen's Gambit/ }).first()).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('How it works opens a panel with a summary and the start button; Escape closes it', async ({ page }) => {
+    await load(page);
+    const panel = page.getByTestId('howto-panel');
+    await expect(howItWorks(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel).toBeHidden();
+    await howItWorks(page).click();
+    await expect(howItWorks(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('listitem')).toHaveCount(3);
+    const start = panel.getByRole('button', { name: 'Start the guided tour' });
+    expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(howItWorks(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(howItWorks(page)).toBeFocused();
+    // Keyboard: Enter opens it again, and the button starts the tour.
+    await page.keyboard.press('Enter');
+    await expect(panel).toBeVisible();
+    await start.click();
+    await expect(panel).toBeHidden();
     await expectStep(page, 'purpose');
     await expect(card(page)).toContainText('Step 1 of 6');
-    await expect(card(page).getByRole('heading', { name: 'Welcome to Simple Chess' })).toBeVisible();
-    // Only Back, Next and Skip: three buttons, Back disabled on the first step.
     await expect(card(page).getByRole('button')).toHaveCount(3);
     await expect(backBtn(page)).toBeDisabled();
     await expect(nextBtn(page)).toBeFocused();
   });
 
-  test('does not start again once it was seen', async ({ page }) => {
-    await page.addInitScript((k) => localStorage.setItem(k, '1'), TUTORIAL_KEY);
+  test('a reload does not start it either', async ({ page }) => {
     await open(page);
+    await skipBtn(page).click();
+    await page.reload();
+    await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor();
     await expect(card(page)).toHaveCount(0);
   });
 
-  test('Skip closes it, remembers it, and a reload stays quiet', async ({ page }) => {
+  test('Skip closes it', async ({ page }) => {
     await open(page);
     await skipBtn(page).click();
     await expect(card(page)).toHaveCount(0);
     await expect(ring(page)).toHaveCount(0);
-    expect(await seenValue(page)).toBeTruthy();
-    await page.reload();
-    await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor();
-    await expect(card(page)).toHaveCount(0);
   });
 
   test('Escape closes it and focus goes back to "How it works"', async ({ page }) => {
@@ -119,15 +145,15 @@ test.describe('Start and close', () => {
     await expect(card(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(card(page)).toHaveCount(0);
-    expect(await seenValue(page)).toBeTruthy();
     await expect(howItWorks(page)).toBeFocused();
   });
 
-  test('"How it works" re-opens it from step 1 after it was seen', async ({ page }) => {
+  test('it can be started again from step 1 after it was closed', async ({ page }) => {
     await open(page);
     await skipBtn(page).click();
     await expect(card(page)).toHaveCount(0);
     await howItWorks(page).click();
+    await page.getByRole('button', { name: 'Start the guided tour' }).click();
     await expect(card(page)).toBeVisible();
     await expectStep(page, 'purpose');
   });
@@ -147,7 +173,6 @@ test.describe('Next and Back', () => {
     await expect(nextBtn(page)).toHaveCount(0);
     await doneBtn(page).click();
     await expect(card(page)).toHaveCount(0);
-    expect(await seenValue(page)).toBeTruthy();
     await expect(howItWorks(page)).toBeFocused();
   });
 
@@ -215,13 +240,14 @@ test.describe('Next and Back', () => {
 
 test.describe('Page is inert while the tour is open', () => {
   test('inert is absent (not "false") when the tour is not open', async ({ page }) => {
-    await page.addInitScript((k) => localStorage.setItem(k, '1'), TUTORIAL_KEY);
-    await open(page);
+    await load(page);
     await expect(card(page)).toHaveCount(0);
     expect(await page.evaluate(() => document.querySelectorAll('[inert]').length)).toBe(0);
     expect(await page.evaluate(() => document.querySelector('[inert]'))).toBeNull();
     // Opening and closing the tour must leave no inert attribute behind either.
     await howItWorks(page).click();
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Start the guided tour' }).click();
     await expect(page.locator('[inert]')).toHaveCount(1);
     await skipBtn(page).click();
     await expect(page.locator('[inert]')).toHaveCount(0);
@@ -400,9 +426,14 @@ for (const vp of PHONES) {
     test.use({ viewport: { width: vp.width, height: vp.height }, hasTouch: true, isMobile: true });
 
     test('every step: card inside the viewport, buttons >= 44px, no sideways scroll, target top visible', async ({ page }) => {
-      await page.goto('/');
-      await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
+      await load(page);
       await page.locator('[data-loaded="true"]').waitFor({ state: 'attached' });
+      // The panel itself must fit and have 44px targets on a phone.
+      await howItWorks(page).click();
+      const pb = (await page.getByTestId('howto-panel').boundingBox())!;
+      expect(pb.x).toBeGreaterThanOrEqual(0);
+      expect(pb.x + pb.width).toBeLessThanOrEqual(vp.width);
+      await page.getByRole('button', { name: 'Start the guided tour' }).click();
       for (let i = 0; i < STEP_IDS.length; i++) {
         await expectStep(page, STEP_IDS[i]);
         // Let the measure loop scroll the target into view and the ring settle.

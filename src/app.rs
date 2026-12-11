@@ -29,7 +29,7 @@ use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::setup::{random_index, SetupScreen};
 use crate::trainer::DrillMode;
 use crate::trainer_view::{TrainerDrillScreen, TrainerStudyScreen};
-use crate::tutorial_view::{tutorial_seen, TutorialCtl, TutorialOverlay};
+use crate::tutorial_view::{TutorialCtl, TutorialOverlay};
 
 /// The phases the app can be in.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,12 +68,7 @@ pub fn App() -> impl IntoView {
     let tour = TutorialCtl::new();
     provide_context(tour);
 
-    // First visit: start the tour (a stored "seen" value, or unavailable storage, skips it).
-    Effect::new(move |_| {
-        if !tutorial_seen() {
-            tour.start();
-        }
-    });
+    // The tour never starts by itself: it is an option under "How it works" (setup.rs).
 
     // ── Phase-switching callbacks ──────────────────────────────────────────
 

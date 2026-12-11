@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { gotoSetup, waitForGameScreen, readBookMove, playMove, seedTutorialSeen } from '../tests/helpers';
+import { gotoSetup, waitForGameScreen, readBookMove, playMove } from '../tests/helpers';
 import * as fs from 'fs';
 
 const OUT = process.env.OUT || '../.agents/shots/after';
@@ -31,7 +31,6 @@ for (const size of SIZES) {
     });
 
     test('drill, study, pool, progress', async ({ page }) => {
-      await seedTutorialSeen(page);
       await gotoSetup(page);
       const learn = page.getByRole('region', { name: 'Repertoire Trainer' });
       await learn.getByRole('button', { name: '▶ Continue Drill' }).first().click();
@@ -53,7 +52,6 @@ for (const size of SIZES) {
     });
 
     test('free play game and end state', async ({ page }) => {
-      await seedTutorialSeen(page);
       await gotoSetup(page);
       await page.getByText('★ Queen\'s Gambit').first().click();
       await page.getByRole('button', { name: '▶ Start Opening' }).click();
