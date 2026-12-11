@@ -422,7 +422,7 @@ test.describe('Curated search', () => {
 
 test.describe('Opening data load failure', () => {
   test('shows an alert, never the loaded marker, and Start explains itself', async ({ page }) => {
-    await page.route('**/openings/*.tsv', route => route.abort());
+    await page.route('**/lines/lines.tsv', route => route.abort());
     await page.goto('/');
     await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
 
@@ -598,7 +598,7 @@ test.describe('Phone layout (375px)', () => {
   });
 
   test('a Tab-focused control is never hidden behind the sticky bar (error state)', async ({ page }) => {
-    await page.route('**/openings/*.tsv', route => route.abort());
+    await page.route('**/lines/lines.tsv', route => route.abort());
     await page.goto('/');
     await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
     await selectPack(page, PACKS[0]);
@@ -618,7 +618,7 @@ test.describe('Small phone layout (320x568)', () => {
   });
 
   test('a Tab-focused control is never hidden behind the sticky bar (error state)', async ({ page }) => {
-    await page.route('**/openings/*.tsv', route => route.abort());
+    await page.route('**/lines/lines.tsv', route => route.abort());
     await page.goto('/');
     await page.getByRole('heading', { name: '♟ Simple Chess ♟' }).waitFor({ state: 'visible' });
     await selectPack(page, PACKS.find(p => p.name === "King's Indian Defense")!);

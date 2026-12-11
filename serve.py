@@ -16,7 +16,7 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 DIST = os.path.join(os.path.dirname(__file__), "dist")
 
 COMPRESSIBLE = {
-    ".wasm", ".js", ".html", ".css", ".json", ".svg", ".txt"
+    ".wasm", ".js", ".html", ".css", ".json", ".svg", ".txt", ".tsv"
 }
 
 class GzipHandler(SimpleHTTPRequestHandler):

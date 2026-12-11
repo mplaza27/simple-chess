@@ -1,12 +1,14 @@
-//! Builds `assets/openings/excluded.tsv` and `.agents/eval-report.md` from Stockfish evaluations.
+//! Flips `is_hidden` / `hidden_reason` in `assets/lines/lines.tsv` and writes `.agents/eval-report.md`.
 //!
-//!     python3 scripts/eval_positions.py .agents/tmp/lines_uci.tsv scripts/out/eval.csv --depth 16
+//!     python3 scripts/eval_positions.py --lines assets/lines/lines.tsv --depth 16   # fills eval_cp
 //!     cargo run --example build_excluded -- --e3-positions > .agents/tmp/e3_in.tsv
-//!     python3 scripts/eval_positions.py .agents/tmp/e3_in.tsv scripts/out/eval_e3.csv --depth 16
+//!     python3 scripts/eval_positions.py .agents/tmp/e3_in.tsv .agents/tmp/eval_e3.csv --depth 16
 //!     cargo run --example build_excluded -- --write
 //!
-//! Inputs: the five TSVs, `scripts/out/eval.csv` (`<ID> end` / `<ID> prev`, centipawns from
-//! White's view, see `examples/dump_uci.rs`) and `scripts/out/eval_e3.csv`.
+//! Inputs: `lines.tsv` (dataset rows with `eval_cp`, centipawns from White's view at the end
+//! position) and the scratch file `.agents/tmp/eval_e3.csv` (E3 evidence, not committed: rerun the
+//! two commands above to make it). `--write` decides every dataset row from scratch and rewrites
+//! the hiding columns only; Learn rows and every other column stay as they are.
 //!
 //! Thresholds (all in centipawns, from the view of the side that plays the line):
 //!   E1 unsound   pack line: the pack's learner is worse than -150 after the line.
@@ -20,13 +22,13 @@
 //!                where Learn has a learner move and the line plays another one, the position
 //!                after Learn's move is better for the learner by more than 50 cp.
 //!   E4 too short  2 plies or fewer, unless the entry is a pack root (exact pack name).
-//! Lines that belong to Learn (`excluded::learn_related`) are never excluded.
+//! Lines that belong to Learn (`lines::learn_related`) are never excluded.
 
 use shakmaty::san::San;
 use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, Color, Position};
-use simple_chess::excluded::learn_related;
 use simple_chess::families::{entry_in_group, family_for_group, GroupKey};
+use simple_chess::lines::{learn_related, parse_lines, to_tsv, Source};
 use simple_chess::openings::OpeningEntry;
 use simple_chess::repertoire::repertoire_for_color;
 use simple_chess::repertoire_extra::pos_key;
@@ -34,6 +36,7 @@ use simple_chess::trainer::extract_lines;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
+const TABLE: &str = "assets/lines/lines.tsv";
 const E1_PACK: i32 = -150;
 const E1_OTHER: i32 = 300;
 const E2_POOR_PACK: i32 = -50;
@@ -48,7 +51,6 @@ struct Line {
     key: String,
     pack: Option<GroupKey>,
     end: Option<i32>,
-    prev: Option<i32>,
 }
 
 fn load_csv(path: &str) -> HashMap<String, i32> {
@@ -70,33 +72,22 @@ fn player_view(cp: i32, c: Color) -> i32 {
 fn main() {
     let write = std::env::args().any(|a| a == "--write");
     let emit_e3 = std::env::args().any(|a| a == "--e3-positions");
-    let eval = load_csv("scripts/out/eval.csv");
-    let eval_e3 = load_csv("scripts/out/eval_e3.csv");
+    let eval_e3 = load_csv(".agents/tmp/eval_e3.csv");
+    let mut table = parse_lines(&std::fs::read_to_string(TABLE).expect("assets/lines/lines.tsv"));
 
     let mut lines: Vec<Line> = Vec::new();
-    for f in ["a", "b", "c", "d", "e"] {
-        let tsv = std::fs::read_to_string(format!("assets/openings/{f}.tsv")).unwrap();
-        for (i, l) in tsv.lines().skip(1).enumerate() {
-            let mut p = l.splitn(3, '\t');
-            let (Some(eco), Some(name), Some(pgn)) = (p.next(), p.next(), p.next()) else { continue };
-            let e = OpeningEntry { eco: eco.into(), name: name.into(), pgn: pgn.into(), row: i + 1 };
-            let mut pos = Chess::default();
-            let (mut sans, mut ucis) = (Vec::new(), Vec::new());
-            for t in pgn.split_whitespace().filter(|t| !t.ends_with('.')) {
-                let m = San::from_ascii(t.as_bytes()).unwrap().to_move(&pos).unwrap();
-                ucis.push(UciMove::from_move(m.clone(), CastlingMode::Standard).to_string());
-                sans.push(t.to_string());
-                pos.play_unchecked(m);
-            }
-            let pack = GroupKey::ALL.iter().copied().find(|&k| entry_in_group(k, &e));
-            let id = e.id();
-            lines.push(Line {
-                key: pos_key(&pos),
-                end: eval.get(&format!("{id} end")).copied(),
-                prev: eval.get(&format!("{id} prev")).copied(),
-                e, sans, ucis, pack,
-            });
+    for r in table.iter().filter(|r| r.source == Source::Dataset) {
+        let e = r.entry().expect("dataset row");
+        let mut pos = Chess::default();
+        let (mut sans, mut ucis) = (Vec::new(), Vec::new());
+        for t in e.pgn.split_whitespace().filter(|t| !t.ends_with('.')) {
+            let m = San::from_ascii(t.as_bytes()).unwrap().to_move(&pos).unwrap();
+            ucis.push(UciMove::from_move(m.clone(), CastlingMode::Standard).to_string());
+            sans.push(t.to_string());
+            pos.play_unchecked(m);
         }
+        let pack = r.pack;
+        lines.push(Line { key: pos_key(&pos), end: r.eval_cp, e, sans, ucis, pack });
     }
     let entries: Vec<OpeningEntry> = lines.iter().map(|l| l.e.clone()).collect();
     let protected = learn_related(&entries);
@@ -159,6 +150,14 @@ fn main() {
     if !write {
         eprintln!("usage: build_excluded -- --e3-positions | --write");
         std::process::exit(2);
+    }
+    if !cands.is_empty() && cands.iter().any(|c| !eval_e3.contains_key(&c.line_id) || !eval_e3.contains_key(&c.learn_id)) {
+        eprintln!("E3 evidence missing: run --e3-positions and eval_positions.py into .agents/tmp/eval_e3.csv first");
+        std::process::exit(1);
+    }
+    if lines.iter().any(|l| l.end.is_none()) {
+        eprintln!("some dataset rows have no eval_cp: run scripts/eval_positions.py --lines first");
+        std::process::exit(1);
     }
 
     // ── Decide ───────────────────────────────────────────────────────────────────────────────
@@ -224,19 +223,20 @@ fn main() {
         }
     }
 
-    // ── Write excluded.tsv ───────────────────────────────────────────────────────────────────
-    let mut tsv = String::from("eco\trow\treason\n");
-    let mut sorted: Vec<_> = reason.iter().collect();
-    sorted.sort_by_key(|(i, _)| (lines[**i].e.eco.clone(), lines[**i].e.row));
-    for (i, (code, _)) in &sorted {
-        writeln!(tsv, "{}\t{}\t{}", lines[**i].e.eco, lines[**i].e.row, code).unwrap();
+    // ── Write the hiding columns of lines.tsv ───────────────────────────────────────────────
+    let by_id: HashMap<String, &'static str> =
+        reason.iter().map(|(&i, (c, _))| (lines[i].e.id(), *c)).collect();
+    for r in table.iter_mut().filter(|r| r.source == Source::Dataset) {
+        let code = by_id.get(&r.id).copied().unwrap_or("");
+        r.is_hidden = !code.is_empty();
+        r.hidden_reason = code.to_string();
     }
-    std::fs::write("assets/openings/excluded.tsv", &tsv).unwrap();
+    std::fs::write(TABLE, to_tsv(&table)).unwrap();
 
     // ── Report ───────────────────────────────────────────────────────────────────────────────
     let mut r = String::new();
     writeln!(r, "# Free-play evaluation report\n").unwrap();
-    writeln!(r, "Generated by `cargo run --example build_excluded -- --write` from `scripts/out/eval.csv` (Stockfish, depth 16, centipawns from White's view).\n").unwrap();
+    writeln!(r, "Generated by `cargo run --example build_excluded -- --write` from the `eval_cp` column of `assets/lines/lines.tsv` (Stockfish, depth 16, centipawns from White's view).\n").unwrap();
     writeln!(r, "## Thresholds\n").unwrap();
     writeln!(r, "| Code | Rule |\n|---|---|").unwrap();
     writeln!(r, "| E1 unsound | pack line: the learner is below {E1_PACK} cp after the line; non-pack line: one side beyond {E1_OTHER} cp |").unwrap();
@@ -263,7 +263,7 @@ fn main() {
     let outside: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].pack.is_none()).collect();
     let ex_out = outside.iter().filter(|i| reason.contains_key(i)).count();
     writeln!(r, "| (no pack: never offered today) | {} | {} | {} | | | | |", outside.len(), ex_out, outside.len() - ex_out).unwrap();
-    writeln!(r, "\nPaste into `EXPECTED_PACK_COUNTS` (src/excluded.rs): `{}`\n", per_pack_rows.join(", ")).unwrap();
+    writeln!(r, "\nPaste into `EXPECTED_PACK_COUNTS` (src/lines.rs): `{}`\n", per_pack_rows.join(", ")).unwrap();
     // E3: every candidate with its evidence, excluded or not.
     writeln!(r, "## E3 candidates (first deviation from a Learn learner move)\n").unwrap();
     writeln!(r, "{} lines deviate; a line is excluded only when Learn's move is better for the learner by more than {E3_DELTA} cp.\n", cands.len()).unwrap();
@@ -280,7 +280,7 @@ fn main() {
     }
     writeln!(r).unwrap();
     // 20 samples: pack lines first, spread over the reasons.
-    writeln!(r, "## 20 sample excluded lines\n\n| ID | Name | Reason | Eval end / 2 plies earlier (cp, White view) | Detail |\n|---|---|---|---|---|").unwrap();
+    writeln!(r, "## 20 sample excluded lines\n\n| ID | Name | Reason | Eval end (cp, White view) | Detail |\n|---|---|---|---|---|").unwrap();
     let mut samples: Vec<usize> = Vec::new();
     for code in ["E1", "E2", "E3", "E4"] {
         let mut of_code: Vec<usize> = reason.iter().filter(|(_, (c, _))| *c == code).map(|(i, _)| *i).collect();
@@ -291,7 +291,7 @@ fn main() {
     for i in samples {
         let l = &lines[i];
         let (c, d) = &reason[&i];
-        writeln!(r, "| {} | {} | {c} | {} / {} | {} |", l.e.id(), l.e.name, l.end.map_or("?".into(), |v| format!("{v:+}")), l.prev.map_or("?".into(), |v| format!("{v:+}")), d).unwrap();
+        writeln!(r, "| {} | {} | {c} | {} | {} |", l.e.id(), l.e.name, l.end.map_or("?".into(), |v| format!("{v:+}")), d).unwrap();
     }
     std::fs::write(".agents/eval-report.md", &r).unwrap();
     println!("{r}");

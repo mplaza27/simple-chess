@@ -336,24 +336,9 @@ mod tests {
     use shakmaty::Color;
     use std::collections::HashSet;
 
-    /// Every dataset entry, parsed like `openings::parse_tsv`.
+    /// Every dataset entry (hidden ones included).
     fn entries() -> Vec<OpeningEntry> {
-        let mut out = Vec::new();
-        for tsv in [
-            include_str!("../assets/openings/a.tsv"),
-            include_str!("../assets/openings/b.tsv"),
-            include_str!("../assets/openings/c.tsv"),
-            include_str!("../assets/openings/d.tsv"),
-            include_str!("../assets/openings/e.tsv"),
-        ] {
-            for (i, line) in tsv.lines().skip(1).enumerate() {
-                let mut p = line.splitn(3, '\t');
-                if let (Some(eco), Some(name), Some(pgn)) = (p.next(), p.next(), p.next()) {
-                    out.push(OpeningEntry { row: i + 1, eco: eco.into(), name: name.into(), pgn: pgn.into() });
-                }
-            }
-        }
-        out
+        crate::lines::embedded_entries()
     }
 
     fn sans(pgn: &str) -> Vec<&str> {

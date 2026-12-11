@@ -21,16 +21,7 @@ fn sans(pgn: &str) -> Vec<String> {
 }
 
 fn main() {
-    let mut entries = Vec::new();
-    for f in ["a", "b", "c", "d", "e"] {
-        let tsv = std::fs::read_to_string(format!("assets/openings/{f}.tsv")).unwrap();
-        for (i, line) in tsv.lines().skip(1).enumerate() {
-            let mut p = line.splitn(3, '\t');
-            if let (Some(eco), Some(name), Some(pgn)) = (p.next(), p.next(), p.next()) {
-                entries.push(OpeningEntry { eco: eco.into(), name: name.into(), pgn: pgn.into(), row: i + 1 });
-            }
-        }
-    }
+    let entries = simple_chess::lines::embedded_entries();
     // Learn positions per colour: position key -> line IDs passing through it; plus prefix set.
     let mut learn_pos: HashMap<Color, HashMap<String, BTreeSet<String>>> = HashMap::new();
     let mut learn_paths: HashMap<Color, HashSet<Vec<String>>> = HashMap::new();

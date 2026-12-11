@@ -96,6 +96,15 @@ simple-chess/
 
 ---
 
+## Lines table
+
+Every opening line lives in ONE file, `assets/lines/lines.tsv` (one row per line, header row,
+tab separated, append-only): the 105 Learn lines (`W01`..`B63`) and the 3,641 free-play lines
+(`D35 #0412`). Its columns include `is_hidden` (`0`/`1`, with a `hidden_reason`) and `eval_cp`
+(Stockfish), so hiding a line means flipping a flag, never deleting a row. The columns are
+explained in `assets/lines/README.md`. Check it with `cargo run --example build_lines -- --check`
+(the same check runs in `cargo test`).
+
 ## Key Rust Concepts in This Project
 
 ### Ownership & Borrowing

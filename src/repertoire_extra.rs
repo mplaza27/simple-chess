@@ -121,7 +121,7 @@ mod tests {
     use crate::trainer::extract_lines;
 
     /// All 105 lines: id, drill hash, moves. For W01..W17 and B01..B26 the hash is the owner's
-    /// (`temp_expanded_v2.csv`, identical to the shipped one). The owner's file lists a different
+    /// (identical to the shipped one). The owner's file lists a different
     /// hash for each of the 62 new lines that the pinned algorithm cannot reproduce, so those rows
     /// pin the hash the algorithm gives (see HANDOFF.md, decision 1). NEVER change a row.
     const LINES: &[(&str, &str, &str)] = &[
@@ -231,6 +231,16 @@ mod tests {
         ("B62", "4QMHP", "1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6 8.Be3 Re8 9.d5 Nd4"),
         ("B63", "3FBQG", "1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6 8.d5 Ne7 9.b4 Nh5"),
     ];
+
+    /// The Learn rows of `assets/lines/lines.tsv` carry exactly the pinned ids and hashes.
+    #[test]
+    fn test_lines_table_matches_the_pinned_hashes() {
+        let table = crate::lines::embedded_lines();
+        for (id, hash, _) in LINES {
+            let row = table.iter().find(|l| l.id == *id).unwrap_or_else(|| panic!("{id} missing from lines.tsv"));
+            assert_eq!(row.hash, format!("#{hash}"), "{id}");
+        }
+    }
 
     #[test]
     fn test_expanded_set_is_exactly_the_owners_105_lines() {

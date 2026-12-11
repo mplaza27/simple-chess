@@ -33,6 +33,26 @@ impl GroupKey {
             GroupKey::KingsIndian => "P4",
         }
     }
+
+    /// Value of the `pack` column in `assets/lines/lines.tsv`. Never rename: it is stored data.
+    pub fn slug(self) -> &'static str {
+        match self {
+            GroupKey::QueensGambit => "queens-gambit",
+            GroupKey::ModernDefense => "modern",
+            GroupKey::PircDefense => "pirc",
+            GroupKey::KingsIndian => "kings-indian",
+        }
+    }
+
+    /// Inverse of [`GroupKey::slug`].
+    pub fn from_slug(slug: &str) -> Option<GroupKey> {
+        GroupKey::ALL.iter().copied().find(|k| k.slug() == slug)
+    }
+
+    /// The pack a dataset line belongs to, from its name (first match in display order).
+    pub fn of_entry(e: &OpeningEntry) -> Option<GroupKey> {
+        GroupKey::ALL.iter().copied().find(|&k| entry_in_group(k, e))
+    }
 }
 
 /// What the player faces: the top level of the setup-screen hierarchy.
@@ -263,17 +283,11 @@ mod tests {
     /// is not satisfied by "Semi-Classical Variation".
     #[test]
     fn test_covers_match_dataset() {
-        let names: Vec<&str> = [
-            include_str!("../assets/openings/a.tsv"),
-            include_str!("../assets/openings/b.tsv"),
-            include_str!("../assets/openings/c.tsv"),
-            include_str!("../assets/openings/d.tsv"),
-            include_str!("../assets/openings/e.tsv"),
-        ]
-        .iter()
-        .flat_map(|tsv| tsv.lines().skip(1))
-        .filter_map(|line| line.split('\t').nth(1))
-        .collect();
+        let lines = crate::lines::embedded_lines();
+        let names: Vec<&str> = lines.iter()
+            .filter(|l| l.source == crate::lines::Source::Dataset)
+            .map(|l| l.name.as_str())
+            .collect();
 
         for family in families() {
             assert!(!family.covers.is_empty(), "{:?} has no covers", family.key);

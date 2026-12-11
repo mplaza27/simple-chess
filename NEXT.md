@@ -14,7 +14,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
 3. **Skim the source** in dependency order:
    - `src/game.rs` — pure chess logic (shakmaty wrapper, no UI imports)
    - `src/explorer.rs` — Lichess Explorer API client + 3-tier cache
-   - `src/openings.rs` — async TSV fetch + PGN-to-moves parsing
+   - `src/openings.rs` — OpeningEntry view + PGN-to-moves parsing (`lines.rs` loads the table)
    - `src/board.rs` — game board Leptos component
    - `src/setup.rs` — setup screen: Learn trainer, then the "Free practice" section ("Your priorities" cards, collapsible sections per `Category`, request system UI; structure in `CLAUDE.md`)
    - `src/app.rs` — root component, phase management (Setup <-> Game)
@@ -63,7 +63,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
 
 ## Key Architecture Notes
 
-- **TSV loading still required**: `LocalResource::new(fetch_playable_entries)` (all lines minus `excluded.tsv`) populates
+- **Lines loading still required**: `LocalResource::new(fetch_playable_entries)` (every visible dataset line of `lines.tsv`) populates
   `all_entries_sv` which `start_opening()` uses to pick random variation from any
   opening pack (QG, MD, Pirc, KID). The visible list was removed but
   data loading stays.
