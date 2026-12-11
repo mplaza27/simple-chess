@@ -28,6 +28,6 @@ fn main() {
         for root in &repertoire_for_color(color).roots {
             walk(root, &mut Vec::new(), color, id, &mut stats);
         }
-        println!("# {id}: {} repertoire nodes, {} annotated by theory, {} identical", stats.0, stats.1, stats.2);
+        println!("# {id}: {} repertoire nodes, {} annotated by theory, {} identical, {} differing (must be 0)", stats.0, stats.1, stats.2, stats.1 - stats.2);
     }
 }

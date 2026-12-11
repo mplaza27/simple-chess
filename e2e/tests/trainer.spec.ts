@@ -125,6 +125,9 @@ test.describe('Repertoire Trainer (Learn Mode)', () => {
     const seed = JSON.stringify({
       nodes: {
         'w:d4': { streak: 2, total_attempts: 2, correct_attempts: 2, hint_count: 0, last_missed: false },
+        // One mastered move of a later level: the Queen's Gambit has ~150 moves now, so a single
+        // move is 0% (floor). With two mastered moves the overall percent shows 1%. The Level 1 bar stays 0.
+        'w:d4_Nf6_c4': { streak: 3, total_attempts: 3, correct_attempts: 3, hint_count: 0, last_missed: false },
       },
     });
     await page.addInitScript((val) => {

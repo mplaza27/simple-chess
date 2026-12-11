@@ -19,7 +19,7 @@ use shakmaty::{Color, File, Role, Square};
 
 use crate::game::GameState;
 use crate::repertoire::{
-    modern_defense_repertoire, queens_gambit_repertoire, repertoire_for_color, Repertoire, RepertoireNode,
+    line_id_for, modern_defense_repertoire, queens_gambit_repertoire, repertoire_for_color, Repertoire, RepertoireNode,
 };
 
 /// Visible note on the Learn home and in the docs: the repertoire has one reply per position.
@@ -346,12 +346,19 @@ pub fn queens_gambit_levels() -> Vec<Level> {
     let all_ids = rep.player_node_ids();
 
     // 1. QGD Core (1.d4, 2.c4, 3.Nc3, 4.cxd5, 5.Bg5)
+    // Side lines of the QGD (3...c5, 3...c6, 3...Be7) belong to Level 5, not to the core.
+    let side_qgd = |id: &str| {
+        id.starts_with("w:d4_d5_c4_e6_Nc3_c5")
+            || id.starts_with("w:d4_d5_c4_e6_Nc3_c6")
+            || id.starts_with("w:d4_d5_c4_e6_Nc3_Be7")
+    };
     let lvl1_ids = all_ids
         .iter()
         .filter(|id| {
             id == &"w:d4"
                 || id == &"w:d4_d5_c4"
                 || (id.starts_with("w:d4_d5_c4_e6")
+                    && !side_qgd(id)
                     && !id.contains("_Be7_e3"))
         })
         .cloned()
@@ -362,6 +369,7 @@ pub fn queens_gambit_levels() -> Vec<Level> {
         .iter()
         .filter(|id| {
             id.starts_with("w:d4_d5_c4_e6")
+                && !side_qgd(id)
                 && (id.contains("_Be7_e3")
                     || id.contains("_c6_Bd3")
                     || id.contains("_O-O_Qc2")
@@ -393,6 +401,8 @@ pub fn queens_gambit_levels() -> Vec<Level> {
                 || id.starts_with("w:d4_d5_c4_c5")
                 || id.starts_with("w:d4_d5_c4_Bf5")
                 || id.starts_with("w:d4_d5_c4_Nc6")
+                || id.starts_with("w:d4_d5_c4_Nf6")
+                || side_qgd(id)
         })
         .cloned()
         .collect();
@@ -400,13 +410,7 @@ pub fn queens_gambit_levels() -> Vec<Level> {
     // 6. Move 1 Deviations (Indian, Dutch, Benoni, Modern, 1...e6)
     let lvl6_ids = all_ids
         .iter()
-        .filter(|id| {
-            id.starts_with("w:d4_Nf6")
-                || id.starts_with("w:d4_f5")
-                || id.starts_with("w:d4_c5")
-                || id.starts_with("w:d4_g6")
-                || (id.starts_with("w:d4_e6") && !id.contains("_d5_c4_e6"))
-        })
+        .filter(|id| id.starts_with("w:d4_") && !id.starts_with("w:d4_d5"))
         .cloned()
         .collect();
 
@@ -438,13 +442,13 @@ pub fn queens_gambit_levels() -> Vec<Level> {
         Level {
             index: 4,
             title: "Level 5: Countergambits & Side Lines",
-            description: "Direct answers to the Albin Countergambit (2...e5), Symmetrical (2...c5), Baltic (2...Bf5), and Chigorin (2...Nc6).",
+            description: "Direct answers to the Albin Countergambit (2...e5), Symmetrical (2...c5), Baltic (2...Bf5), Chigorin (2...Nc6) and 2...Nf6, plus the QGD side lines 3...c5, 3...c6 and 3...Be7.",
             node_ids: lvl5_ids,
         },
         Level {
             index: 5,
             title: "Level 6: Move 1 Deviations",
-            description: "Standard Queen's Pawn setups against 1...Nf6 (Indian, including 3...Bb4+ and 3...b6), 1...f5 (Dutch), 1...c5 (Benoni), and 1...g6.",
+            description: "Queen's Pawn setups against every first reply except 1...d5: 1...Nf6 (Indian, Budapest, Grunfeld, Benko, King's Indian), 1...f5 and 1...e6 (Dutch), 1...c5 (Benoni), 1...g6, 1...e5 (Englund), 1...d6, 1...c6 and 1...b6.",
             node_ids: lvl6_ids,
         },
     ])
@@ -482,26 +486,15 @@ pub fn modern_defense_levels() -> Vec<Level> {
     // 3. 150 Attack & Alternatives vs 1.e4 (4.Be3 a6, 4.Bc4, 4.g3)
     let lvl3_ids = all_ids
         .iter()
-        .filter(|id| {
-            id.starts_with("w:e4_g6_d4_Bg7_Nc3_d6_Be3")
-                || id.starts_with("w:e4_g6_d4_Bg7_Nc3_d6_Bc4")
-                || id.starts_with("w:e4_g6_d4_Bg7_Nc3_d6_g3")
-        })
+        .filter(|id| id.starts_with("w:e4_g6_d4_Bg7_Nc3_d6_"))
         .cloned()
         .collect();
 
-    // 4. Positional White Setups vs 1.e4 (3.Nf3, 3.c4, 3.c3, 3.f4, 2.c4, 2.Nf3, 2.Bc4)
+    // 4. Everything else vs 1.e4: 3.Nf3, 3.c4, 3.c3, 3.f4, 3.e5, 3.d5, 3.h4, 3.Bc4 and the 2nd-move
+    //    deviations (2.c4, 2.Nf3, 2.Bc4, 2.Nc3, 2.f4, 2.h4, 2.c3, 2.d3). Levels 1-3 claim their nodes first.
     let lvl4_ids = all_ids
         .iter()
-        .filter(|id| {
-            id.starts_with("w:e4_g6_d4_Bg7_Nf3")
-                || id.starts_with("w:e4_g6_d4_Bg7_c4")
-                || id.starts_with("w:e4_g6_d4_Bg7_c3")
-                || id.starts_with("w:e4_g6_d4_Bg7_f4")
-                || (id.starts_with("w:e4_g6_c4") && !id.starts_with("w:e4_g6_d4"))
-                || (id.starts_with("w:e4_g6_Nf3") && !id.starts_with("w:e4_g6_d4"))
-                || (id.starts_with("w:e4_g6_Bc4") && !id.starts_with("w:e4_g6_d4"))
-        })
+        .filter(|id| id.starts_with("w:e4_g6"))
         .cloned()
         .collect();
 
@@ -515,7 +508,7 @@ pub fn modern_defense_levels() -> Vec<Level> {
     // 6. Modern vs 1.c4 and 1.Nf3
     let lvl6_ids = all_ids
         .iter()
-        .filter(|id| id.starts_with("w:c4_g6") || id.starts_with("w:Nf3_g6"))
+        .filter(|id| !id.starts_with("w:e4") && !id.starts_with("w:d4"))
         .cloned()
         .collect();
 
@@ -535,13 +528,13 @@ pub fn modern_defense_levels() -> Vec<Level> {
         Level {
             index: 2,
             title: "Level 3: 150 Attack & Aggressive Setups",
-            description: "Counter White's 4.Be3 150 Attack with ...a6 and ...b5 queenside storm; handle 4.Bc4 and 4.g3.",
+            description: "Counter White's 4.Be3 150 Attack with ...a6 and ...b5 queenside storm; handle 4.Bc4, 4.g3, 4.f3 (Samisch), 4.Bg5, 4.Bf4, 4.h4 and 4.e5.",
             node_ids: lvl3_ids,
         },
         Level {
             index: 3,
             title: "Level 4: Positional White Lines",
-            description: "Counterplay against 3.c4, solid c3 systems and 2nd move deviations: develop, castle, then strike with ...e5.",
+            description: "Counterplay against 3.c4, solid c3 systems, 3.e5, 3.d5, 3.h4 and 2nd move deviations (2.Nc3, 2.f4, 2.h4, 2.c3, 2.d3): develop, castle, then strike with ...e5.",
             node_ids: lvl4_ids,
         },
         Level {
@@ -552,8 +545,8 @@ pub fn modern_defense_levels() -> Vec<Level> {
         },
         Level {
             index: 5,
-            title: "Level 6: Flank Openings (1.c4 and 1.Nf3)",
-            description: "Universal Modern Defense setups against the English Opening (1.c4) and Réti Opening (1.Nf3).",
+            title: "Level 6: Flank Openings",
+            description: "Universal Modern Defense setups against the English (1.c4), Réti (1.Nf3), 1.b3, Bird (1.f4) and 1.g3.",
             node_ids: lvl6_ids,
         },
     ])
@@ -1064,17 +1057,22 @@ pub fn line_badge_text(ids: &[&str]) -> String {
 }
 
 /// Recursively extracts all linear variations from a repertoire tree.
+///
+/// A line is a root-to-leaf path. A path that stops at an inner node is ALSO a line when it has
+/// a fixed ID (`W12` stops at 6.Be2 while `W40` goes on with ...e5): the owner's list names it,
+/// so it stays a line (listed before the longer lines that extend it).
 pub fn extract_lines(rep: &Repertoire) -> Vec<RepertoireLine> {
     let mut lines = Vec::new();
     for root in &rep.roots {
         let mut current_path = Vec::new();
-        collect_lines_recursive(root, &mut current_path, &mut lines);
+        collect_lines_recursive(root, rep.color, &mut current_path, &mut lines);
     }
     lines
 }
 
 fn collect_lines_recursive(
     node: &RepertoireNode,
+    color: Color,
     current_path: &mut Vec<RepertoireNode>,
     lines: &mut Vec<RepertoireLine>,
 ) {
@@ -1084,8 +1082,12 @@ fn collect_lines_recursive(
             nodes: current_path.clone(),
         });
     } else {
+        let here = RepertoireLine { nodes: current_path.clone() };
+        if line_id_for(color, &here.title()).is_some() {
+            lines.push(here);
+        }
         for child in &node.children {
-            collect_lines_recursive(child, current_path, lines);
+            collect_lines_recursive(child, color, current_path, lines);
         }
     }
     current_path.pop();
@@ -1533,7 +1535,13 @@ mod tests {
             for line in extract_lines(&repertoire_for_color(color)) {
                 let leaf = line.nodes.last().unwrap();
                 assert_eq!(node_path_hash(color, &leaf.id), Some(line.hash(color)));
-                assert_eq!(settled_hash(color, Some(&leaf.id)), Some(line.hash(color)));
+                if leaf.children.is_empty() {
+                    assert_eq!(settled_hash(color, Some(&leaf.id)), Some(line.hash(color)));
+                } else {
+                    // A line that ends on an inner node (W12, W15, B15, B20) is not settled there:
+                    // longer lines still pass through the node.
+                    assert_eq!(settled_hash(color, Some(&leaf.id)), None);
+                }
             }
         }
         assert_eq!(settled_hash(Color::White, None), None);
@@ -1990,8 +1998,8 @@ mod drill_tests {
         // After 1.d4 d5 2.c4 the opponent's branches are the 2nd-move replies.
         let after_c4 = &rep.roots[0].children[0].children[0].children;
         assert!(after_c4.len() >= 5);
-        // Level 5 (index 4): countergambits Albin / Symmetrical / Baltic / Chigorin. It is only
-        // drillable once levels 1-4 are complete.
+        // Level 5 (index 4): countergambits Albin / Symmetrical / Baltic / Chigorin, 2...Nf6 and the
+        // QGD side lines (under 2...e6). It is only drillable once levels 1-4 are complete.
         let base = mastered_through(&levels, 4);
 
         // Nothing of level 5 mastered: every relevant branch is chosen for some roll; irrelevant
@@ -2002,10 +2010,10 @@ mod drill_tests {
             let i = choose_opponent_branch(after_c4, color, &levels, 4, &progress, roll).unwrap();
             seen.insert(after_c4[i].san);
         }
-        for san in ["e5", "c5", "Bf5", "Nc6"] {
+        for san in ["e5", "c5", "Bf5", "Nc6", "Nf6", "e6"] {
             assert!(seen.contains(san), "branch ...{san} starved");
         }
-        for san in ["e6", "dxc4", "c6"] {
+        for san in ["dxc4", "c6"] {
             assert!(!seen.contains(san), "irrelevant branch ...{san} chosen while level branches are open");
         }
 
@@ -2049,7 +2057,7 @@ mod drill_tests {
         for roll in 0..300u32 {
             let i = choose_opponent_branch(after_c4, color, &levels, 4, &all_done, roll).unwrap();
             assert!(
-                ["e5", "c5", "Bf5", "Nc6"].contains(&after_c4[i].san),
+                ["e5", "c5", "Bf5", "Nc6", "Nf6", "e6"].contains(&after_c4[i].san),
                 "chose {} at roll {roll}",
                 after_c4[i].san
             );

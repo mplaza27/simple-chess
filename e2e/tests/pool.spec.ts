@@ -106,6 +106,7 @@ test.describe('Random pool (whole lines)', () => {
     const status = page.getByRole('status').filter({ hasText: 'lines available' });
     await expect(status).toContainText(/This pool: \d+/);
     const available = Number((await status.textContent())!.match(/^(\d+) lines available/)![1]);
+    expect(available).toBe(42); // White: W01..W42
     await page.getByRole('button', { name: '▶ Start pool' }).click();
     await expect(page.getByTestId('pool-left')).toHaveText(`${available} lines left of ${available}`);
     // "All" fills in every available line.
@@ -115,6 +116,7 @@ test.describe('Random pool (whole lines)', () => {
     await page.getByRole('button', { name: 'All', exact: true }).click();
     const both = Number((await page.getByRole('status').filter({ hasText: 'lines available' }).textContent())!.match(/^(\d+) lines/)![1]);
     expect(both).toBeGreaterThan(available);
+    expect(both).toBe(105); // W01..W42 + B01..B63
     await expect(page.getByLabel('Pool size')).toHaveValue(String(both));
   });
 

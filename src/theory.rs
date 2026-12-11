@@ -214,7 +214,7 @@ static MODERN_THEORY: FamilyTheory = FamilyTheory {
         "Trade off Black's key g7 bishop with Be3 and Qd2 followed by Bh6.",
         "Restrict Black's pawn breaks (...c5/...e5) to keep Black cramped.",
     ],
-    typical_piece_placement: "The bishop sits on g7. Pawns go to g6, d6, and often a6/b5. Knights develop to f6 (the Learn repertoire plays ...Nf6 early and castles), and to d7, c6 or a6 when a setup calls for it. Black keeps ...c5 and ...e5 in reserve and delays them until the pieces are developed.",
+    typical_piece_placement: "The bishop sits on g7. Pawns go to g6, d6, and often a6/b5. Knights develop to f6 (the Learn repertoire plays ...Nf6 in most lines and always castles short), and to d7, e7, h6, c6 or a6 when a setup calls for it (as in the Learn lines against 2.Bf4 (1.d4), 2.Bc4 and the King's Indian Attack set-ups). Black keeps ...c5 and ...e5 in reserve and delays them until the pieces are developed.",
     common_mistakes: &[
         "Playing passively without ever executing a central pawn break, letting White slowly suffocate Black.",
         "Allowing White to trade dark-squared bishops with Bh6 and smash open the h-file with h4-h5.",
@@ -1994,42 +1994,66 @@ fn repertoire_color_for(family_id: &str) -> Option<Color> {
     }
 }
 
+/// Repertoire text of every node, keyed by (position before the move, SAN), so a transposition
+/// finds the same text as the repertoire's own move order.
 fn collect_repertoire_texts(
     node: &RepertoireNode,
     learner: Color,
-    path: &mut Vec<&'static str>,
-    out: &mut HashMap<Vec<&'static str>, &'static str>,
+    pos: &shakmaty::Chess,
+    out: &mut HashMap<(String, &'static str), &'static str>,
 ) {
-    path.push(node.san);
-    out.insert(path.clone(), if node.color == learner { node.because } else { node.what_trying });
+    use shakmaty::san::San;
+    use shakmaty::Position;
+    out.insert(
+        (crate::repertoire_extra::pos_key(pos), node.san),
+        if node.color == learner { node.because } else { node.what_trying },
+    );
+    let Some(m) = San::from_ascii(node.san.as_bytes()).ok().and_then(|s| s.to_move(pos).ok()) else { return };
+    let mut next = pos.clone();
+    next.play_unchecked(m);
     for child in &node.children {
-        collect_repertoire_texts(child, learner, path, out);
+        collect_repertoire_texts(child, learner, &next, out);
     }
-    path.pop();
 }
 
-/// `ANNOTATIONS` with the explanation of every position the repertoire also covers replaced by
-/// the repertoire's text. Alternatives stay with theory.
+/// `ANNOTATIONS` with the explanation of every position the repertoire also covers (in any move
+/// order) replaced by the repertoire's text. Alternatives stay with theory.
 fn merged_annotations() -> &'static [LineAnnotation] {
+    use shakmaty::san::San;
+    use shakmaty::Position;
     static MERGED: OnceLock<Vec<LineAnnotation>> = OnceLock::new();
     MERGED.get_or_init(|| {
-        let mut texts: HashMap<&'static str, HashMap<Vec<&'static str>, &'static str>> = HashMap::new();
+        let mut texts: HashMap<&'static str, HashMap<(String, &'static str), &'static str>> = HashMap::new();
         for id in ["queens-gambit", "modern"] {
             let color = repertoire_color_for(id).expect("mapped family");
             let mut map = HashMap::new();
             for root in &repertoire_for_color(color).roots {
-                collect_repertoire_texts(root, color, &mut Vec::new(), &mut map);
+                collect_repertoire_texts(root, color, &shakmaty::Chess::default(), &mut map);
             }
             texts.insert(id, map);
         }
         ANNOTATIONS
             .iter()
             .map(|item| {
-                let explanation = texts
-                    .get(item.family_id)
-                    .and_then(|m| m.get(item.moves))
-                    .copied()
-                    .unwrap_or(item.annotation.explanation);
+                let mut explanation = item.annotation.explanation;
+                if let (Some(map), Some((last, before))) = (texts.get(item.family_id), item.moves.split_last()) {
+                    let mut pos = shakmaty::Chess::default();
+                    let mut ok = true;
+                    for s in before {
+                        match San::from_ascii(s.as_bytes()).ok().and_then(|x| x.to_move(&pos).ok()) {
+                            Some(m) => pos.play_unchecked(m),
+                            None => {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if ok {
+                        if let Some(t) = map.get(&(crate::repertoire_extra::pos_key(&pos), *last)) {
+                            explanation = t;
+                        }
+                    }
+                }
                 LineAnnotation {
                     family_id: item.family_id,
                     moves: item.moves,
@@ -2038,6 +2062,45 @@ fn merged_annotations() -> &'static [LineAnnotation] {
             })
             .collect()
     })
+}
+
+/// The move the Learn repertoire plays for the learner at the position after `before` (SAN moves
+/// from the start), found by position so a transposition counts. `None` when `id` is not a Learn
+/// family, the line has left the Learn tree, or the learner is not on move.
+pub fn learn_move_at(id: &str, before: &[&str]) -> Option<&'static str> {
+    use shakmaty::san::San;
+    use shakmaty::{Chess, Position};
+    static MAPS: OnceLock<HashMap<&'static str, HashMap<String, &'static str>>> = OnceLock::new();
+    fn collect(node: &RepertoireNode, learner: Color, pos: &Chess, out: &mut HashMap<String, &'static str>) {
+        if node.color == learner {
+            out.entry(crate::repertoire_extra::pos_key(pos)).or_insert(node.san);
+        }
+        let Some(m) = San::from_ascii(node.san.as_bytes()).ok().and_then(|s| s.to_move(pos).ok()) else { return };
+        let mut next = pos.clone();
+        next.play_unchecked(m);
+        for c in &node.children {
+            collect(c, learner, &next, out);
+        }
+    }
+    let maps = MAPS.get_or_init(|| {
+        let mut all = HashMap::new();
+        for id in ["queens-gambit", "modern"] {
+            let color = repertoire_color_for(id).expect("mapped family");
+            let mut map = HashMap::new();
+            for root in &repertoire_for_color(color).roots {
+                collect(root, color, &Chess::default(), &mut map);
+            }
+            all.insert(id, map);
+        }
+        all
+    });
+    let map = maps.get(id)?;
+    let mut pos = Chess::default();
+    for s in before {
+        let m = San::from_ascii(s.as_bytes()).ok()?.to_move(&pos).ok()?;
+        pos.play_unchecked(m);
+    }
+    map.get(&crate::repertoire_extra::pos_key(&pos)).copied()
 }
 
 /// Returns move-by-move annotation for the exact sequence of SAN moves within the given family.
@@ -2148,6 +2211,44 @@ mod tests {
             }
             assert!(hits >= 15, "{id}: only {hits} shared positions, the overlap check lost its teeth");
         }
+    }
+
+    #[test]
+    fn test_annotations_agree_with_learn_across_move_orders() {
+        // Same position and move reached by another move order: the text must still be Learn's.
+        use crate::repertoire::repertoire_for_color;
+        use shakmaty::san::San;
+        use shakmaty::{Chess, Position};
+        fn collect(node: &RepertoireNode, learner: Color, pos: &Chess, out: &mut HashMap<(String, &'static str), &'static str>) {
+            let text = if node.color == learner { node.because } else { node.what_trying };
+            out.insert((crate::repertoire_extra::pos_key(pos), node.san), text);
+            let m = San::from_ascii(node.san.as_bytes()).unwrap().to_move(pos).unwrap();
+            let mut next = pos.clone();
+            next.play_unchecked(m);
+            for c in &node.children {
+                collect(c, learner, &next, out);
+            }
+        }
+        let mut checked = 0;
+        for (color, id) in [(Color::White, "queens-gambit"), (Color::Black, "modern")] {
+            let mut learn = HashMap::new();
+            for root in &repertoire_for_color(color).roots {
+                collect(root, color, &Chess::default(), &mut learn);
+            }
+            for item in ANNOTATIONS.iter().filter(|a| a.family_id == id) {
+                let (last, before) = item.moves.split_last().unwrap();
+                let mut pos = Chess::default();
+                for s in before {
+                    let m = San::from_ascii(s.as_bytes()).unwrap().to_move(&pos).unwrap();
+                    pos.play_unchecked(m);
+                }
+                if let Some(text) = learn.get(&(crate::repertoire_extra::pos_key(&pos), *last)) {
+                    checked += 1;
+                    assert_eq!(annotate(id, item.moves).unwrap().explanation, *text, "{id} {}", item.moves.join(" "));
+                }
+            }
+        }
+        assert!(checked >= 30, "only {checked} annotations overlap Learn");
     }
 
     #[test]

@@ -461,7 +461,7 @@ fn raw_queens_gambit() -> RawNode {
         op("e6", "Black prepares ...d5 or ...f5.", vec![
             pl("c4", "I establish my standard Queen's Gambit queenside space.", vec![
                 op("d5", "Black enters the Queen's Gambit Declined.", vec![
-                    pl("Nc3", "I develop with pressure on d5.", vec![]),
+                    pl("Nc3", "I develop my knight to pressure d5 and prepare central e4 expansion.", vec![]),
                 ]),
             ]),
         ]),
@@ -493,7 +493,7 @@ fn raw_queens_gambit() -> RawNode {
             pl("c4", "I take central space with my c-pawn.", vec![
                 op("Bg7", "Black fianchettoes the bishop.", vec![
                     pl("Nc3", "I develop my knight to prepare e4.", vec![
-                        op("d6", "Black controls e5.", vec![
+                        op("d6", "Black controls e5 and keeps a solid King's Indian style set-up.", vec![
                             pl("e4", "I complete my full classical pawn centre with d4, c4, and e4.", vec![]),
                         ]),
                     ]),
@@ -627,9 +627,9 @@ fn raw_modern_defense() -> Vec<RawNode> {
                         op("c3", "White creates a solid pawn centre.", vec![
                             pl("d6", "I control e5 and prepare ...Nf6.", vec![
                                 op("Nf3", "White develops toward the centre.", vec![
-                                    pl("Nf6", "I attack e4 with tempo.", vec![
-                                        op("Bd3", "White defends e4.", vec![
-                                            pl("O-O", "I castle to safety.", vec![]),
+                                    pl("Nf6", "I attack e4 and prepare kingside castling.", vec![
+                                        op("Bd3", "White protects e4 and eyes the kingside.", vec![
+                                            pl("O-O", "I castle into safety.", vec![]),
                                         ]),
                                     ]),
                                 ]),
@@ -676,9 +676,9 @@ fn raw_modern_defense() -> Vec<RawNode> {
                 op("Nf3", "White develops flexibly before deciding on the pawn structure.", vec![
                     pl("Bg7", "I continue my standard Modern setup with ...Bg7.", vec![
                         op("d4", "White takes the centre.", vec![
-                            pl("d6", "I prevent e5 and prepare ...Nf6.", vec![
-                                op("c3", "White builds a pawn wedge.", vec![
-                                    pl("Nf6", "I hit e4 and prepare castling.", vec![]),
+                            pl("d6", "I establish my defensive pawn wedge on d6.", vec![
+                                op("c3", "White reinforces d4 with a solid pawn chain.", vec![
+                                    pl("Nf6", "I attack e4 and prepare kingside castling.", vec![]),
                                 ]),
                             ]),
                         ]),
@@ -723,9 +723,9 @@ fn raw_modern_defense() -> Vec<RawNode> {
                     ]),
                 ]),
                 op("e4", "White transposes to 1.e4 Modern Defense.", vec![
-                    pl("Bg7", "I fianchetto my dark-squared bishop.", vec![
-                        op("Nc3", "White develops to support e4.", vec![
-                            pl("d6", "I control e5 and prepare ...Nf6.", vec![]),
+                    pl("Bg7", "I fianchetto my dark-squared bishop onto the long diagonal, eyeing d4.", vec![
+                        op("Nc3", "White develops a knight to protect e4 and control d5.", vec![
+                            pl("d6", "I prevent White from pushing e5 and secure key dark squares in my camp.", vec![]),
                         ]),
                     ]),
                 ]),
@@ -789,7 +789,7 @@ fn raw_modern_defense() -> Vec<RawNode> {
                     ]),
                 ]),
                 op("d4", "White transposes to 1.d4 Modern.", vec![
-                    pl("Bg7", "I fianchetto my dark bishop.", vec![]),
+                    pl("Bg7", "I put my bishop on the long diagonal.", vec![]),
                 ]),
             ]),
         ]),
@@ -798,10 +798,10 @@ fn raw_modern_defense() -> Vec<RawNode> {
         op("Nf3", "White starts with the Réti Opening.", vec![
             pl("g6", "I answer the Réti Opening with the flexible Modern Defense setup.", vec![
                 op("d4", "White transposes to 1.d4.", vec![
-                    pl("Bg7", "I place my bishop on the long diagonal.", vec![
-                        op("c4", "White grabs queenside space.", vec![
+                    pl("Bg7", "I fianchetto my bishop.", vec![
+                        op("c4", "White takes queenside space.", vec![
                             pl("d6", "I control e5 and prepare ...Nf6 and ...O-O before striking with ...e5.", vec![
-                                op("Nc3", "White controls d5.", vec![
+                                op("Nc3", "White prepares e4.", vec![
                                     pl("Nf6", "I attack e4 before White can play it and develop toward castling.", vec![
                                         op("e4", "White establishes the full pawn centre.", vec![
                                             pl("O-O", "I castle to put my king in safety before striking in the centre.", vec![
@@ -849,29 +849,48 @@ fn raw_modern_defense() -> Vec<RawNode> {
 
 // ── Public Accessors ────────────────────────────────────────────────────────
 
-/// Returns the compiled Queen's Gambit repertoire for White.
-pub fn queens_gambit_repertoire() -> Repertoire {
-    let raw = raw_queens_gambit();
-    let root = compile_node(&raw, "", Chess::default(), 1);
-    Repertoire {
-        color: Color::White,
-        name: "Queen's Gambit",
-        roots: vec![root],
-    }
+/// Raw White tree: the hand-nested 17 original lines plus the expanded lines.
+pub fn raw_white_roots(strict: bool) -> (Vec<RawNode>, Vec<(&'static str, Vec<String>)>) {
+    let mut roots = vec![raw_queens_gambit()];
+    let report = crate::repertoire_extra::merge_all(&mut roots, Color::White, crate::repertoire_extra::WHITE_EXTRA, strict);
+    (roots, report)
 }
 
-/// Returns the compiled Modern Defense repertoire for Black.
+/// Raw Black tree: the hand-nested 26 original lines plus the expanded lines.
+pub fn raw_black_roots(strict: bool) -> (Vec<RawNode>, Vec<(&'static str, Vec<String>)>) {
+    let mut roots = raw_modern_defense();
+    let report = crate::repertoire_extra::merge_all(&mut roots, Color::Black, crate::repertoire_extra::BLACK_EXTRA, strict);
+    (roots, report)
+}
+
+/// Returns the compiled Queen's Gambit repertoire for White (built once, then cloned).
+pub fn queens_gambit_repertoire() -> Repertoire {
+    static CACHE: std::sync::OnceLock<Repertoire> = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let (raw, _) = raw_white_roots(true);
+            Repertoire {
+                color: Color::White,
+                name: "Queen's Gambit",
+                roots: raw.iter().map(|r| compile_node(r, "", Chess::default(), 1)).collect(),
+            }
+        })
+        .clone()
+}
+
+/// Returns the compiled Modern Defense repertoire for Black (built once, then cloned).
 pub fn modern_defense_repertoire() -> Repertoire {
-    let raw_roots = raw_modern_defense();
-    let roots = raw_roots
-        .iter()
-        .map(|r| compile_node(r, "", Chess::default(), 1))
-        .collect();
-    Repertoire {
-        color: Color::Black,
-        name: "Modern Defense",
-        roots,
-    }
+    static CACHE: std::sync::OnceLock<Repertoire> = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let (raw, _) = raw_black_roots(true);
+            Repertoire {
+                color: Color::Black,
+                name: "Modern Defense",
+                roots: raw.iter().map(|r| compile_node(r, "", Chess::default(), 1)).collect(),
+            }
+        })
+        .clone()
 }
 
 /// Returns the repertoire corresponding to the given colour.
@@ -886,7 +905,7 @@ pub fn repertoire_for_color(color: Color) -> Repertoire {
 
 // Every study/drill line has a fixed, speakable ID. The table is keyed by the line's move text
 // (`RepertoireLine::title()`), NOT by its position, so reordering the tree never renames a line.
-// NEVER renumber or reuse an ID. A new line gets the next free number (W18.., B27..).
+// NEVER renumber or reuse an ID. A new line gets the next free number (W43.., B64..).
 
 pub const WHITE_LINE_IDS: &[(&str, &str)] = &[
     ("1.d4 d5 2.c4 e6 3.Nc3 Nf6 4.cxd5 exd5 5.Bg5 Be7 6.e3 c6 7.Bd3 O-O 8.Qc2 Nbd7 9.Nge2 Re8 10.O-O", "W01"),
@@ -906,6 +925,31 @@ pub const WHITE_LINE_IDS: &[(&str, &str)] = &[
     ("1.d4 f5 2.c4 Nf6 3.Nc3 e6 4.g3", "W15"),
     ("1.d4 c5 2.d5 e6 3.c4", "W16"),
     ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4", "W17"),
+    ("1.d4 e5 2.dxe5 Nc6 3.Nf3 Qe7 4.Bf4 Qb4+ 5.Bd2 Qxb2 6.Nc3", "W18"),
+    ("1.d4 Nf6 2.c4 e5 3.dxe5 Ng4 4.Bf4 Nc6 5.Nf3 Bb4+ 6.Nbd2", "W19"),
+    ("1.d4 Nf6 2.c4 g6 3.Nc3 d5 4.cxd5 Nxd5 5.e4 Nxc3 6.bxc3 Bg7", "W20"),
+    ("1.d4 Nf6 2.c4 c5 3.d5 b5 4.cxb5 a6 5.bxa6 Bxa6 6.Nc3 d6", "W21"),
+    ("1.d4 Nf6 2.c4 c5 3.d5 e5 4.Nc3 d6 5.e4 Be7 6.Nf3 O-O", "W22"),
+    ("1.d4 Nf6 2.c4 d6 3.Nc3 Nbd7 4.e4 e5 5.Nf3 Be7 6.Be2", "W23"),
+    ("1.d4 d5 2.c4 Nf6 3.cxd5 Nxd5 4.Nf3 Bf5 5.Nbd2", "W24"),
+    ("1.d4 d5 2.c4 dxc4 3.Nf3 b5 4.a4 c6 5.e3 e6 6.b3", "W25"),
+    ("1.d4 d5 2.c4 dxc4 3.Nf3 e6 4.e3 Nf6 5.Bxc4 c5 6.O-O", "W26"),
+    ("1.d4 d5 2.c4 e6 3.Nc3 c5 4.cxd5 exd5 5.Nf3 Nc6 6.g3", "W27"),
+    ("1.d4 d5 2.c4 e6 3.Nc3 c6 4.Nf3 Nf6 5.e3 Nbd7 6.Bd3", "W28"),
+    ("1.d4 d5 2.c4 c5 3.cxd5 Qxd5 4.Nf3 cxd4 5.Nc3 Qa5 6.Nxd4", "W29"),
+    ("1.d4 d6 2.c4 e5 3.Nf3 e4 4.Ng5 f5 5.Nc3", "W30"),
+    ("1.d4 c6 2.c4 d5 3.Nf3 Nf6 4.Nc3 e6 5.e3 Nbd7 6.Bd3", "W31"),
+    ("1.d4 b6 2.c4 Bb7 3.Nc3 e6 4.e4 Bb4 5.Bd3", "W32"),
+    ("1.d4 e6 2.c4 Bb4+ 3.Bd2 Bxd2+ 4.Qxd2 Nf6 5.Nc3", "W33"),
+    ("1.d4 e6 2.c4 f5 3.Nc3 Nf6 4.g3 d5 5.Bg2 c6 6.Nf3", "W34"),
+    ("1.d4 f5 2.c4 Nf6 3.Nc3 g6 4.g3 Bg7 5.Bg2 O-O 6.Nf3 d6 7.O-O", "W35"),
+    ("1.d4 f5 2.c4 Nf6 3.Nc3 e6 4.g3 d5 5.Bg2 c6 6.Nf3 Bd6 7.O-O", "W36"),
+    ("1.d4 Nf6 2.c4 Nc6 3.Nc3 e5 4.d5 Ne7 5.e4 Ng6 6.Nf3", "W37"),
+    ("1.d4 d5 2.c4 c6 3.Nf3 Nf6 4.Nc3 a6 5.e3 b5 6.b3", "W38"),
+    ("1.d4 d5 2.c4 e6 3.Nc3 Be7 4.cxd5 exd5 5.Bf4 c6 6.e3", "W39"),
+    ("1.d4 Nf6 2.c4 g6 3.Nc3 Bg7 4.e4 d6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6 8.d5 Ne7 9.Ne1", "W40"),
+    ("1.d4 Nf6 2.c4 g6 3.Nc3 Bg7 4.e4 d6 5.Nf3 O-O 6.Be2 c5 7.O-O cxd4 8.Nxd4 Nc6 9.Be3", "W41"),
+    ("1.d4 c5 2.d5 d6 3.c4 g6 4.Nc3 Bg7 5.e4", "W42"),
 ];
 
 pub const BLACK_LINE_IDS: &[(&str, &str)] = &[
@@ -935,6 +979,43 @@ pub const BLACK_LINE_IDS: &[(&str, &str)] = &[
     ("1.Nf3 g6 2.d4 Bg7 3.c4 d6 4.Nc3 Nf6 5.e4 O-O 6.Be2 e5 7.dxe5 dxe5 8.Qxd8 Rxd8", "B24"),
     ("1.Nf3 g6 2.c4 Bg7 3.Nc3 d6 4.e4 e5", "B25"),
     ("1.Nf3 g6 2.g3 Bg7 3.Bg2 d6 4.O-O e5 5.d3 f5", "B26"),
+    ("1.e4 g6 2.d4 Bg7 3.e5 d6 4.f4 dxe5 5.fxe5 c5", "B27"),
+    ("1.e4 g6 2.d4 Bg7 3.d5 c6 4.c4 cxd5 5.cxd5 d6", "B28"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.h4 Nf6 5.Be2 h5", "B29"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Bg5 c6 5.Qd2 b5", "B30"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Bf4 Nf6 5.Qd2 O-O", "B31"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.e5 dxe5 5.dxe5 Qxd1+ 6.Nxd1", "B32"),
+    ("1.e4 g6 2.d4 Bg7 3.c3 d6 4.Nf3 Nf6 5.e5 dxe5 6.Nxe5 O-O", "B33"),
+    ("1.e4 g6 2.d4 Bg7 3.Bc4 d6 4.Nf3 Nf6 5.Qe2 O-O", "B34"),
+    ("1.e4 g6 2.d4 Bg7 3.h4 h5 4.Nc3 d6 5.Be3 Nf6", "B35"),
+    ("1.e4 g6 2.Bc4 Bg7 3.Qf3 e6 4.Ne2 Ne7 5.O-O O-O", "B36"),
+    ("1.e4 g6 2.Nc3 Bg7 3.d4 d6 4.Nf3 Nf6 5.Be2 O-O 6.O-O c6", "B37"),
+    ("1.d4 g6 2.Nc3 Bg7 3.Bf4 d6 4.e4 Nf6 5.Qd2 O-O", "B38"),
+    ("1.d4 g6 2.e4 Bg7 3.d5 c6 4.c4 cxd5 5.cxd5 d6", "B39"),
+    ("1.d4 g6 2.e4 Bg7 3.e5 d6 4.f4 dxe5 5.fxe5 c5", "B40"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.f3 O-O 6.Be3 e5", "B41"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.f4 O-O 6.Nf3 c5", "B42"),
+    ("1.d4 g6 2.c4 Bg7 3.Nf3 d6 4.g3 Nf6 5.Bg2 O-O 6.O-O Nc6", "B43"),
+    ("1.d4 g6 2.Bf4 Bg7 3.e3 d6 4.Nf3 Nd7 5.h3 e5 6.Bh2 Nh6", "B44"),
+    ("1.d4 g6 2.Bf4 Bg7 3.e3 d6 4.Nf3 Nd7 5.Bc4 Ngf6 6.O-O O-O", "B45"),
+    ("1.b3 g6 2.Bb2 Nf6 3.e3 Bg7 4.Nf3 O-O 5.Be2 d6", "B46"),
+    ("1.f4 g6 2.Nf3 Bg7 3.e3 d6 4.Be2 Nf6 5.O-O O-O", "B47"),
+    ("1.g3 g6 2.Bg2 Bg7 3.Nf3 d6 4.O-O e5 5.d3 f5", "B48"),
+    ("1.d4 g6 2.Nf3 Bg7 3.Bf4 d6 4.e3 Nd7 5.h3 e5 6.Bh2 Nh6", "B49"),
+    ("1.d4 g6 2.Nf3 Bg7 3.Bg5 d6 4.e3 Nf6 5.Nbd2 O-O 6.Be2 Nbd7", "B50"),
+    ("1.d4 g6 2.Nf3 Bg7 3.e3 d6 4.Bd3 Nd7 5.O-O e5", "B51"),
+    ("1.d4 g6 2.Nf3 Bg7 3.g3 d6 4.Bg2 Nf6 5.O-O O-O 6.c4 Nc6", "B52"),
+    ("1.e4 g6 2.f4 Bg7 3.Nf3 d6 4.d4 Nf6 5.Bd3 O-O", "B53"),
+    ("1.e4 g6 2.h4 h5 3.d4 Bg7 4.Nc3 d6 5.Be3 Nf6", "B54"),
+    ("1.e4 g6 2.c3 Bg7 3.d4 d6 4.Nf3 Nf6 5.Bd3 O-O", "B55"),
+    ("1.e4 g6 2.d3 Bg7 3.Nf3 d6 4.g3 e5 5.Bg2 Ne7 6.O-O O-O", "B56"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.f3 a6 5.Be3 Nd7 6.Qd2 b5", "B57"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Nf3 Nf6 5.Bc4 O-O 6.O-O c6", "B58"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Nf3 Nf6 5.h3 O-O 6.Be3 c6", "B59"),
+    ("1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Nf3 Nf6 5.Bg5 O-O 6.Qd2 c6", "B60"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6 8.d5 Ne7 9.Ne1 Nd7", "B61"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6 8.Be3 Re8 9.d5 Nd4", "B62"),
+    ("1.d4 g6 2.c4 Bg7 3.Nc3 d6 4.e4 Nf6 5.Nf3 O-O 6.Be2 e5 7.O-O Nc6 8.d5 Ne7 9.b4 Nh5", "B63"),
 ];
 
 /// The fixed ID of the line whose move text is `title` for the repertoire of `color`.
@@ -1044,7 +1125,7 @@ mod tests {
     fn test_modern_defense_repertoire_validity_and_counts() {
         let md = modern_defense_repertoire();
         assert_eq!(md.color, Color::Black);
-        assert_eq!(md.roots.len(), 4, "MD should have answers for 1.e4, 1.d4, 1.c4, 1.Nf3");
+        assert_eq!(md.roots.len(), 7, "MD answers 1.e4, 1.d4, 1.c4, 1.Nf3, 1.b3, 1.f4 and 1.g3");
 
         let mut visited = HashSet::new();
         for root in &md.roots {
