@@ -26,8 +26,8 @@ use crate::game::{
     book_end, fullmove_number, pair_moves, BookEnd, GameState, MoveRecord, Outcome, TrainingMode,
 };
 use crate::openings::{Opening, OpeningMove};
-use crate::theory::{after_book, family_theory, AfterBook};
-use crate::theory_view::{theory_id, why_content, AfterBookAdvice, AfterBookSummary, OpeningIdeas, WhyCard};
+use crate::theory::{after_book, family_theory, general_ideas, AfterBook, Idea};
+use crate::theory_view::{theory_id, why_content, AfterBookAdvice, AfterBookSummary, GeneralIdeas, OpeningIdeas, WhyCard};
 
 // ── Colour palette ─────────────────────────────────────────────────────────
 const LIGHT_SQ:       &str = "#f0d9b5"; // cream — light squares
@@ -699,7 +699,17 @@ pub fn ChessBoard(
     let ideas_view = theory_family
         .and_then(family_theory)
         .filter(|_| has_opening)
-        .map(|theory| view! { <OpeningIdeas theory=theory /> });
+        .map(|theory| view! {
+            <OpeningIdeas
+                theory=theory
+                ideas=move || {
+                    let sans: Vec<String> = move_history.get().into_iter().map(|m| m.san).collect();
+                    let refs: Vec<&str> = sans.iter().map(String::as_str).collect();
+                    let name = opening_sv.with_value(|o| o.as_ref().map(|o| o.name.clone()).unwrap_or_default());
+                    general_ideas(group, &name, &refs)
+                }
+            />
+        });
     let why_view = has_opening.then(|| view! {
         <WhyCard content=move || {
             let sans: Vec<String> = move_history.get().into_iter().map(|m| m.san).collect();
@@ -924,10 +934,13 @@ pub fn ChessBoard(
                 let sans: Vec<String> = move_history.get_untracked().into_iter().map(|m| m.san).collect();
                 let refs: Vec<&str> = sans.iter().map(String::as_str).collect();
                 let after = theory_family.and_then(|id| after_book(id, &refs));
+                let name = opening_sv.with_value(|o| o.as_ref().map(|o| o.name.clone()).unwrap_or_default());
+                let ideas = general_ideas(group, &name, &refs);
                 view! {
                     <EndStatePanel
                         title=es.title()
                         after=after
+                        ideas=ideas
                         on_undo=do_undo
                         on_new_game=move || on_new_game_sv.with_value(|f| f())
                         on_back=move || on_back_sv.with_value(|f| f())
@@ -1035,12 +1048,14 @@ pub fn ChessBoard(
 ///   "You left the book at move N (book was X)" (see `BookEnd::title`).
 /// - `after`: post-book guidance for the line (position character, plan, badged advice
 ///   items). `None` (unknown family) renders just the title and buttons.
+/// - `ideas`: the "General ideas" checklist (3-6 bullets) for every line, however short.
 /// - `on_undo` / `on_new_game` / `on_back`: Undo, "Try another variation" and
 ///   "← Setup" button actions.
 #[component]
 fn EndStatePanel(
     title: String,
     after: Option<&'static AfterBook>,
+    ideas: Vec<Idea>,
     on_undo: impl Fn() + 'static,
     on_new_game: impl Fn() + 'static,
     on_back: impl Fn() + 'static,
@@ -1096,6 +1111,7 @@ fn EndStatePanel(
                 {summary_view}
             </div>
             {advice_view}
+            <GeneralIdeas ideas=ideas />
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center;">
                 <button node_ref=first_btn style=btn(BTN_BG, TEXT) on:click=move |_| on_undo()>"↩ Undo"</button>
                 <button style=btn(BTN_BG, TEXT) on:click=move |_| on_new_game()>"Try another variation"</button>

@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 use shakmaty::Color;
 
 use crate::repertoire::{repertoire_for_color, RepertoireNode};
+pub use crate::ideas::{general_ideas, Idea, IdeaCategory};
 
 /// Categorization of strategic advice given after the book line concludes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,9 +106,9 @@ static QUEENS_GAMBIT_THEORY: FamilyTheory = FamilyTheory {
         "Activate the light-squared bishop, which often gets locked behind the e6-pawn.",
         "Counterattack on the queenside or kingside before White consolidates a space advantage.",
     ],
-    typical_piece_placement: "Knights develop to c3 and f3. The dark-squared bishop develops actively to g5 or f4 before e3 is played. The light-squared bishop goes to d3 (eyeing h7) or e2. The queen sits comfortably on c2 or b3, and rooks occupy c1 and d1.",
+    typical_piece_placement: "Knights develop to c3 and f3 (or e2 when you plan f3 and e4, as in the Learn Exchange line). The dark-squared bishop develops actively to g5 or f4 before e3 is played. The light-squared bishop goes to d3 (eyeing h7) or e2. The queen sits comfortably on c2 or b3, and rooks occupy c1 and d1.",
     common_mistakes: &[
-        "Playing e3 before developing the dark-squared bishop, locking it inside White's pawn chain.",
+        "In the Exchange QGD, playing e3 before the dark-squared bishop is out locks it behind the pawn chain (the Slav and QGA lines of Learn do play e3 first).",
         "Desperately trying to protect the c4-pawn early instead of developing naturally.",
         "Allowing Black to comfortably execute the ...c5 break without punishment.",
         "Overextending in the center with an unprepared e4 push that leaves d4 vulnerable.",
@@ -204,7 +205,7 @@ static MODERN_THEORY: FamilyTheory = FamilyTheory {
     plans_for_player: &[
         "Fianchetto the king's bishop on g7 to exert indirect pressure on White's d4 pawn.",
         "Prepare the central pawn counter-strikes ...c5 or ...e5 depending on White's piece placement.",
-        "Expand on the queenside with ...a6 and ...b5 to gain space and harass White's c3 knight.",
+        "Expand on the queenside with ...a6 and ...b5 when White castles long (the 150 Attack); otherwise prefer ...c5 or ...e5.",
         "Maneuver knights flexibly to d7, e7, or c6 to avoid early tactical targets.",
     ],
     plans_for_opponent: &[
@@ -229,7 +230,7 @@ static MODERN_THEORY: FamilyTheory = FamilyTheory {
 
 static MODERN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
     position_character: "Semi-open, asymmetrical board with White enjoying more central territory and Black possessing dynamic counter-attacking potential.",
-    plan_summary: "Strike at White's extended center with ...c5 or ...e5, activate the queenside pawns with ...b5, and use the g7 bishop's long-range diagonals.",
+    plan_summary: "Strike at White's extended center with ...c5 or ...e5, play ...a6 and ...b5 if White castles long (as Learn does against the 150 Attack), and use the g7 bishop's long diagonal.",
     advice: &[
         AdviceItem {
             kind: AdviceKind::Break,
@@ -241,7 +242,7 @@ static MODERN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         },
         AdviceItem {
             kind: AdviceKind::Trade,
-            text: "Do not allow an uncontested Bh6 to remove your g7 bishop unless you receive clear tactical compensation in the center.",
+            text: "If White sets up Be3, Qd2 and Bh6 against your g7 bishop, answer with ...a6 and ...b5 queenside counterplay, as Learn does.",
         },
     ],
 };
@@ -762,7 +763,7 @@ static ANNOTATIONS: &[LineAnnotation] = &[
         moves: &["d4", "d5", "c4", "dxc4", "Nf3", "Nf6", "e3"],
         annotation: Annotation {
             explanation: "White opens the diagonal for the light-squared bishop to recapture on c4.",
-            alternative: Some("4.Qa4+ regains the pawn immediately via check."),
+            alternative: Some("4.Qa4+ is a less common way to go after the c4 pawn."),
         },
     },
     LineAnnotation {

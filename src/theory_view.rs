@@ -14,7 +14,7 @@ use leptos::prelude::*;
 use crate::board::{ACCENT, BORDER, FONT, TEXT};
 use crate::families::GroupKey;
 use crate::theory::{
-    annotate_nearest, generic_tip, AdviceKind, AfterBook, FamilyTheory,
+    annotate_nearest, generic_tip, AdviceKind, AfterBook, FamilyTheory, Idea,
 };
 
 // ── Pure helpers ───────────────────────────────────────────────────────────
@@ -190,7 +190,12 @@ fn bullet_list(items: &'static [&'static str]) -> impl IntoView {
 /// resize / orientation changes; after that their choice stays. The body scrolls
 /// (max 32vh) so an open panel never pushes the board off a short screen.
 #[component]
-pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
+pub fn OpeningIdeas(
+    theory: &'static FamilyTheory,
+    /// The "General ideas" checklist for the line so far; re-read when the moves change.
+    ideas: impl Fn() -> Vec<Idea> + 'static,
+) -> impl IntoView {
+    let ideas = StoredValue::new_local(ideas);
     let open = RwSignal::new(!viewport_collapsed());
     let user_toggled = RwSignal::new(false);
     // Orientation changes also fire `resize`. The listener lives on `window`, so it is NOT
@@ -235,6 +240,7 @@ pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
                     style="padding:0 0.2rem 0.5rem 0.2rem; font-size:0.85rem; line-height:1.5; \
                            max-height:min(32vh, 16rem); overflow-y:auto; text-align:left;"
                 >
+                    <GeneralIdeas ideas=Signal::derive(move || ideas.with_value(|f| f())) />
                     {heading("The big idea")}
                     <p style="margin:0;">{theory.big_idea}</p>
                     {heading("Pawn structure")}
@@ -249,6 +255,40 @@ pub fn OpeningIdeas(theory: &'static FamilyTheory) -> impl IntoView {
                     <p style="margin:0;">{theory.when_to_choose_it}</p>
                 </div>
             })}
+        </div>
+    }
+}
+
+/// The "General ideas" checklist: a text badge (category) and one short sentence per idea.
+/// Square corners, the one typeface, no colour-only meaning. Used inside the Opening ideas panel
+/// (visible from move 1) and in the end-of-line panel (outside its live region).
+#[component]
+pub fn GeneralIdeas(#[prop(into)] ideas: Signal<Vec<Idea>>) -> impl IntoView {
+    view! {
+        <div
+            data-testid="general-ideas"
+            style=format!("text-align:left; color:{TEXT}; font-size:0.85rem; line-height:1.5; width:100%;")
+        >
+            <h3 style=format!("color:{ACCENT}; font-size:0.8rem; margin:0.6rem 0 0.3rem 0;")>"General ideas"</h3>
+            <ul
+                aria-label="General ideas"
+                style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.5rem;"
+            >
+                {move || ideas.get().into_iter().map(|idea| view! {
+                    <li
+                        data-testid="general-idea"
+                        style="display:flex; flex-wrap:wrap; align-items:flex-start; gap:0.25rem 0.5rem;"
+                    >
+                        <span style=format!(
+                            "border:1px solid {ACCENT}; color:{ACCENT}; font-size:0.7rem; font-weight:bold; \
+                             padding:0.1rem 0.45rem; white-space:nowrap; letter-spacing:0.04em;"
+                        )>
+                            {idea.category.label()}
+                        </span>
+                        <span style="flex:1 1 12rem;">{idea.text}</span>
+                    </li>
+                }).collect_view()}
+            </ul>
         </div>
     }
 }
