@@ -30,8 +30,7 @@ use crate::families::{
     by_category, color_for_group, entry_in_group, families, family_for_group, Category, Family,
     GroupKey,
 };
-use crate::excluded::fetch_playable_entries;
-use crate::openings::{Opening, OpeningEntry, parse_opening};
+use crate::openings::{fetch_playable_entries, Opening, OpeningEntry, parse_opening};
 use crate::trainer::load_progress;
 use crate::trainer_view::LearnHomeCards;
 use crate::tutorial_view::{TutorialCtl, HOW_IT_WORKS_LABEL};

@@ -4,7 +4,7 @@
 //!     cargo run --example compare_lines -- --write # also writes .agents/line-compare.md
 //!
 //! a. Learn vs Learn: same position + move with different text; castling advice clashes.
-//! b. Learn vs free play: dataset lines (assets/openings/*.tsv) that reach a Learn position and
+//! b. Learn vs free play: dataset lines (assets/lines/lines.tsv) that reach a Learn position and
 //!    play another learner move there; free-play annotations (theory.rs) whose text differs from
 //!    Learn's text for the same position (also across move orders).
 //! c. Learn lines that are duplicates, prefixes of each other, or the same final position.
@@ -134,14 +134,8 @@ fn main() {
     // ── b. Learn vs free play ───────────────────────────────────────────────
     writeln!(out, "\n## b. Learn vs free play (dataset, annotations)\n").unwrap();
     let mut entries: Vec<(String, String, Vec<String>)> = Vec::new();
-    for f in ["a", "b", "c", "d", "e"] {
-        let txt = std::fs::read_to_string(format!("assets/openings/{f}.tsv")).expect("tsv");
-        for (i, line) in txt.lines().skip(1).enumerate() {
-            let mut p = line.splitn(3, '\t');
-            if let (Some(eco), Some(name), Some(pgn)) = (p.next(), p.next(), p.next()) {
-                entries.push((format!("{eco} #{:04}", i + 1), name.to_string(), sans(pgn)));
-            }
-        }
+    for e in simple_chess::lines::embedded_entries() {
+        entries.push((e.id(), e.name.clone(), sans(&e.pgn)));
     }
     // Follow each dataset line while it stays inside the Learn tree (position + move). Where it
     // leaves the tree on the learner's own move, free play names a different move than Learn.

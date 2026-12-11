@@ -100,12 +100,14 @@ Shown after the user starts a game.
 ## 5. Opening Training Logic
 
 ### Data source
-`assets/openings/{a–e}.tsv` — the lichess-org/chess-openings dataset, fetched
-at runtime via `gloo-net` HTTP requests. Columns: `eco`, `name`, `pgn`.
+`assets/lines/lines.tsv` — the ONE lines table: the lichess-org/chess-openings dataset plus the
+Learn lines, fetched at runtime via one `gloo-net` HTTP request. 12 columns (`id`, `source`, `side`,
+`eco`, `name`, `moves`, `pack`, `final_fen`, `eval_cp`, `is_hidden`, `hidden_reason`, `hash`),
+documented in `assets/lines/README.md`.
 
 ### Parsing flow
-1. At app start: the 5 TSV files are fetched asynchronously from `dist/assets/openings/`.
-   A loading screen is shown while fetching. TSV rows are split into
+1. At app start: `lines.tsv` is fetched asynchronously from `dist/lines/`.
+   A loading screen is shown while fetching. The visible dataset rows become
    `OpeningEntry { eco, name, pgn }` (cheap string splitting, no chess logic).
 2. At game start: the selected entry's PGN is parsed into
    `Vec<OpeningMove { from, to, promotion }>` by replaying moves through
@@ -229,9 +231,9 @@ Four curated pack entries defined in `src/families.rs` (the single source of tru
 - **Pirc Defense Pack** (Black, `VsE4`): matches `name.starts_with("Pirc Defense")`.
 - **King's Indian Defense Pack** (Black, `VsD4`): matches `name.starts_with("King's Indian Defense")`.
 
-**Removed packs**: Italian Game (P5) and Caro-Kann Defense (P6) had no Learn lines and no transposition link to the Learn repertoires (audit: `cargo run --example pack_audit`), so they are requestable only. Their dataset rows stay in the TSVs; their pack IDs are never reused.
+**Removed packs**: Italian Game (P5) and Caro-Kann Defense (P6) had no Learn lines and no transposition link to the Learn repertoires (audit: `cargo run --example pack_audit`), so they are requestable only. Their dataset rows stay in `lines.tsv`; their pack IDs are never reused.
 
-**Excluded lines**: `assets/openings/excluded.tsv` (`eco`, `row`, `reason`) lists dataset lines free play never offers (Stockfish-evaluated: unsound, dubious, contradicting Learn, too short). See `.agents/eval-report.md` and CLAUDE.md.
+**Hidden lines**: rows of `assets/lines/lines.tsv` with `is_hidden=1` and a `hidden_reason` are dataset lines free play never offers (Stockfish-evaluated: unsound, dubious, contradicting Learn, too short). See `.agents/eval-report.md` and CLAUDE.md.
 
 ### Curated Search / Request List
 Shown as autocomplete dropdown when user types ≥ 1 character:
@@ -330,18 +332,15 @@ simple-chess/
 ├── CLAUDE.md         Project-specific coding notes and known gotchas
 ├── serve.py          Gzip-capable static file server (trunk lacks compression)
 ├── assets/
-│   ├── openings/
-│   │   ├── a.tsv   (ECO group A — served at runtime, NOT embedded in WASM)
-│   │   ├── b.tsv   (ECO group B)
-│   │   ├── c.tsv   (ECO group C)
-│   │   ├── d.tsv   (ECO group D)
-│   │   └── e.tsv   (ECO group E)
+│   ├── lines/
+│   │   ├── lines.tsv   (the ONE lines table — served at runtime, NOT embedded in WASM)
+│   │   └── README.md   (column reference)
 │   └── explorer_cache.json   Bundled starter-pack data
 └── src/
     ├── main.rs       WASM entry point
     ├── lib.rs        Module declarations
     ├── game.rs       Chess rules (shakmaty wrapper)
-    ├── openings.rs   Opening data — async TSV fetch + PGN→moves
+    ├── openings.rs   Opening data — OpeningEntry view + PGN→moves (data: lines.rs)
     ├── setup.rs      Setup screen component
     ├── board.rs      Game board component
     ├── explorer.rs   Lichess Explorer API client + cache

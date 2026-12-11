@@ -1,12 +1,13 @@
 //! # openings.rs — Chess Opening Library
 //!
 //! Provides types and functions for loading and parsing the lichess-org
-//! chess-openings dataset.
+//! chess-openings dataset. The data lives in ONE table, `assets/lines/lines.tsv`
+//! (see `lines.rs`); `OpeningEntry` is the thin view of one dataset row.
 //!
 //! ## Two-stage design (for performance)
 //!
-//! **Stage 1 — cheap async fetch**: `fetch_all_entries()` downloads the five
-//! TSV files from the server at runtime and splits them into `OpeningEntry`
+//! **Stage 1 — cheap async fetch**: `fetch_all_entries()` downloads `lines.tsv`
+//! from the server at runtime and keeps its dataset rows as `OpeningEntry`
 //! structs. No chess logic runs. This happens once while the loading screen
 //! is shown.
 //!
@@ -24,11 +25,6 @@
 use shakmaty::{Chess, Position, Role, Square};
 use shakmaty::san::San;
 
-// On WASM we use gloo_net for HTTP. The import is gated so the crate is not
-// required when compiling natively for `cargo test`.
-#[cfg(target_arch = "wasm32")]
-use gloo_net::http::Request;
-
 // ── Data types ─────────────────────────────────────────────────────────────
 
 /// A raw opening entry parsed cheaply from a TSV row.
@@ -39,8 +35,8 @@ pub struct OpeningEntry {
     pub eco: String,   // e.g. "C60"
     pub name: String,  // e.g. "Ruy Lopez"
     pub pgn: String,   // e.g. "1. e4 e5 2. Nf3 Nc6 3. Bb5"
-    /// 1-based data row in its TSV file (header excluded). With `eco` it is the line's stable
-    /// ID (see [`opening_id`]). The TSVs are append-only: never reorder or delete rows.
+    /// The row number inside the ID (`D35 #0412` -> 412): its 1-based row in the retired
+    /// per-ECO-file TSVs. With `eco` it is the line's stable ID (see [`opening_id`]).
     pub row: usize,
 }
 
@@ -86,45 +82,23 @@ impl Opening {
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
-/// Fetch all five TSV files and return every opening entry.
+/// Every dataset line of `lines.tsv`, hidden ones included (direct ID lookup, tests, tools).
 ///
-/// On WASM (the browser): downloads the files via HTTP from `/assets/openings/`.
-/// The files are served from `dist/assets/openings/` (copied there by Trunk).
-///
-/// On native (for `cargo test`): reads the same files using `include_str!` so
-/// tests can run without a server. The embedded data only ends up in the test
-/// binary, not the WASM binary.
+/// On WASM: one HTTP request to `./lines/lines.tsv` (copied there by Trunk). On native
+/// (`cargo test`): the same file via `include_str!`. A failed fetch gives an empty list, which
+/// the setup screen shows as an alert.
 pub async fn fetch_all_entries() -> Vec<OpeningEntry> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut out = Vec::with_capacity(3700);
-        for file in ["a", "b", "c", "d", "e"] {
-            let url = format!("./openings/{file}.tsv");
-            if let Ok(resp) = Request::get(&url).send().await {
-                if let Ok(text) = resp.text().await {
-                    parse_tsv(&text, &mut out);
-                }
-            }
-        }
-        out
-    }
+    crate::lines::fetch_lines().await.iter().filter_map(crate::lines::Line::entry).collect()
+}
 
-    // Native fallback: embed data at compile time so `cargo test` works without
-    // a running server. These `include_str!` calls only inflate the *test*
-    // binary, not the WASM binary (the cfg above excludes this branch there).
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        const TSV_A: &str = include_str!("../assets/openings/a.tsv");
-        const TSV_B: &str = include_str!("../assets/openings/b.tsv");
-        const TSV_C: &str = include_str!("../assets/openings/c.tsv");
-        const TSV_D: &str = include_str!("../assets/openings/d.tsv");
-        const TSV_E: &str = include_str!("../assets/openings/e.tsv");
-        let mut out = Vec::with_capacity(3700);
-        for tsv in [TSV_A, TSV_B, TSV_C, TSV_D, TSV_E] {
-            parse_tsv(tsv, &mut out);
-        }
-        out
-    }
+/// The dataset lines free play may offer: every line whose `is_hidden` is `0`.
+pub async fn fetch_playable_entries() -> Vec<OpeningEntry> {
+    crate::lines::fetch_lines()
+        .await
+        .iter()
+        .filter(|l| !l.is_hidden)
+        .filter_map(crate::lines::Line::entry)
+        .collect()
 }
 
 /// Convert an `OpeningEntry` into a fully parsed `Opening` with concrete moves.
@@ -143,30 +117,6 @@ pub fn parse_opening(entry: &OpeningEntry) -> Option<Opening> {
 }
 
 // ── Private helpers ────────────────────────────────────────────────────────
-
-/// Parse one TSV block (one file's worth of text) and push entries into `out`.
-///
-/// The TSV format is:
-/// ```text
-/// eco\tname\tpgn\n
-/// A00\tAmar Opening\t1. Nh3\n
-/// ```
-/// We skip the header row and any blank lines.
-fn parse_tsv(tsv: &str, out: &mut Vec<OpeningEntry>) {
-    for (i, line) in tsv.lines().skip(1).enumerate() {  // skip the "eco\tname\tpgn" header
-        let mut parts = line.splitn(3, '\t');
-        if let (Some(eco), Some(name), Some(pgn)) =
-            (parts.next(), parts.next(), parts.next())
-        {
-            out.push(OpeningEntry {
-                eco: eco.to_string(),
-                name: name.to_string(),
-                pgn: pgn.to_string(),
-                row: i + 1,
-            });
-        }
-    }
-}
 
 /// Parse a PGN move list string into a `Vec<OpeningMove>`.
 ///
@@ -215,11 +165,13 @@ mod tests {
     };
     use shakmaty::Color;
 
-    // Synchronous helper for tests — uses the non-WASM path of fetch_all_entries
-    // but drives the async future to completion with a trivial executor.
+    // Synchronous helper for tests: the dataset lines of the embedded lines.tsv.
     fn load_entries() -> Vec<OpeningEntry> {
-        // The non-WASM branch of fetch_all_entries is synchronous (include_str!),
-        // so we can poll the future once and it will be immediately ready.
+        crate::lines::embedded_entries()
+    }
+
+    fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {
+        // The native fetch is synchronous (include_str!), so one poll completes it.
         use std::future::Future;
         use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
         fn noop(_: *const ()) {}
@@ -227,11 +179,20 @@ mod tests {
         static VTABLE: RawWakerVTable = RawWakerVTable::new(noop_clone, noop, noop, noop);
         let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
         let mut cx = Context::from_waker(&waker);
-        let mut fut = Box::pin(fetch_all_entries());
+        let mut fut = Box::pin(f);
         match fut.as_mut().poll(&mut cx) {
             Poll::Ready(v) => v,
-            Poll::Pending => panic!("fetch_all_entries should be immediately ready on native"),
+            Poll::Pending => panic!("the native fetch should be immediately ready"),
         }
+    }
+
+    #[test]
+    fn playable_entries_are_the_visible_dataset_lines() {
+        let all = block_on(fetch_all_entries());
+        assert_eq!(all, load_entries());
+        let playable = block_on(fetch_playable_entries());
+        let hidden = crate::lines::embedded_lines().iter().filter(|l| l.is_hidden).count();
+        assert_eq!(playable.len() + hidden, all.len());
     }
 
     #[test]

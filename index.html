@@ -11,8 +11,8 @@
 </head>
 <body>
   <link data-trunk rel="rust" data-bin="simple-chess" />
-  <!-- Copy the openings TSV files into dist/ so they can be fetched at runtime.
-       This keeps them out of the WASM binary (~370 KB saved). -->
-  <link data-trunk rel="copy-dir" href="assets/openings" />
+  <!-- Copy the ONE lines table (assets/lines/lines.tsv) into dist/lines/ so it is fetched at
+       runtime. This keeps it out of the WASM binary. -->
+  <link data-trunk rel="copy-dir" href="assets/lines" />
 </body>
 </html>

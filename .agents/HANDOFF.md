@@ -1,96 +1,47 @@
-# HANDOFF: chess-prune (pack audit + free-play ECO evaluation)
+# HANDOFF — chess-lines-c (ONE lines table)
 
-Branch `agent/chess-prune-c`. Implementation of `.agents/TASK.md` (there was no worker review to fix: the seed
-commit only marked the start). One-sentence call: the ticket is clear, so everything was implemented; no decision
-file needed.
+Task (`.agents/TASK.md`) was an implementation task, not a review fix: no worker had started and there were no REVIEW files, so I implemented all of it. Nothing was ambiguous enough to need DECISION.md.
 
-## Part 1: pack audit (`cargo run --example pack_audit`)
+## Old tables -> new columns (all in `assets/lines/lines.tsv`, 12 columns, see `assets/lines/README.md`)
 
-"Reaches" = a dataset line of the pack ends on a position that a Learn line passes through (any move order).
-
-| Pack | Dataset lines | Curated theory (annotated lines) | Idea sets | Learn lines | Dataset lines in the Learn tree / ending on a Learn position | Learn lines that reach it | Verdict |
-|---|---|---|---|---|---|---|---|
-| Queen's Gambit | 334 | 49 | 4 | W01..W42 (42) | 39 / 44 | W01-W08 W11 W14 W24-W29 W31 W38 W39 | KEEP (Learn pack) |
-| Modern Defense | 39 | 25 | 5 | B01..B63 (63) | 11 / 11 | 43 of 63 Black lines | KEEP (Learn pack) |
-| Pirc Defense | 28 | 27 | 3 | none | 0 / 7 | B01 B02 B29 B37 B58 B59 B60 | KEEP (Modern transposes into it: 1.e4 g6 2.d4 Bg7 3.Nc3 d6 4.Nf3 Nf6 and the Austrian/150 setups) |
-| King's Indian Defense | 116 | 34 | 4 | none | 0 / 13 | B07 B08 B11 B12 B15 B16 B18 B19 B23 B24 B41 B42 B61 B62 B63 | KEEP (the owner's own example: Modern becomes KID after 1.d4 g6 ... Nf6 d6) |
-| Italian Game | 181 | 15 | 4 | none | 0 / 0 | none | REMOVED |
-| Caro-Kann Defense | 104 | 19 | 4 | none | 0 / 0 | none | REMOVED |
-
-Decision and its one soft spot: Italian and Caro-Kann satisfy "no Learn lines AND no transposition connection"
-(0 of 181 and 0 of 104 lines touch any Learn position; Black Learn never plays 1...c6 or 1...e5, White Learn never
-plays 1.e4). Their curated data is NOT empty (15 and 19 annotated lines, 4 idea sets each), but it is the thinnest of
-the six packs (Pirc 27, KID 34) and is only the same kind of text the kept packs have on top of their Learn lines.
-I read the owner's question ("meaningful data other than QG and Modern, if not remove") as deciding it, so both are
-removed. Reversing is cheap: revert the removal commit (the TSV rows and the theory text are all in git).
-
-What was removed: `GroupKey::{ItalianGame, CaroKann}` (+ their `Family`, `is_italian_game`, `is_caro_kann`, `entry_in_group` arms),
-their `FamilyTheory`/after-book/annotation tables (`theory.rs`), the 8 idea sets (`ideas.rs`), the `theory_view` id mapping, the
-dataset-sweep tests in `openings.rs`, and the e2e that named them (`openings.spec.ts` describes, `game-screen.spec.ts` helpers,
-`helpers.ts` PACKS, `theory.spec.ts`, `setup-screen.spec.ts`). Pack IDs P5/P6 are retired, never reused (next is P7).
-Both names were added to `UNAVAILABLE_OPENINGS` in `setup.rs`, so search shows them as "Not yet available" with the request panel
-(7 requestable now; new e2e `removed pack ... is only requestable`). The tutorial and README never named them. PRD.md, NEXT.md and
-CLAUDE.md were updated. The TSV rows stay (stable IDs).
-
-## Part 2: Stockfish evaluation and exclusions
-
-Tooling (dev only, stdlib Python + the `stockfish` binary, never in the WASM): `examples/dump_uci.rs` -> `scripts/eval_positions.py`
-(depth 16, multipv 1, centipawns from White's view; resumable; each position once) -> `scripts/out/eval.csv` (7282 rows: `<ID> end` and
-`<ID> prev` = two plies earlier) and `scripts/out/eval_e3.csv`; `examples/build_excluded.rs` decides and writes
-`assets/openings/excluded.tsv` + `.agents/eval-report.md`. Commands are in CLAUDE.md. Stockfish 19 was installed with `brew`.
-
-Thresholds (exact, also in the report and the example header):
-
-| Code | Rule |
+| Old | Now |
 |---|---|
-| E1 unsound | pack line: the learner is below -150 cp after the line. Non-pack line: one side beyond 300 cp (no pack means no known side). The "sound gambit, keep if >= -100" exception cannot fire (it would need the line to be both >= -100 and < -150). |
-| E2 dubious | name has Reversed / Anti- / Joke / Hippopotamus / Bongcloud / Barnes / Fool's AND the eval is poor (pack: learner below -50; other: abs >= 100); or the same final position as an earlier entry kept in the same pack (none exist: 3641 distinct final positions) |
-| E3 contradicts Learn | QG / Modern line, first Learn learner position where the line plays another move: Learn's move better for the learner by > 50 cp. 7 lines deviate, the largest gap is 8 cp: **0 excluded** (table in the report) |
-| E4 too short | 2 plies or fewer, unless the entry is a pack root (name equals a pack name) |
+| `assets/openings/{a..e}.tsv` (`eco, name, pgn`; ID = ECO + 1-based row in its file) | rows with `source=dataset`: `id` (`D35 #0412`, written out), `eco`, `name`, `moves` |
+| `assets/openings/excluded.tsv` (`eco,row,reason`) | `is_hidden` (0/1) + `hidden_reason` (E1..E4, non-empty iff hidden) |
+| `scripts/out/eval.csv` (`<ID> end`) | `eval_cp` (end position, White's view). The `<ID> prev` values are dropped (they only fed one report column) |
+| `scripts/out/eval_e3.csv` (E3 evidence) | deleted; `build_excluded` now reads a scratch `.agents/tmp/eval_e3.csv` it asks you to regenerate (steps in CLAUDE.md) |
+| `WHITE_LINE_IDS` / `BLACK_LINE_IDS` (repertoire.rs) | KEPT (tree lookup key is the move text); rows `source=learn` (`W01..B63`, `side`, `moves`, `hash`, `name` = repertoire name, `pack` queens-gambit/modern); pinned to the file by `lines::check` and `lines::tests` |
+| pinned hashes `repertoire_extra::tests::LINES` | KEPT; new test `test_lines_table_matches_the_pinned_hashes` checks the file against it |
+| pack filters by name (`entry_in_group`) | KEPT; the `pack` column is checked against them (`GroupKey::slug/from_slug/of_entry`); `side` = the pack's colour |
+| `final_fen` | new column, checked against `moves` |
+| `.agents/new-line-hashes.csv` | kept as a record of the owner's differing hashes (not a table the app reads); no `temp*.csv` references remain in docs (owner's files in the myspace root untouched) |
 
-Learn-related lines (134 dataset lines in the Learn tree or ending on a Learn position) are never excluded (unit-tested).
+## Round-trip proof (one-off migration, run before the old files were deleted)
+- 3,641 dataset ids with the same eco / name / moves, same order. 
+- Exactly the same 136 hidden ids with the same reasons (E1 37, E2 7, E3 0, E4 92).
+- 3,641 of 3,641 end evals identical.
+- 105 Learn rows (ids, moves, hash from `extract_lines`); `test_drill_hash_unique_stable_and_pinned` untouched and passing.
+- `build_excluded --write` on the migrated file (with the old eval_e3.csv) rewrote `lines.tsv` byte-identically: the hiding rules reproduce the shipped flags.
+- Permanent pins: `lines::tests::counts_are_pinned` (3641 / 105 / 136 and per reason), `pack_counts_are_documented`.
 
-Result: **136 of 3641 lines excluded** (E1 37, E2 7, E3 0, E4 92).
+## Changes
+- New `src/lines.rs`: `Line` struct, `HEADER`, strict `Line::parse_row`, lenient `parse_lines`, `to_tsv`, `fetch_lines` (one request to `./lines/lines.tsv`; failure = empty list = the existing "Couldn't load the opening data" alert), native `embedded_lines`, `learn_rows`, `learn_related`, and `check` (columns, unique ids, hidden rule, FEN vs moves, side/pack, no pack under 10 visible lines, Learn rows vs `extract_lines` both ways). Tests include `check_catches_each_kind_of_damage` and a byte-for-byte round trip.
+- `openings.rs`: `OpeningEntry` kept as the thin view (`Line::entry`); `fetch_all_entries` (every dataset row) and `fetch_playable_entries` (skips `is_hidden`) now read the one table. `excluded.rs` deleted; `setup.rs` imports `fetch_playable_entries` from `openings`. A hidden line still parses by direct ID lookup.
+- `examples/build_lines.rs` (`--check`, `--learn`), `build_excluded` rewritten to flip `is_hidden` in the table (idempotent), `compare_lines` / `pack_audit` read the table, `dump_uci` deleted. `scripts/eval_positions.py --lines lines.tsv` fills empty `eval_cp` in place from `final_fen` (tested on a scratch copy; other columns untouched).
+- `index.html` copy-dir -> `assets/lines`; `serve.py` gzips `.tsv` (732 KB -> ~119 KB on the wire); still fetched lazily, not in the WASM.
+- e2e: `excluded-lines.spec.ts` -> `hidden-lines.spec.ts` (shipped hidden rows never drawn; intercepted table hiding all Modern but the root always draws the root; a 404 shows the load alert); `setup-screen.spec.ts` abort routes point at `lines/lines.tsv`.
+- Docs: CLAUDE.md ("Lines table" section + updated stable-ID, hiding and build notes), README ("Lines table"), PRD, NEXT, `assets/lines/README.md`.
 
-| Pack | Dataset lines | Excluded | Left |
-|---|---|---|---|
-| Queen's Gambit | 334 | 1 (D10 #0158, E2: "Anti-Winawer Gambit", learner -61) | 333 |
-| Modern Defense | 39 | 2 (B06 #0193 Fianchetto Gambit -252, B06 #0196 Masur Gambit -240; E1) | 37 |
-| Pirc Defense | 28 | 1 (B07 #0241 150 Attack, Inner Doll, -167; E1) | 27 |
-| King's Indian Defense | 116 | 0 | 116 |
-| no pack (never offered today) | 3124 | 132 | 2992 |
+## Decisions
+1. Dataset rows come first in file order (old a..e order, so "first in file order" in E2 stays), Learn rows last; new Learn lines append.
+2. `side` for dataset rows = pack colour, empty without a pack; Learn `pack` = `queens-gambit` (W) / `modern` (B), `eval_cp` empty for Learn.
+3. Kept `WHITE_LINE_IDS` / `BLACK_LINE_IDS` (the task allows it when replacing is not simple).
+4. Dropped the `prev` eval (report column only).
 
-Only 4 pack lines are hidden today because the four packs are mostly sound; the other 132 are in ECO lines no pack offers (Fool's Mate,
-Hippopotamus, one-move "openings"). Sample table with evals: `.agents/eval-report.md`.
-
-Runtime: `src/excluded.rs` (`Excluded`, `fetch_excluded`, `fetch_playable_entries`, `learn_related`). `SetupScreen` loads
-`fetch_playable_entries`, so the random variation picker, the lines handed to the game and all pack draws skip excluded lines; a failed
-`excluded.tsv` fetch excludes nothing; `parse_opening` still parses any excluded line (direct ID lookup). `trunk` copies the file with the
-other TSVs (`copy-dir`). The "Covers:" test still reads the raw TSVs (terms are broad; the files lose 4 pack lines).
-
-Unit tests (`excluded::tests`): file parses, every (eco,row) exists with a known reason and one row per line, excluded lines still parse,
-Learn-related lines never excluded, no pack left empty (>= 10 left) and per-pack counts pinned (`EXPECTED_PACK_COUNTS`), playable +
-excluded = all. E2E `excluded-lines.spec.ts`: the shipped file is never drawn (12 starts across the 4 packs); a route-intercepted
-`excluded.tsv` that excludes every Modern line but the root always draws that one line; a 404 excludes nothing.
-
-## Verify (all run on this branch)
-
-- `cargo test`: 182 passed, 0 failed.
-- `FORMSPREE_ENDPOINT=http://127.0.0.1:9/f/tour-test trunk build --release`: success (dist has `openings/excluded.tsv`).
-- `PORT=18473 python3 serve.py`, from `e2e/`: `BASE_URL=http://127.0.0.1:18473 npx playwright test --retries=0` twice: both runs 269 passed (last section).
-
-## Notes for the reviewer
-
-- Evals are depth 16, single-PV, taken at the last ply of a line, which can be mid-exchange (a gambit pawn just taken); E1 therefore only fires well
-  past a pawn (-150). The two Modern gambits and the Pirc Inner Doll line are the borderline-looking cases; their `prev` evals are in the report.
-- `setup-screen.spec.ts`: the "listed vs featured" size test now compares the Pirc card in its section with its priorities card; section
-  counts and colour-line counts were updated for 4 packs.
-- Files added: `src/excluded.rs`, `assets/openings/excluded.tsv`, `scripts/eval_positions.py`, `scripts/out/eval*.csv`,
-  `examples/{pack_audit,dump_uci,build_excluded}.rs`, `e2e/tests/excluded-lines.spec.ts`, `.agents/eval-report.md`.
-
-## Playwright results
-
-Run 1: 269 passed (2.5 m). Run 2: 269 passed (2.7 m). Both with `--retries=0` against a build with the dummy `FORMSPREE_ENDPOINT`.
-(The suite was 241 tests; the Italian/Caro-Kann describes were removed and `excluded-lines.spec.ts` plus the requestable-pack tests added.)
+## Verify (all run in this worktree)
+- `cargo test`: 188 passed, 0 failed.
+- `cargo run --example build_lines -- --check`: `assets/lines/lines.tsv: OK (3746 rows: 3641 dataset, 105 learn, 136 hidden)`.
+- `FORMSPREE_ENDPOINT=http://127.0.0.1:9/f/tour-test trunk build --release`: ok; `dist/lines/lines.tsv` 731,951 bytes.
+- `serve.py` on port 8731; `e2e/` `BASE_URL=http://127.0.0.1:8731 npx playwright test --retries=0` twice: 269 passed, 0 failed both times. (Needed `npm ci` and `npx playwright install chromium` in this worktree; nothing committed for that.) Server stopped afterwards.
 
 STATUS: fixed
