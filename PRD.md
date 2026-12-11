@@ -55,10 +55,10 @@ Shown on first load and after "Back to Setup" is pressed.
 
 1. **Side selector**: White | Black toggle buttons.
    - Determines which side the human controls and sets board orientation.
-2. **Available Opening Packs**: six curated packs defined in `src/families.rs` (single source of truth with `Category` taxonomy: `VsE4`, `VsD4`, `Versatile`, `WhiteRepertoire`), shown as a hierarchy grouped by what the player faces:
+2. **Available Opening Packs**: four curated packs defined in `src/families.rs` (single source of truth with `Category` taxonomy: `VsE4`, `VsD4`, `Versatile`, `WhiteRepertoire`), shown as a hierarchy grouped by what the player faces:
    - Both lists sit under the section heading **Free practice** (opening picker; the Learn trainer is above it).
    - **Your priorities** row (`priority: true`): Queen's Gambit (White), Modern Defense (Black), Pirc Defense (Black), King's Indian Defense (Black).
-   - **Browse by what you face**: four collapsible sections with counts, expanded when they hold a featured pack: Play as White (Queen's Gambit, Italian Game), Defend vs 1.e4 (Pirc Defense, Caro-Kann Defense), Defend vs 1.d4 (King's Indian Defense), Versatile (Modern Defense).
+   - **Browse by what you face**: four collapsible sections with counts, expanded when they hold a featured pack: Play as White (Queen's Gambit), Defend vs 1.e4 (Pirc Defense), Defend vs 1.d4 (King's Indian Defense), Versatile (Modern Defense).
    - Click a card to select; "▶ Start Opening" becomes enabled (a sticky bottom bar on phones).
    - Each pack randomly picks a variation from the matching dataset subset on game start.
 3. **Action buttons**:
@@ -221,7 +221,7 @@ Pressing Hint again hides the hint.
 ## 16. Opening Pack Hierarchy + Curated Request System
 
 ### Available Packs (playable)
-Six curated pack entries defined in `src/families.rs` (the single source of truth for names, colors, blurbs, `GroupKey`, `Category` taxonomy, and matching filters).
+Four curated pack entries defined in `src/families.rs` (the single source of truth for names, colors, blurbs, `GroupKey`, `Category` taxonomy, and matching filters).
 
 **Featured packs, shown in "Your priorities" (`priority: true`)**:
 - **Queen's Gambit Pack** (White, `WhiteRepertoire`): matches `name.starts_with("Queen's Gambit")`, `name.starts_with("Slav Defense")`, or `name.starts_with("Semi-Slav Defense")`.
@@ -229,14 +229,14 @@ Six curated pack entries defined in `src/families.rs` (the single source of trut
 - **Pirc Defense Pack** (Black, `VsE4`): matches `name.starts_with("Pirc Defense")`.
 - **King's Indian Defense Pack** (Black, `VsD4`): matches `name.starts_with("King's Indian Defense")`.
 
-**Other packs (`priority: false`, shown only in their hierarchy section)**:
-- **Italian Game Pack** (White, `WhiteRepertoire`): matches `name.starts_with("Italian Game")`. Covers Giuoco Piano, Evans Gambit, Two Knights, and more.
-- **Caro-Kann Defense Pack** (Black, `VsE4`): matches `name.starts_with("Caro-Kann Defense")`. Covers Advance, Classical, Exchange, Panov, and more.
+**Removed packs**: Italian Game (P5) and Caro-Kann Defense (P6) had no Learn lines and no transposition link to the Learn repertoires (audit: `cargo run --example pack_audit`), so they are requestable only. Their dataset rows stay in the TSVs; their pack IDs are never reused.
+
+**Excluded lines**: `assets/openings/excluded.tsv` (`eco`, `row`, `reason`) lists dataset lines free play never offers (Stockfish-evaluated: unsound, dubious, contradicting Learn, too short). See `.agents/eval-report.md` and CLAUDE.md.
 
 ### Curated Search / Request List
 Shown as autocomplete dropdown when user types ≥ 1 character:
-- Available packs (derived directly from `families()`): Queen's Gambit, Modern Defense, Pirc Defense, King's Indian Defense, Italian Game, Caro-Kann Defense.
-- Requestable openings: Sicilian Defense, Ruy Lopez, French Defense, Nimzo-Indian Defense, London System.
+- Available packs (derived directly from `families()`): Queen's Gambit, Modern Defense, Pirc Defense, King's Indian Defense.
+- Requestable openings: Sicilian Defense, Ruy Lopez, French Defense, Nimzo-Indian Defense, London System, Italian Game, Caro-Kann Defense (the last two were packs once).
 
 ### Request System
 - `FORMSPREE_ENDPOINT: &str` — fill in after registering at formspree.io
@@ -291,8 +291,7 @@ Shown as autocomplete dropdown when user types ≥ 1 character:
 - [x] Four featured opening packs in a "Your priorities" row at the top of the setup screen with ★
 - [x] Queen's Gambit pack: randomly picks any QG variation (QGD, QGA, Slav, Semi-Slav, Exchange, Tarrasch) each game
 - [x] Modern Defense pack: randomly picks from all Modern Defense lines (vs 1.e4/1.d4/1.c4/1.Nf3) with frequency weighting
-- [x] Italian Game pack: randomly picks from all Italian Game variations (Giuoco Piano, Evans Gambit, Two Knights) each game
-- [x] Caro-Kann Defense pack: randomly picks from all Caro-Kann Defense lines (Advance, Classical, Exchange)
+- [x] Italian Game and Caro-Kann packs: removed (requestable only), see "Removed packs"
 - [x] Hint cycles 3 states: Off → Piece (from-square, dark violet) → Move (from+to, bright violet) → Off
 - [x] ↩ Undo button with history stack + generation counter (cancels stale async tasks)
 - [x] Action buttons moved above opening list
@@ -303,7 +302,7 @@ Shown as autocomplete dropdown when user types ≥ 1 character:
 - [ ] Remove 3,600+ opening browser from setup screen
 - [ ] Search box hidden until ≥ 1 character typed (no default browse list)
 - [ ] Autocomplete against curated list of 10 opening groups
-- [ ] Available groups (QG, MD, Italian Game, Caro-Kann): clicking selects the featured pack
+- [ ] Available groups (QG, MD, Pirc, KID): clicking selects the featured pack
 - [ ] Unavailable groups: clicking shows request panel with rate limit info
 - [ ] "📩 Request something else" opens free-text request panel
 - [ ] localStorage rate limit: 2 requests per user per 7-day rolling window

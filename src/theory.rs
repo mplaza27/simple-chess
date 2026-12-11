@@ -2,7 +2,7 @@
 //!
 //! Provides curated explanations and strategic principles for club-level learners
 //! across major opening families: Queen's Gambit, King's Indian Defense, Modern Defense,
-//! Pirc Defense, Italian Game, and Caro-Kann Defense.
+//! and Pirc Defense.
 //!
 //! For the two Learn repertoires (Queen's Gambit as White, Modern Defense as Black) the
 //! per-move explanations come from `repertoire.rs` (see `annotate`); this file does not keep a
@@ -301,115 +301,6 @@ static PIRC_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
         AdviceItem {
             kind: AdviceKind::Endgame,
             text: "If you trade into an endgame, your compact pawn structure gives White few targets to aim at.",
-        },
-    ],
-};
-
-// ---------------------------------------------------------------------------
-// 5. Italian Game
-// ---------------------------------------------------------------------------
-
-static ITALIAN_THEORY: FamilyTheory = FamilyTheory {
-    id: "italian",
-    title: "Italian Game",
-    big_idea: "White develops the light-squared bishop to c4 on move 3, targeting Black's vulnerable f7 pawn and taking control of the center. White aims for harmonious, classical piece development, preparing to build a full pawn center with c3 and d4 or playing the quiet Giuoco Pianissimo.",
-    pawn_structure: "Open or semi-open center with pawns on e4 and e5. In the quiet Giuoco Pianissimo, White establishes pawns on c3 and d3 while Black maintains pawns on d6 and c7 with a knight on c6.",
-    plans_for_player: &[
-        "Support the center with c3 and prepare the d4 pawn break to seize central control.",
-        "Maneuver the b1 knight via d2-f1-g3 to join the kingside attack.",
-        "Pressure Black's f7 square and pin Black's f6 knight with Bg5.",
-        "Secure the c4 bishop on b3 or a2 to maintain pressure along the a2-g8 diagonal.",
-    ],
-    plans_for_opponent: &[
-        "Counter-attack White's e4 pawn with ...Nf6 (Two Knights Defense) or maintain central balance with ...Bc5.",
-        "Neutralize White's c4 bishop by trading it with ...Be6; keep your own bishop safe with ...a6 and ...Ba7.",
-        "Achieve the central counter-break ...d5 to contest the center on equal terms.",
-        "Maneuver knights to e7 and g6 to support kingside defense and central control.",
-    ],
-    typical_piece_placement: "Bishop on c4 (retreated to b3 or a2). Pawns on e4, c3, and d3. Knights on f3 and d2 (heading to g3). Castled king on g1, rook on e1, and dark bishop on g5 or e3.",
-    common_mistakes: &[
-        "Pushing d4 too quickly before completing kingside development, losing the central pawn.",
-        "Allowing Black to pin the f3 knight with ...Bg4 without a ready answer like h3 or Nbd2.",
-        "Leaving the c4 bishop exposed to tactics with ...Nxe4 followed by ...d5.",
-        "Neglecting the b1 knight's development while maneuvering on the wings.",
-    ],
-    key_traps_or_tactics: &[
-        "Center Fork Trick: 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6 4.Nc3?! Nxe4! 5.Nxe4 d5, where Black forks bishop and knight to regain the piece with central equality.",
-        "Fried Liver Attack: 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6 4.Ng5 d5 5.exd5 Nxd5?! 6.Nxf7! Kxf7 7.Qf3+ exposing the Black king to a deadly attack.",
-        "Legal's Mate trap when Black prematurely pins White's f3 knight with ...Bg4.",
-    ],
-    when_to_choose_it: "Choose the Italian Game if you want classical, principled chess with clear strategic goals, fluid piece play, and both quiet positional and sharp tactical options.",
-};
-
-static ITALIAN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
-    position_character: "Semi-open classical center with balanced pawn structures and rich maneuvering possibilities for both sides.",
-    plan_summary: "If you have reached the quiet Giuoco Pianissimo setup (pawns on c3 and d3, bishop on c4), complete knight maneuvers (Nbd2-f1-g3), safeguard the c4 bishop on b3, and prepare d4 or Bg5.",
-    advice: &[
-        AdviceItem {
-            kind: AdviceKind::Break,
-            text: "In the quiet Giuoco Pianissimo setup, prepare the d3-d4 central push once your pieces are coordinated and your king is securely castled.",
-        },
-        AdviceItem {
-            kind: AdviceKind::Trade,
-            text: "Avoid allowing Black to exchange your active light-squared bishop on b3 for a knight without significant positional compensation.",
-        },
-        AdviceItem {
-            kind: AdviceKind::Watch,
-            text: "If Black has not yet played ...d5, watch for that freeing break. Be ready to maintain central tension rather than ceding the center prematurely.",
-        },
-        AdviceItem {
-            kind: AdviceKind::Endgame,
-            text: "In the endgame, the side with the better bishop and healthier central pawn structure holds the upper hand.",
-        },
-    ],
-};
-
-// ---------------------------------------------------------------------------
-// 6. Caro-Kann Defense
-// ---------------------------------------------------------------------------
-
-static CARO_KANN_THEORY: FamilyTheory = FamilyTheory {
-    id: "caro-kann",
-    title: "Caro-Kann Defense",
-    big_idea: "Black supports the central ...d5 push with 1...c6, intending to challenge White's e4 pawn on move 2. Unlike the French Defense (1...e6), the Caro-Kann allows Black to freely develop the light-squared bishop outside the pawn chain to f5 or g4 before locking the structure with ...e6.",
-    pawn_structure: "Solid and resilient pawn chain with pawns on c6, e6, and f7. In the Classical Variation, White obtains a 4 vs 3 queenside pawn majority while Black possesses a 4 vs 3 kingside majority.",
-    plans_for_player: &[
-        "Develop the light-squared bishop to f5 or g4 before playing ...e6.",
-        "Break open White's center later in the middlegame with the thematic ...c5 pawn strike.",
-        "Solidify the center and trade pieces toward a favorable, solid endgame.",
-        "Use open files (c-file or d-file) for heavy piece counterplay.",
-    ],
-    plans_for_opponent: &[
-        "Gain space in the center with the Advance Variation (3.e5) and restrict Black's queenside.",
-        "Open lines with the Panov-Botvinnik Attack (3.exd5 cxd5 4.c4) to create active piece play, sometimes at the cost of an isolated d-pawn.",
-        "Attack Black's kingside before Black consolidates their ultra-solid pawn structure.",
-    ],
-    typical_piece_placement: "Pawns on c6 and e6. Light-squared bishop on f5 or g4 (often exchanged for White's bishop on d3). Dark-squared bishop on e7. Knights on d7 and f6. King castled to g8.",
-    common_mistakes: &[
-        "Playing ...e6 before developing the light-squared bishop, turning the position into an inferior French Defense.",
-        "Letting White trap the bishop with h4-h5 because ...h6 was not played.",
-        "Neglecting the ...c5 break in the Advance Variation, allowing White to maintain an unshakeable space bind.",
-        "Allowing White's knight to settle uncontested on the e5 outpost.",
-    ],
-    key_traps_or_tactics: &[
-        "Smothered mate trap: 1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Qe2 Ngf6?? 6.Nd6# smothered checkmate.",
-        "Bishop hunt tactic: in the 4...Bf5 line, White pushes h4 and h5, trapping Black's bishop if Black forgets to create an escape square with ...h6.",
-        "Panov Attack: dynamic piece play in which White's d-pawn can become isolated after c4xd5.",
-    ],
-    when_to_choose_it: "Choose the Caro-Kann if you value rock-solid pawn structures, clear plans, bishop activity, and grinding out endgame advantages with minimal tactical vulnerability.",
-};
-
-static CARO_KANN_AFTER_BOOK_DEFAULT: AfterBook = AfterBook {
-    position_character: "Solid semi-open position; White holds central space while Black keeps a compact pawn structure with few early weaknesses.",
-    plan_summary: "Complete development and challenge White's center. If your c-pawn is still on c6, the ...c5 break is the way to do it.",
-    advice: &[
-        AdviceItem {
-            kind: AdviceKind::Break,
-            text: "If your c-pawn is still on c6, play the ...c5 pawn break to challenge White's d4 pawn.",
-        },
-        AdviceItem {
-            kind: AdviceKind::Endgame,
-            text: "In an endgame, Black's compact pawn structure gives White few weaknesses to attack, so play for piece activity.",
         },
     ],
 };
@@ -1498,294 +1389,6 @@ static ANNOTATIONS: &[LineAnnotation] = &[
             alternative: None,
         },
     },
-
-    // -----------------------------------------------------------------------
-    // Italian Game Lines
-    // -----------------------------------------------------------------------
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5"],
-        annotation: Annotation {
-            explanation: "Black matches White in the center, staking a claim to d4 and f4.",
-            alternative: Some("1...c5 enters the Sicilian; 1...e6 enters the French; 1...c6 enters the Caro-Kann."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3"],
-        annotation: Annotation {
-            explanation: "White develops the knight with tempo by attacking Black's undefended e5 pawn.",
-            alternative: Some("2.f4 (King's Gambit) or 2.Nc3 (Vienna Game)."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6"],
-        annotation: Annotation {
-            explanation: "Black defends the e5 pawn and controls key central squares.",
-            alternative: Some("2...Nf6 is Petroff's Defense, counter-attacking White's e4 pawn."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4"],
-        annotation: Annotation {
-            explanation: "The Italian Game: White develops the bishop to target the fragile f7 square, Black's weakest point.",
-            alternative: Some("3.Bb5 is the Ruy Lopez, attacking the defender of e5; 3.d4 is the Scotch Game."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"],
-        annotation: Annotation {
-            explanation: "The Giuoco Piano: Black matches White's bishop development, controlling d4 and eyeing f2.",
-            alternative: Some("3...Nf6 is the sharp Two Knights Defense."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3"],
-        annotation: Annotation {
-            explanation: "White prepares the d4 central pawn break to build an imposing pawn center.",
-            alternative: Some("4.d3 enters the Giuoco Pianissimo; 4.b4 is the Evans Gambit."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6"],
-        annotation: Annotation {
-            explanation: "Black develops the knight to attack White's e4 pawn and prepare castling.",
-            alternative: Some("4...Qe7 defends e5 firmly."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d3"],
-        annotation: Annotation {
-            explanation: "The Giuoco Pianissimo (Quiet Italian): White solidly defends e4, choosing long maneuvering over rapid tactical clash.",
-            alternative: Some("5.d4 is the sharp classical main line."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d3", "d6"],
-        annotation: Annotation {
-            explanation: "Black cements e5 and opens the path for the c8 bishop.",
-            alternative: Some("5...a6 creates an escape square for the bishop on a7."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d3", "d6", "O-O"],
-        annotation: Annotation {
-            explanation: "White castles kingside, securing the king before beginning knight maneuvers.",
-            alternative: Some("6.Bb3 or 6.Nbd2."),
-        },
-    },
-
-    // Italian: Two Knights Defense
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"],
-        annotation: Annotation {
-            explanation: "The Two Knights Defense: Black immediately counter-attacks White's e4 pawn rather than playing passively.",
-            alternative: Some("3...Bc5 is the Giuoco Piano."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5"],
-        annotation: Annotation {
-            explanation: "The Knight Attack: White targets the weak f7 square with both knight and bishop, probing Black's defenses.",
-            alternative: Some("4.d3 enters quiet positional waters."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5"],
-        annotation: Annotation {
-            explanation: "Black blocks the bishop's diagonal to f7 with the central pawn sacrifice.",
-            alternative: Some("4...Bc5 enters the Traxler Counter-Attack."),
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5"],
-        annotation: Annotation {
-            explanation: "White captures the pawn, maintaining pressure on f7.",
-            alternative: None,
-        },
-    },
-    LineAnnotation {
-        family_id: "italian",
-        moves: &["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5", "Na5"],
-        annotation: Annotation {
-            explanation: "The Polerio / Main Line: Black attacks White's c4 bishop, avoiding the deadly 5...Nxd5?! 6.Nxf7! Fried Liver Attack.",
-            alternative: Some("5...Nd4 (Fritz Variation) or 5...b5 (Ulvestad Variation)."),
-        },
-    },
-
-    // -----------------------------------------------------------------------
-    // Caro-Kann Defense Lines
-    // -----------------------------------------------------------------------
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6"],
-        annotation: Annotation {
-            explanation: "The Caro-Kann Defense: Black prepares to challenge White's e4 pawn with ...d5 on move 2, keeping the c8 bishop's diagonal free.",
-            alternative: Some("1...e5, 1...c5, or 1...e6 are the main alternatives."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4"],
-        annotation: Annotation {
-            explanation: "White claims full central control with d4 and e4.",
-            alternative: Some("2.Nc3 or 2.Nf3 (Two Knights Caro-Kann)."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5"],
-        annotation: Annotation {
-            explanation: "Black strikes in the center, attacking White's e4 pawn.",
-            alternative: Some("2...g6 or 2...d6 transpose into other systems."),
-        },
-    },
-
-    // Caro-Kann: Classical Variation
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3"],
-        annotation: Annotation {
-            explanation: "The Classical / Main Line: White develops the knight to defend e4 and maintain central tension.",
-            alternative: Some("3.e5 (Advance), 3.exd5 (Exchange/Panov), 3.f3 (Fantasy)."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4"],
-        annotation: Annotation {
-            explanation: "Black captures on e4 to open the diagonal for the light-squared bishop.",
-            alternative: None,
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4"],
-        annotation: Annotation {
-            explanation: "White recaptures with the knight, establishing an active central piece.",
-            alternative: None,
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5"],
-        annotation: Annotation {
-            explanation: "The Capablanca Variation: Black develops the light-squared bishop outside the pawn chain before playing ...e6.",
-            alternative: Some("4...Nd7 or 4...Nf6 are other ways to develop the knight."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3"],
-        annotation: Annotation {
-            explanation: "White kicks the bishop and frees the e4 square for future piece coordination.",
-            alternative: None,
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3", "Bg6"],
-        annotation: Annotation {
-            explanation: "Black retreats the bishop safely to g6, maintaining pressure along the h7-b1 diagonal.",
-            alternative: None,
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3", "Bg6", "h4"],
-        annotation: Annotation {
-            explanation: "White pushes h4, threatening h5 to trap Black's bishop and gaining kingside space.",
-            alternative: Some("6.Nf3 or 6.Bc4."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3", "Bg6", "h4", "h6"],
-        annotation: Annotation {
-            explanation: "Black creates an essential escape square for the bishop on h7.",
-            alternative: Some("6...h5 stops White's pawn but weakens the g5 square."),
-        },
-    },
-
-    // Caro-Kann: Advance Variation
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "e5"],
-        annotation: Annotation {
-            explanation: "The Advance Variation: White closes the center and claims a space advantage in Black's territory.",
-            alternative: Some("3.Nc3 is the Classical; 3.exd5 is the Exchange."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "e5", "Bf5"],
-        annotation: Annotation {
-            explanation: "Black brings the light-squared bishop outside the pawn chain before locking it with ...e6.",
-            alternative: Some("3...c5 challenges White's center immediately."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "e5", "Bf5", "Nf3"],
-        annotation: Annotation {
-            explanation: "The Short System: White develops smoothly and prepares Be2 and O-O.",
-            alternative: Some("4.Nc3 or 4.h4 are sharper."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "e5", "Bf5", "Nf3", "e6"],
-        annotation: Annotation {
-            explanation: "Black solidifies the center and prepares ...c5 to challenge White's d4 pawn.",
-            alternative: Some("4...Nd7 is another way to develop."),
-        },
-    },
-
-    // Caro-Kann: Exchange / Panov-Botvinnik Attack
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "exd5"],
-        annotation: Annotation {
-            explanation: "The Exchange Variation: White releases central tension and opens the e-file.",
-            alternative: Some("3.Nc3 (Classical) or 3.e5 (Advance)."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "exd5", "cxd5"],
-        annotation: Annotation {
-            explanation: "Black recaptures with the c-pawn, creating a half-open c-file for future heavy piece pressure.",
-            alternative: Some("3...Qxd5 is playable but gives White tempo with Nc3."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "exd5", "cxd5", "c4"],
-        annotation: Annotation {
-            explanation: "The Panov-Botvinnik Attack: White strikes at d5 with c4, aiming for rapid piece development and attack and accepting that the d-pawn may become isolated after cxd5.",
-            alternative: Some("4.Bd3 is the quiet classical Exchange variation."),
-        },
-    },
-    LineAnnotation {
-        family_id: "caro-kann",
-        moves: &["e4", "c6", "d4", "d5", "exd5", "cxd5", "c4", "Nf6"],
-        annotation: Annotation {
-            explanation: "Black develops the knight to defend d5 and control e4.",
-            alternative: Some("4...e6 supports d5 solidly."),
-        },
-    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1968,16 +1571,12 @@ static SPECIFIC_AFTER_BOOK: &[LineAfterBook] = &[
 /// - `"kings-indian"`
 /// - `"modern"`
 /// - `"pirc"`
-/// - `"italian"`
-/// - `"caro-kann"`
 pub fn family_theory(id: &str) -> Option<&'static FamilyTheory> {
     match id {
         "queens-gambit" => Some(&QUEENS_GAMBIT_THEORY),
         "kings-indian" => Some(&KINGS_INDIAN_THEORY),
         "modern" => Some(&MODERN_THEORY),
         "pirc" => Some(&PIRC_THEORY),
-        "italian" => Some(&ITALIAN_THEORY),
-        "caro-kann" => Some(&CARO_KANN_THEORY),
         _ => None,
     }
 }
@@ -2153,8 +1752,6 @@ pub fn after_book(id: &str, san_line: &[&str]) -> Option<&'static AfterBook> {
         "kings-indian" => Some(&KINGS_INDIAN_AFTER_BOOK_DEFAULT),
         "modern" => Some(&MODERN_AFTER_BOOK_DEFAULT),
         "pirc" => Some(&PIRC_AFTER_BOOK_DEFAULT),
-        "italian" => Some(&ITALIAN_AFTER_BOOK_DEFAULT),
-        "caro-kann" => Some(&CARO_KANN_AFTER_BOOK_DEFAULT),
         _ => None,
     }
 }
@@ -2185,8 +1782,6 @@ mod tests {
         "kings-indian",
         "modern",
         "pirc",
-        "italian",
-        "caro-kann",
     ];
 
     #[test]
@@ -2414,29 +2009,6 @@ mod tests {
                     assert_eq!(ann.moves[1], "d6", "Pirc starts with 1...d6");
                     if ann.moves.len() >= 4 {
                         assert_eq!(ann.moves[3], "Nf6", "Pirc has 2...Nf6");
-                    }
-                }
-                "italian" => {
-                    assert_eq!(ann.moves[0], "e4", "Italian starts with 1.e4");
-                    assert_eq!(ann.moves[1], "e5", "Italian starts with 1...e5");
-                    if ann.moves.len() >= 3 {
-                        assert_eq!(ann.moves[2], "Nf3", "Italian has 2.Nf3");
-                    }
-                    if ann.moves.len() >= 4 {
-                        assert_eq!(ann.moves[3], "Nc6", "Italian has 2...Nc6");
-                    }
-                    if ann.moves.len() >= 5 {
-                        assert_eq!(ann.moves[4], "Bc4", "Italian has 3.Bc4");
-                    }
-                }
-                "caro-kann" => {
-                    assert_eq!(ann.moves[0], "e4", "Caro-Kann starts with 1.e4");
-                    assert_eq!(ann.moves[1], "c6", "Caro-Kann starts with 1...c6");
-                    if ann.moves.len() >= 3 {
-                        assert_eq!(ann.moves[2], "d4", "Caro-Kann has 2.d4");
-                    }
-                    if ann.moves.len() >= 4 {
-                        assert_eq!(ann.moves[3], "d5", "Caro-Kann has 2...d5");
                     }
                 }
                 _ => panic!("Unknown family id: {}", ann.family_id),

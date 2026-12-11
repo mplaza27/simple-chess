@@ -1,8 +1,8 @@
 //! "General ideas": a short plain-words checklist (plan, king safety, bishops, knights,
 //! pawn structure, watch-outs) for EVERY free-play line, however short.
 //!
-//! Pure content, no UI. One curated set per pack and structure (Exchange QGD vs Slav, Giuoco vs
-//! Evans, Advance vs Classical Caro-Kann ...) chosen from the pack, the entry name and the SAN
+//! Pure content, no UI. One curated set per pack and structure (Exchange QGD vs Slav, Austrian vs
+//! 150 Attack ...) chosen from the pack, the entry name and the SAN
 //! moves played so far, plus a neutral fallback when the pack is unknown.
 //!
 //! For the two Learn repertoires (Queen's Gambit as White, Modern Defense as Black) the sets
@@ -226,82 +226,6 @@ static KID_FOUR_PAWNS: &[Idea] = &[
     i(WatchOut, "Watch the e4-e5 and d4-d5 pushes that gain space with tempo; have ...dxe5 or ...Nc6 ready."),
 ];
 
-// ── Italian Game (White) ───────────────────────────────────────────────────
-
-static ITALIAN_GIUOCO: &[Idea] = &[
-    i(Plan, "Build with c3 and d3 (quiet) or c3 and d4 (main line); play d4 when your pieces are ready."),
-    i(KingSafety, "Castle short early, then Re1 and the knight reroute."),
-    i(Bishops, "Keep the c4 bishop on the a2-g8 diagonal (retreat to b3); the dark bishop goes to g5 or e3."),
-    i(Knights, "Reroute the b1 knight with Nbd2, then f1 and g3, so your f3 knight and bishop have room."),
-    i(Structure, "The e4/e5 centre is balanced; the d4 break opens it where your better development counts."),
-    i(WatchOut, "Watch for ...Nxe4 and ...d5 shots if e4 is loose, and for a ...Bg4 pin on your f3 knight."),
-];
-
-static ITALIAN_EVANS: &[Idea] = &[
-    i(Plan, "Evans Gambit: b4 gives a pawn for time. Follow with c3 and d4, then attack e5 and f7."),
-    i(KingSafety, "Castle short quickly: once the centre opens, a king stuck in the middle is a target."),
-    i(Bishops, "The c4 bishop keeps the a2-g8 diagonal aimed at f7; the dark bishop can use b2 or a3."),
-    i(Knights, "Knights to f3 and g5 or e5 add pressure on f7 and the centre."),
-    i(Structure, "Black has an extra pawn; you have a big d4/e4 centre and the lead in development."),
-    i(WatchOut, "Do not drift: if you fail to build the c3-d4 centre quickly, Black simply keeps the extra pawn."),
-];
-
-static ITALIAN_TWO_KNIGHTS: &[Idea] = &[
-    i(Plan, "Against ...Nf6 either play the calm d3 and c3, or d4 and Ng5 to hit f7 with a clear idea."),
-    i(KingSafety, "Castle short early; Ng5 raids are risky while your own king is still in the centre."),
-    i(Bishops, "Keep the bishop on the a2-g8 diagonal at f7; retreat to b3 or d3 if it is attacked."),
-    i(Knights, "Ng5 targets f7 but costs time; do not repeat knight moves unless it wins something."),
-    i(Structure, "After ...d5 and exd5 the position opens; play for piece activity and the d4 strike."),
-    i(WatchOut, "Watch the ...Nxe4 and ...d5 counter-strike, and Fried Liver tricks when Black recaptures wrongly."),
-];
-
-static ITALIAN_DEFAULT: &[Idea] = &[
-    i(Plan, "Develop with Nf3 and Bc4, play c3 and d4, and aim your pieces at f7."),
-    i(KingSafety, "Castle short early; do not start a kingside attack with the king still in the centre."),
-    i(Bishops, "Bishop on the a2-g8 diagonal at f7; the dark bishop to g5 or e3; retreat to b3 if hit."),
-    i(Knights, "Bring both knights out (f3, then Nbd2 or c3) before pushing the pawns."),
-    i(Structure, "The e4/e5 centre is open to a d4 break; keep your pawns on e4, d3 or d4 solid."),
-    i(WatchOut, "Do not play d4 before your kingside is developed, or the central pawn falls."),
-];
-
-// ── Caro-Kann Defense (Black) ──────────────────────────────────────────────
-
-static CARO_ADVANCE: &[Idea] = &[
-    i(Plan, "Challenge White's e5/d4 chain: ...c5 hits d4, ...Qb6 adds pressure, and ...Nc6 follows."),
-    i(KingSafety, "Castle short once ...e6 and ...Ne7 are in; the closed centre gives you time."),
-    i(Bishops, "Develop the c8 bishop to f5 (or g4) BEFORE ...e6; it is your best piece here."),
-    i(Knights, "Knights go to e7 (then f5) and c6 or d7, aimed at d4."),
-    i(Structure, "White's e5/d4 chain gains space; its base d4 is the target of ...c5 and ...Nc6."),
-    i(WatchOut, "Do not play ...e6 before the bishop is out, and watch h4-h5 ideas against a bishop on f5."),
-];
-
-static CARO_CLASSICAL: &[Idea] = &[
-    i(Plan, "After ...dxe4 Nxe4 develop ...Bf5, then ...e6, ...Nd7 and ...Ngf6; ...c5 frees the position later."),
-    i(KingSafety, "Castle short once your pieces are out, and play ...h6 early to keep the f5 bishop safe."),
-    i(Bishops, "Light bishop to f5 (or g4) before ...e6; it is your good bishop, so trade it only on your terms."),
-    i(Knights, "Trade White's strong e4 knight with ...Nd7 and ...Ngf6 so it cannot stay in the centre."),
-    i(Structure, "Compact c6/e6 pawns give White few weaknesses; aim for solid piece play and a safe endgame."),
-    i(WatchOut, "After ...Nd7 and Qe2, ...Ngf6?? loses to Nd6# (smothered mate); h4-h5 can trap the f5 bishop."),
-];
-
-static CARO_EXCHANGE: &[Idea] = &[
-    i(Plan, "Develop with ...Nf6, ...Nc6 and ...e6; hit d4 and, in the Panov, aim at an isolated d-pawn."),
-    i(KingSafety, "Castle short quickly; your king is safe while you pressure d4."),
-    i(Bishops, "Get the c8 bishop out (f5 or g4) before ...e6 when you can; otherwise ...Be7 and castle."),
-    i(Knights, "Knights on f6 and c6 hit d4; blockade an isolated White d-pawn with a knight on d5."),
-    i(Structure, "In the Panov White's d-pawn can become isolated after c4xd5: it is the long-term target."),
-    i(WatchOut, "Watch Qb3 and Bf4 pressure in the Exchange; keep b7 and c6 covered."),
-];
-
-static CARO_DEFAULT: &[Idea] = &[
-    i(Plan, "Challenge the centre with ...c6 and ...d5; later ...c5 or ...e5 frees the position."),
-    i(KingSafety, "Castle short after ...e6 and ...Be7; the solid pawns keep your king safe."),
-    i(Bishops, "Get the light bishop out (f5 or g4) BEFORE ...e6; the dark bishop goes to e7."),
-    i(Knights, "Knights to f6 and d7 (or c6); trade White's central knight to keep things simple."),
-    i(Structure, "A solid c6/d5/e6 chain has few weaknesses; your plans are ...c5 or a safe endgame."),
-    i(WatchOut, "Do not play ...e6 before the c8 bishop is out, or you drift into a passive French-style game."),
-];
-
 // ── Selection ──────────────────────────────────────────────────────────────
 
 /// Does White (even plies) or Black (odd plies) play `san` in `history`?
@@ -362,28 +286,6 @@ fn select(group: GroupKey, name: &str, h: &[&str]) -> &'static [Idea] {
                 KID_CLASSICAL
             }
         }
-        GroupKey::ItalianGame => {
-            if name.contains("Evans") || played_by(h, true, "b4") {
-                ITALIAN_EVANS
-            } else if name.contains("Two Knights") || (h.get(3) == Some(&"Nf6") && has(h, "Bc4")) {
-                ITALIAN_TWO_KNIGHTS
-            } else if name.contains("Giuoco") {
-                ITALIAN_GIUOCO
-            } else {
-                ITALIAN_DEFAULT
-            }
-        }
-        GroupKey::CaroKann => {
-            if name.contains("Advance") || h.get(4) == Some(&"e5") {
-                CARO_ADVANCE
-            } else if name.contains("Exchange") || name.contains("Panov") || h.get(4) == Some(&"exd5") {
-                CARO_EXCHANGE
-            } else if name.contains("Classical") || has(h, "dxe4") {
-                CARO_CLASSICAL
-            } else {
-                CARO_DEFAULT
-            }
-        }
     }
 }
 
@@ -422,14 +324,6 @@ pub fn all_idea_sets() -> Vec<(&'static str, &'static [Idea])> {
         ("kid-fianchetto", KID_FIANCHETTO),
         ("kid-samisch", KID_SAMISCH),
         ("kid-four-pawns", KID_FOUR_PAWNS),
-        ("italian-giuoco", ITALIAN_GIUOCO),
-        ("italian-evans", ITALIAN_EVANS),
-        ("italian-two-knights", ITALIAN_TWO_KNIGHTS),
-        ("italian-default", ITALIAN_DEFAULT),
-        ("caro-advance", CARO_ADVANCE),
-        ("caro-classical", CARO_CLASSICAL),
-        ("caro-exchange", CARO_EXCHANGE),
-        ("caro-default", CARO_DEFAULT),
     ]
 }
 
@@ -506,11 +400,11 @@ mod tests {
                 *per_pack.entry(g).or_insert(0usize) += 1;
             }
         }
-        assert!(per_pack.values().sum::<usize>() > 600, "swept too few lines: {per_pack:?}");
+        assert!(per_pack.values().sum::<usize>() > 400, "swept too few lines: {per_pack:?}");
         assert_eq!(per_pack.len(), GroupKey::ALL.len());
         // The fallback is used when no pack is known, also for an empty line.
         check_list("none", &general_ideas(None, "", &[]));
-        check_list("empty", &general_ideas(Some(GroupKey::CaroKann), "", &[]));
+        check_list("empty", &general_ideas(Some(GroupKey::KingsIndian), "", &[]));
     }
 
     #[test]
@@ -526,8 +420,6 @@ mod tests {
         assert_eq!(g(GroupKey::ModernDefense, "", "1. e4 g6"), set(MODERN_E4));
         assert_eq!(g(GroupKey::ModernDefense, "", "1. d4 g6"), set(MODERN_D4));
         assert_eq!(g(GroupKey::ModernDefense, "", "1. c4 g6"), set(MODERN_FLANK));
-        assert_eq!(g(GroupKey::ItalianGame, "Italian Game: Evans Gambit", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4"), set(ITALIAN_EVANS));
-        assert_eq!(g(GroupKey::CaroKann, "Caro-Kann Defense: Advance Variation", "1. e4 c6 2. d4 d5 3. e5"), set(CARO_ADVANCE));
         assert_eq!(g(GroupKey::KingsIndian, "King's Indian Defense: Sämisch Variation", "1. d4 Nf6"), set(KID_SAMISCH));
     }
 

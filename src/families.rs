@@ -19,19 +19,18 @@ macro_rules! group_keys {
     };
 }
 
-group_keys!(QueensGambit, ModernDefense, PircDefense, KingsIndian, ItalianGame, CaroKann);
+group_keys!(QueensGambit, ModernDefense, PircDefense, KingsIndian);
 
 impl GroupKey {
     /// Fixed short ID of the pack (`P1`..). Exhaustive `match`: a new pack cannot compile
-    /// without one. NEVER renumber or reuse an ID; a new pack takes the next free number.
+    /// without one. NEVER renumber or reuse an ID; a new pack takes the next free number
+    /// (P5 and P6 belonged to the Italian Game and Caro-Kann packs, removed: the next is P7).
     pub fn id(self) -> &'static str {
         match self {
             GroupKey::QueensGambit => "P1",
             GroupKey::ModernDefense => "P2",
             GroupKey::PircDefense => "P3",
             GroupKey::KingsIndian => "P4",
-            GroupKey::ItalianGame => "P5",
-            GroupKey::CaroKann => "P6",
         }
     }
 }
@@ -143,24 +142,6 @@ pub fn family_for_group(key: GroupKey) -> Family {
             category: Category::VsD4,
             priority: true,
         },
-        GroupKey::ItalianGame => Family {
-            key: GroupKey::ItalianGame,
-            name: "Italian Game",
-            covers: &["Giuoco Piano", "Evans Gambit", "Two Knights"],
-            blurb: "Classical 1.e4 e5 development with Bc4",
-            description: "Italian Game Pack — randomly selects from all Italian Game variations (Giuoco Piano, Evans Gambit, Two Knights). A different line is chosen each game.",
-            category: Category::PlayAsWhite,
-            priority: false,
-        },
-        GroupKey::CaroKann => Family {
-            key: GroupKey::CaroKann,
-            name: "Caro-Kann Defense",
-            covers: &["Advance", "Classical", "Exchange", "Panov"],
-            blurb: "Solid ...c6 and ...d5 setup against 1.e4",
-            description: "Caro-Kann Defense Pack — randomly selects from all Caro-Kann Defense lines (Advance, Classical, Exchange). White plays realistic weighted-random responses.",
-            category: Category::VsE4,
-            priority: false,
-        },
     }
 }
 
@@ -196,16 +177,6 @@ pub fn is_kings_indian(e: &OpeningEntry) -> bool {
     e.name.starts_with("King's Indian Defense")
 }
 
-/// Returns true if an entry belongs to the Italian Game family.
-pub fn is_italian_game(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Italian Game")
-}
-
-/// Returns true if an entry belongs to the Caro-Kann Defense family.
-pub fn is_caro_kann(e: &OpeningEntry) -> bool {
-    e.name.starts_with("Caro-Kann Defense")
-}
-
 /// Returns true if an entry belongs to the pack identified by `key`.
 pub fn entry_in_group(key: GroupKey, e: &OpeningEntry) -> bool {
     match key {
@@ -213,8 +184,6 @@ pub fn entry_in_group(key: GroupKey, e: &OpeningEntry) -> bool {
         GroupKey::ModernDefense => is_modern_defense(e),
         GroupKey::PircDefense => is_pirc_defense(e),
         GroupKey::KingsIndian => is_kings_indian(e),
-        GroupKey::ItalianGame => is_italian_game(e),
-        GroupKey::CaroKann => is_caro_kann(e),
     }
 }
 
@@ -322,9 +291,8 @@ mod tests {
     #[test]
     fn test_by_category() {
         let vs_e4 = by_category(Category::VsE4);
-        assert_eq!(vs_e4.len(), 2);
-        assert!(vs_e4.iter().any(|f| f.key == GroupKey::CaroKann));
-        assert!(vs_e4.iter().any(|f| f.key == GroupKey::PircDefense));
+        assert_eq!(vs_e4.len(), 1);
+        assert_eq!(vs_e4[0].key, GroupKey::PircDefense);
 
         let vs_d4 = by_category(Category::VsD4);
         assert_eq!(vs_d4.len(), 1);
@@ -335,7 +303,8 @@ mod tests {
         assert_eq!(versatile[0].key, GroupKey::ModernDefense);
 
         let white_rep = by_category(Category::PlayAsWhite);
-        assert_eq!(white_rep.len(), 2);
+        assert_eq!(white_rep.len(), 1);
+        assert_eq!(white_rep[0].key, GroupKey::QueensGambit);
     }
 
     #[test]
@@ -350,8 +319,8 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(featured, expected);
-        let more: Vec<_> = families().into_iter().filter(|f| !f.priority).map(|f| f.key).collect();
-        assert_eq!(more, [GroupKey::ItalianGame, GroupKey::CaroKann]);
+        // Every remaining pack is a priority pack (Italian Game and Caro-Kann were removed).
+        assert_eq!(families().into_iter().filter(|f| !f.priority).count(), 0);
     }
 
     #[test]

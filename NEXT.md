@@ -30,7 +30,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
       - *Not independently verified*: Modern Defense `4.Be3 a6 5.Qd2 Nd7 6.O-O-O b5` (150 Attack) and `4.Bc4 Nf6 5.Qe2 O-O` (vs 6.e5).
       - *Web-confirmed* (Wikipedia, Chess.com, 365chess): Albin Counter-Gambit `5.g3 Be6 6.Nbd2 Qd7 7.Bg2` and Pirc Classical `6...c6`.
   - Basic chess, opening trainer, performance, Explorer API, rating slider
-  - 6 curated opening packs from `families.rs` (4 featured: QG, MD, Pirc, KID; 2 more packs: Italian Game, Caro-Kann), 3-state hint, ↩ Undo, generation counter
+  - 4 curated opening packs from `families.rs` (QG, MD, Pirc, KID; Italian Game and Caro-Kann were removed and are requestable), 3-state hint, ↩ Undo, generation counter
   - Double-move bug fixed (dual guards after each `await` in auto-play)
 - **Guided tutorial** (`src/tutorial_view.rs`, see CLAUDE.md) auto-starts on first visit and re-opens from "How it works".
 - **241 Playwright E2E tests pass** (214 + 27 in `tutorial.spec.ts`; built with a dummy `FORMSPREE_ENDPOINT`) (`cd e2e && npx playwright test`)
@@ -38,7 +38,7 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
   - `setup-screen.spec.ts` — priorities row, hierarchy sections, cards, selection, start per pack, slider, curated search, request UI, load failure, a11y, phone/desktop layout
   - `navigation.spec.ts` — transitions, headers, round-trips
   - `game-screen.spec.ts` — board, buttons, hint square highlights, drill/practice modes, after-book advice
-  - `openings.spec.ts` — QG, MD, Pirc, KID, Italian, Caro-Kann move sequences, undo, deviation
+  - `openings.spec.ts` — QG, MD, Pirc, KID move sequences, undo, deviation
   - `theory.spec.ts` — Why cards, opening ideas, after-book advice
 - **134 Rust unit tests pass** (`PATH="$HOME/.cargo/bin:$PATH" cargo test`)
 - **Python venv** at `venv/` (created with `--without-pip`; stdlib-only scripts)
@@ -63,16 +63,16 @@ server. Uses shakmaty for chess logic, Unicode pieces, retro brown palette.
 
 ## Key Architecture Notes
 
-- **TSV loading still required**: `LocalResource::new(fetch_all_entries)` populates
+- **TSV loading still required**: `LocalResource::new(fetch_playable_entries)` (all lines minus `excluded.tsv`) populates
   `all_entries_sv` which `start_opening()` uses to pick random variation from any
-  opening pack (QG, MD, Pirc, KID, Italian Game, Caro-Kann). The visible list was removed but
+  opening pack (QG, MD, Pirc, KID). The visible list was removed but
   data loading stays.
 - **`SelectedEntry` enum**: `Group(GroupKey) | Request(String)`.
   `Single(OpeningEntry)` was removed in Phase 8.
 - **Rate limit helpers** are cfg-gated: WASM uses `gloo_storage::LocalStorage` + `js_sys::Date::now()`;
   native builds return `MAX_REQUESTS_PER_WEEK` / no-op (so `cargo test` still compiles).
 - **Formspree submit** is cfg-gated: WASM uses `gloo_net`; native returns `Ok(())`.
-- **`GroupKey` enum** (in `src/families.rs`): `QueensGambit | ModernDefense | PircDefense | KingsIndian | ItalianGame | CaroKann`.
+- **`GroupKey` enum** (in `src/families.rs`): `QueensGambit | ModernDefense | PircDefense | KingsIndian`.
   `random_index(n)`: WASM uses `js_sys::Math::random()`, native returns 0.
 - **Explorer 3-tier cache**: localStorage → `assets/explorer_cache.json` → live API.
 - **`HintState` enum**: `Off | Piece | Full`. Cycles on click. Reset on each human move.

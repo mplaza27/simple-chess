@@ -211,7 +211,7 @@ mod tests {
     use super::*;
     use crate::families::{
         is_queens_gambit, is_modern_defense, is_pirc_defense, is_kings_indian,
-        is_italian_game, is_caro_kann, color_for_group, GroupKey,
+        color_for_group, GroupKey,
     };
     use shakmaty::Color;
 
@@ -494,97 +494,6 @@ mod tests {
         assert!(has_bg7, "expected at least one Modern Defense line with Bg7 (f8→g7) on move 2");
     }
 
-    // ── Italian Game ──────────────────────────────────────────────────────
-
-    #[test]
-    fn italian_game_entries_exist_in_dataset() {
-        let entries = load_entries();
-        let ig: Vec<_> = entries.iter().filter(|e| is_italian_game(e)).collect();
-        assert!(ig.len() > 100, "expected 100+ Italian Game entries, got {}", ig.len());
-    }
-
-    #[test]
-    fn italian_game_all_entries_parse() {
-        let entries = load_entries();
-        let ig_entries: Vec<_> = entries.iter().filter(|e| is_italian_game(e)).collect();
-        let failed: Vec<_> = ig_entries.iter()
-            .filter(|e| parse_opening(e).is_none())
-            .map(|e| e.name.as_str())
-            .collect();
-        assert!(failed.is_empty(), "failed to parse {} Italian Game entries: {:?}", failed.len(), failed);
-    }
-
-    #[test]
-    fn italian_game_canonical_move_sequence() {
-        // Verify the canonical Italian Game move order using known PGNs.
-        // (Some dataset entries like "Scotch Gambit, Canal Variation" reach
-        //  the position via transposition, so we test with hand-written PGNs.)
-        let cases = [
-            ("Italian Game",                   "C50", "1. e4 e5 2. Nf3 Nc6 3. Bc4"),
-            ("Italian Game: Giuoco Piano",     "C53", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5"),
-            ("Italian Game: Evans Gambit",      "C51", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4"),
-            ("Italian Game: Two Knights Defense","C55", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6"),
-        ];
-        for (name, eco, pgn) in cases {
-            let entry = OpeningEntry { row: 0, eco: eco.to_string(), name: name.to_string(), pgn: pgn.to_string() };
-            let opening = parse_opening(&entry).expect(name);
-            // All start 1. e4
-            assert_eq!(opening.moves[0].from, Square::E2, "{name} move 0 from");
-            assert_eq!(opening.moves[0].to,   Square::E4, "{name} move 0 to");
-            // 1... e5
-            assert_eq!(opening.moves[1].from, Square::E7, "{name} move 1 from");
-            assert_eq!(opening.moves[1].to,   Square::E5, "{name} move 1 to");
-            // 2. Nf3
-            assert_eq!(opening.moves[2].from, Square::G1, "{name} move 2 from");
-            assert_eq!(opening.moves[2].to,   Square::F3, "{name} move 2 to");
-            // 2... Nc6
-            assert_eq!(opening.moves[3].from, Square::B8, "{name} move 3 from");
-            assert_eq!(opening.moves[3].to,   Square::C6, "{name} move 3 to");
-            // 3. Bc4
-            assert_eq!(opening.moves[4].from, Square::F1, "{name} move 4 from");
-            assert_eq!(opening.moves[4].to,   Square::C4, "{name} move 4 to");
-        }
-    }
-
-    // ── Caro-Kann Defense ─────────────────────────────────────────────────
-
-    #[test]
-    fn caro_kann_entries_exist_in_dataset() {
-        let entries = load_entries();
-        let ck: Vec<_> = entries.iter().filter(|e| is_caro_kann(e)).collect();
-        assert!(ck.len() > 80, "expected 80+ Caro-Kann entries, got {}", ck.len());
-    }
-
-    #[test]
-    fn caro_kann_all_entries_parse() {
-        let entries = load_entries();
-        let ck_entries: Vec<_> = entries.iter().filter(|e| is_caro_kann(e)).collect();
-        let failed: Vec<_> = ck_entries.iter()
-            .filter(|e| parse_opening(e).is_none())
-            .map(|e| e.name.as_str())
-            .collect();
-        assert!(failed.is_empty(), "failed to parse {} Caro-Kann entries: {:?}", failed.len(), failed);
-    }
-
-    #[test]
-    fn caro_kann_canonical_move_sequence() {
-        // All Caro-Kann lines start 1.e4 c6
-        let entries = load_entries();
-        let ck_entries: Vec<_> = entries.iter().filter(|e| is_caro_kann(e)).collect();
-        assert!(!ck_entries.is_empty(), "no Caro-Kann entries found");
-        for entry in ck_entries {
-            let opening = parse_opening(entry).unwrap();
-            assert!(opening.moves.len() >= 2,
-                "'{}' has fewer than 2 half-moves", entry.name);
-            // 1. e4
-            assert_eq!(opening.moves[0].from, Square::E2, "'{}' move 0 from", entry.name);
-            assert_eq!(opening.moves[0].to,   Square::E4, "'{}' move 0 to", entry.name);
-            // 1... c6
-            assert_eq!(opening.moves[1].from, Square::C7, "'{}' move 1 from", entry.name);
-            assert_eq!(opening.moves[1].to,   Square::C6, "'{}' move 1 to", entry.name);
-        }
-    }
-
     // ── Pirc Defense ───────────────────────────────────────────────────────
 
     #[test]
@@ -740,8 +649,6 @@ mod tests {
     fn test_color_for_group_production() {
         assert_eq!(color_for_group(&GroupKey::QueensGambit), Color::White);
         assert_eq!(color_for_group(&GroupKey::ModernDefense), Color::Black);
-        assert_eq!(color_for_group(&GroupKey::ItalianGame), Color::White);
-        assert_eq!(color_for_group(&GroupKey::CaroKann), Color::Black);
         assert_eq!(color_for_group(&GroupKey::PircDefense), Color::Black);
         assert_eq!(color_for_group(&GroupKey::KingsIndian), Color::Black);
     }

@@ -99,8 +99,8 @@ test.describe('Why this move card', () => {
     }
   });
 
-  test('Italian: after the reply the card shows annotation text, not the generic tip', async ({ page }) => {
-    await startPack(page, 'Italian Game', true);
+  test("Queen's Gambit: after the reply the card shows annotation text, not the generic tip", async ({ page }) => {
+    await startPack(page, "★ Queen's Gambit", false);
     // Before any move the card shows the generic tip.
     await expect(afterLine(page)).toHaveText('Opening tip');
     const genericTip = (await explanation(page).innerText()).trim();
@@ -250,8 +250,6 @@ test.describe('Opening ideas panel', () => {
     ['Modern Defense', '★ Modern Defense', false],
     ['Pirc Defense', '★ Pirc Defense', false],
     ["King's Indian Defense", "★ King's Indian Defense", false],
-    ['Italian Game', 'Italian Game', true],
-    ['Caro-Kann Defense', 'Caro-Kann Defense', true],
   ];
   for (const [name, label, exact] of packs) {
     test(`${name}: has Opening ideas and a Why card`, async ({ page }) => {

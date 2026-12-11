@@ -30,7 +30,8 @@ use crate::families::{
     by_category, color_for_group, entry_in_group, families, family_for_group, Category, Family,
     GroupKey,
 };
-use crate::openings::{fetch_all_entries, Opening, OpeningEntry, parse_opening};
+use crate::excluded::fetch_playable_entries;
+use crate::openings::{Opening, OpeningEntry, parse_opening};
 use crate::trainer::load_progress;
 use crate::trainer_view::LearnHomeCards;
 use crate::tutorial_view::{TutorialCtl, HOW_IT_WORKS_LABEL};
@@ -99,6 +100,10 @@ const UNAVAILABLE_OPENINGS: &[&str] = &[
     "French Defense",
     "Nimzo-Indian Defense",
     "London System",
+    // Packs removed because they had no Learn lines and no link to Learn Modern/QG (see
+    // CLAUDE.md "Pack decisions"): users can ask for them back.
+    "Italian Game",
+    "Caro-Kann Defense",
 ];
 
 /// A search/autocomplete row: a pack from `families()` or a request-only opening.
@@ -239,7 +244,7 @@ pub fn SetupScreen(
 ) -> impl IntoView {
 
     // ── Async load (needed for the random variation picker) ──────────────────
-    let entries_resource = LocalResource::new(fetch_all_entries);
+    let entries_resource = LocalResource::new(fetch_playable_entries);
 
     // StoredValue populated by Suspend block — holds full dataset for start_opening().
     let all_entries_sv = StoredValue::new(Vec::<OpeningEntry>::new());
