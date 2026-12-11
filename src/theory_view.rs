@@ -28,8 +28,6 @@ pub fn theory_id(key: GroupKey) -> &'static str {
         GroupKey::ModernDefense => "modern",
         GroupKey::PircDefense => "pirc",
         GroupKey::KingsIndian => "kings-indian",
-        GroupKey::ItalianGame => "italian",
-        GroupKey::CaroKann => "caro-kann",
     }
 }
 

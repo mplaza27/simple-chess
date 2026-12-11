@@ -9,6 +9,9 @@
 /// Chess rules engine — pure logic, no UI. Wraps shakmaty.
 pub mod game;
 
+/// Lines hidden from free play (`assets/openings/excluded.tsv`).
+pub mod excluded;
+
 /// Opening library — loads the lichess TSV dataset and parses PGN.
 pub mod openings;
 

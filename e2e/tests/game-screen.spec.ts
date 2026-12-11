@@ -52,23 +52,6 @@ async function startKIDAsBlack(page: Parameters<typeof gotoSetup>[0]) {
   await waitForGameScreen(page);
 }
 
-/** Start Italian Game pack as White — all variations begin 1.e4 e5 2.Nf3 Nc6 3.Bc4. */
-async function startItalianAsWhite(page: Parameters<typeof gotoSetup>[0]) {
-  await gotoSetup(page);
-  await page.getByText('Italian Game', { exact: true }).click();
-  await page.getByRole('button', { name: '▶ Start Opening' }).click();
-  await waitForGameScreen(page);
-}
-
-/** Start Caro-Kann Defense pack as Black — all variations begin 1.e4 c6. */
-async function startCKAsBlack(page: Parameters<typeof gotoSetup>[0]) {
-  await gotoSetup(page);
-  await page.getByText('Caro-Kann Defense', { exact: true }).click();
-  await page.getByRole('button', { name: '▶ Start Opening' }).click();
-  await waitForGameScreen(page);
-}
-
-
 /** The end-state panel (book line complete / left the book). Only its heading + summary are a polite live region. */
 const endPanel = (page: Page) => page.getByRole('group', { name: 'Training result' });
 const moveList = (page: Page) => page.getByRole('region', { name: 'Move list' });

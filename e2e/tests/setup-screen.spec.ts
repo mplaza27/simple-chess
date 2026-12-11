@@ -11,7 +11,6 @@ const SEARCH = (page: Page) => page.getByPlaceholder('Search openings…');
 const SEARCH_RESULTS = (page: Page) => page.getByRole('group', { name: 'Search results' });
 
 const FEATURED_NAMES = FEATURED_PACKS.map(p => p.name);
-const OTHER_PACKS = PACKS.filter(p => !p.featured);
 
 // ── Initial state ────────────────────────────────────────────────────────────
 
@@ -49,8 +48,9 @@ test.describe('Your priorities', () => {
       await expect(packCard(row, name)).toBeVisible();
       await expect(row.getByText(`★ ${name}`, { exact: true })).toBeVisible();
     }
-    for (const pack of OTHER_PACKS) {
-      await expect(packCard(row, pack.name)).toHaveCount(0);
+    // Italian Game and Caro-Kann were removed as packs: no card anywhere, only requestable.
+    for (const gone of ['Italian Game', 'Caro-Kann Defense']) {
+      await expect(page.locator('button[aria-pressed]', { hasText: gone })).toHaveCount(0);
     }
   });
 
@@ -61,11 +61,11 @@ test.describe('Your priorities', () => {
     expect(row!.y + row!.height).toBeLessThanOrEqual(browse!.y);
   });
 
-  test('featured cards are visually larger than listed cards', async ({ page }) => {
+  test('featured (priority) cards are visually larger than its own section card', async ({ page }) => {
     await gotoSetup(page);
     const featuredTitle = await prioritiesRegion(page).getByText('★ Pirc Defense', { exact: true }).evaluate(
       el => parseFloat(getComputedStyle(el).fontSize));
-    const listedTitle = await sectionRegion(page, SECTIONS.e4).getByText('Caro-Kann Defense', { exact: true }).evaluate(
+    const listedTitle = await sectionRegion(page, SECTIONS.e4).getByText('Pirc Defense', { exact: true }).evaluate(
       el => parseFloat(getComputedStyle(el).fontSize));
     expect(featuredTitle).toBeGreaterThan(listedTitle);
   });
@@ -91,8 +91,8 @@ test.describe('Hierarchy sections', () => {
   test('headings show pack counts', async ({ page }) => {
     await gotoSetup(page);
     const expected: Record<string, string> = {
-      [SECTIONS.white]: '2 packs',
-      [SECTIONS.e4]: '2 packs',
+      [SECTIONS.white]: '1 pack',
+      [SECTIONS.e4]: '1 pack',
       [SECTIONS.d4]: '1 pack',
       [SECTIONS.versatile]: '1 pack',
     };
@@ -125,7 +125,7 @@ test.describe('Hierarchy sections', () => {
     await gotoSetup(page);
     const label = SECTIONS.e4;
     const toggle = sectionToggle(page, label);
-    const card = packCard(sectionRegion(page, label), 'Caro-Kann Defense');
+    const card = packCard(sectionRegion(page, label), 'Pirc Defense');
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -174,11 +174,11 @@ test.describe('Pack cards', () => {
     });
   }
 
-  test('colour line counts: two White packs and four Black packs per view', async ({ page }) => {
+  test('colour line counts: one White pack and three Black packs per view', async ({ page }) => {
     await gotoSetup(page);
     const browse = page.getByRole('region', { name: 'Browse by what you face' });
-    await expect(browse.getByText('Play as ♔ White')).toHaveCount(2);
-    await expect(browse.getByText('Play as ♚ Black')).toHaveCount(4);
+    await expect(browse.getByText('Play as ♔ White')).toHaveCount(1);
+    await expect(browse.getByText('Play as ♚ Black')).toHaveCount(3);
     await expect(prioritiesRegion(page).getByText('Play as ♔ White')).toHaveCount(1);
     await expect(prioritiesRegion(page).getByText('Play as ♚ Black')).toHaveCount(3);
   });
@@ -204,7 +204,7 @@ test.describe('Selecting a pack', () => {
     const row = prioritiesRegion(page);
     const inRow = packCard(row, 'Pirc Defense');
     const inSection = packCard(sectionRegion(page, SECTIONS.e4), 'Pirc Defense');
-    const sibling = packCard(sectionRegion(page, SECTIONS.e4), 'Caro-Kann Defense');
+    const sibling = packCard(sectionRegion(page, SECTIONS.d4), "King's Indian Defense");
 
     await inRow.click();
 
@@ -330,9 +330,7 @@ test.describe('Curated search', () => {
 
   const categoryCases: [string, string, string][] = [
     ['queen', "Queen's Gambit", SECTIONS.white],
-    ['italian', 'Italian Game', SECTIONS.white],
     ['pirc', 'Pirc Defense', SECTIONS.e4],
-    ['caro', 'Caro-Kann Defense', SECTIONS.e4],
     ["king's", "King's Indian Defense", SECTIONS.d4],
     ['modern', 'Modern Defense', SECTIONS.versatile],
   ];
@@ -344,6 +342,18 @@ test.describe('Curated search', () => {
       await expect(row).toHaveCount(1);
       await expect(row).toContainText(category);
       await expect(row).toContainText('Available');
+    });
+  }
+
+  for (const [query, name] of [['italian', 'Italian Game'], ['caro', 'Caro-Kann Defense']]) {
+    test(`removed pack "${name}" is only requestable: "Not yet available", no Start`, async ({ page }) => {
+      await gotoSetup(page);
+      await SEARCH(page).fill(query);
+      const row = SEARCH_RESULTS(page).getByRole('button', { name: new RegExp(name) });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('Not yet available');
+      await row.click();
+      await expect(page.getByText(`${name} is not yet available.`)).toBeVisible();
     });
   }
 
@@ -516,9 +526,7 @@ test.describe('Phone layout (375px)', () => {
 
     const section = sectionRegion(page, SECTIONS.white);
     const a = (await packCard(section, "Queen's Gambit").boundingBox())!;
-    const b = (await packCard(section, 'Italian Game').boundingBox())!;
-    expect(b.x).toBeCloseTo(a.x, 0);
-    expect(b.y).toBeGreaterThan(a.y);
+    expect(a.x + a.width).toBeLessThanOrEqual(375);
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
