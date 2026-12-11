@@ -8,6 +8,7 @@ Finding: no REVIEW files existed; this was an implementation ticket, so I implem
 - Last tour step text now says "Start the tour again from How it works."
 - e2e: removed `seedTutorial`/`tutorialSeen` fixture, `seedTutorialSeen`, `TUTORIAL_KEY` (incl. `shots.spec.ts`). `tutorial.spec.ts`: `open()` goes via the panel; new tests for fresh visit (no overlay, not inert, interactive), panel open/Escape/Enter/aria/44px, reload stays quiet; phone specs (375x800, 390x844, 360x740, 844x390) also check the panel fits.
 - CLAUDE.md "Guided Tutorial" updated. README has no tour mention.
+- Extra owner request: the drill's bottom `line-done` LineTag (ID, hash, Copy ID) is now the plain text "Finished line" next to "Next Drill Line" (muted 0.85rem, 44px row height, no new reserved space). Top tag and pool tag unchanged. trainer.spec.ts asserts the text and that only one copy-id exists; CLAUDE.md updated.
 
 ## Verify
 - `cargo test`: 187 passed.

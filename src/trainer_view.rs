@@ -1455,17 +1455,12 @@ pub fn TrainerDrillScreen(
                 {move || {
                     if line_complete.get() {
                         view! {
-                            <LineTag
-                                testid="line-done"
-                                label=Signal::derive(move || {
-                                    let node = current_node.get();
-                                    format!("Finished {}", line_badge_text(&line_ids_through(color, node.as_ref().map(|n| n.id.as_str()))))
-                                })
-                                hash=Signal::derive(move || {
-                                    let node = current_node.get();
-                                    settled_hash(color, node.as_ref().map(|n| n.id.as_str())).unwrap_or_default()
-                                })
-                            />
+                            <span
+                                data-testid="line-done"
+                                style=format!("color:{MUTED}; font-size:0.85rem; min-height:44px; display:inline-flex; align-items:center;")
+                            >
+                                "Finished line"
+                            </span>
                             <button
                                 class="sc-btn"
                                 style=btn_style(true)
